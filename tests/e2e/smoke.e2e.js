@@ -353,6 +353,35 @@ await page.goto(`${url}#g-TE-02`);
 await eventually(async () => /Worn 1 day · last/.test(await page.locator('[data-testid=wear-line]').innerText()), 'The tee shows one day worn (three outfits, one day)');
 await shot('item-worn');
 
+/* ---------- The lookbook ---------- */
+await page.locator('nav a[href="#looks"]').click();
+await page.locator('[data-testid=look-card]').first().waitFor();
+await shot('looks');
+await page.locator('[data-action=new-look]').click();
+await dialog.waitFor();
+await page.locator('#lookName').fill('Test look');
+for (const q of ['te-01', 'wide']) { await page.locator('#lookSearch').fill(q); await dialog.locator('[data-testid=look-found] [data-action=look-add]').first().click(); }
+await page.locator('#lookNew').fill('grey scarf');
+await dialog.locator('[data-action=look-add-new]').click();
+await eventually(async () => (await dialog.locator('[data-testid=look-form-piece]').count()) === 3, 'Three pieces in the new look');
+await dialog.locator('#sty-0').fill('tucked');
+if (!/^Add LOOK-\d{3} with 3 pieces$/.test((await dialog.locator('.sheet-foot .btn.primary').innerText()).trim())) await fail('The button names the new look');
+await page.locator('#sty-0').blur();
+await save();
+await page.locator('[data-testid=look-pieces]').waitFor();
+await eventually(async () => (await page.locator('[data-testid=look-pieces] li').count()) === 3, 'The look shows its three pieces');
+if (!(await page.locator('[data-testid=look-pieces]').innerText()).includes('tucked')) await fail('How a piece is worn shows');
+if (!(await page.locator('main, #app').first().innerText()).includes('Can’t wear it as is yet: 1 not owned')) await fail('A piece not owned blocks “wearing this today”');
+await shot('look-detail');
+await page.locator('[data-action=edit-look]').click();
+await dialog.locator('[data-testid=look-form-piece]', { hasText: 'NEW: grey scarf' }).locator('[data-action=look-remove]').click();
+await save();
+await page.locator('[data-action=look-worn]').click();
+await eventually(async () => (await page.locator('[data-testid=look-wears]').innerText()).startsWith('Worn 1 time'), 'Wearing the look logs a day');
+if (!(await page.locator('[data-action=look-worn]').isDisabled())) await fail('It can’t be logged twice the same day');
+await page.locator('#lsc-aesthetic').selectOption('7');
+await noSideways('Look');
+
 /* ---------- The data survives a reload ---------- */
 await page.goto(`${url}#g-KN-03`);
 await page.reload();

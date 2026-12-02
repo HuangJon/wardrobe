@@ -72,14 +72,14 @@ export function tagSuggestions(data, today, limit = 8) {
  * The writes for one day's outfit. garmentIds may be empty (then it waits as "to tag" if there's a
  * photo). Returns a change set, or { error }.
  */
-export function wearWrites({ id, worn_on, asset_id = null, garmentIds = [], note = '', uid, today }) {
+export function wearWrites({ id, worn_on, asset_id = null, outfit_id = null, garmentIds = [], note = '', uid, today }) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(worn_on || '')) return { error: 'Choose the day.' };
   if (today && worn_on > today) return { error: 'That day hasn’t happened yet.' };
   const ids = [...new Set(garmentIds)];
   if (!asset_id && !ids.length) return { error: 'Choose at least one piece, or add a photo.' };
   return {
     insert: {
-      wear_events: [{ id, worn_on, asset_id, tag_state: ids.length ? 'tagged' : 'to_tag', note: note.trim().slice(0, 200) || null }],
+      wear_events: [{ id, worn_on, asset_id, outfit_id, tag_state: ids.length ? 'tagged' : 'to_tag', note: note.trim().slice(0, 200) || null }],
       wear_event_garments: ids.map(garment_id => ({ id: uid(), wear_event_id: id, garment_id })),
     },
   };

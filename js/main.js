@@ -8,6 +8,7 @@ import { studioScreen, studyScreen } from './ui/studio.js';
 import './ui/focused.js';
 import './ui/wear.js';
 import './ui/restore.js';
+import { lookbookScreen, lookScreen } from './ui/looks.js';
 import { signInView } from './ui/account.js';
 import { openGarmentForm } from './ui/garment-form.js';
 import { openAddMenu } from './ui/photos.js';
@@ -28,7 +29,9 @@ const app = document.getElementById('app'), tabs = document.getElementById('tabs
 function readRoute() {
   const item = /^#g-([A-Z]{2}-\d{2,4})$/.exec(location.hash);
   const study = /^#st-(ST-\d{8}-\d{2})$/.exec(location.hash);
-  A.route = item ? { name: 'item', id: item[1] } : study ? { name: 'study', id: study[1] }
+  const look = /^#look-(LOOK-\d{3,5})$/.exec(location.hash);
+  A.route = item ? { name: 'item', id: item[1] } : study ? { name: 'study', id: study[1] } : look ? { name: 'look', id: look[1] }
+    : location.hash === '#looks' ? { name: 'looks' }
     : location.hash === '#settings' ? { name: 'settings' } : location.hash === '#studio' ? { name: 'studio' } : { name: 'closet' };
 }
 addEventListener('hashchange', () => { closeSheet(); readRoute(); render(); scrollTo(0, 0); });
@@ -38,9 +41,10 @@ readRoute();
 function drawTabs() {
   if (A.status !== 'ready') { tabs.hidden = true; return; }
   tabs.hidden = false;
-  const here = A.route.name === 'settings' ? 'settings' : ['studio', 'study'].includes(A.route.name) ? 'studio' : 'closet';
+  const here = A.route.name === 'settings' ? 'settings' : ['studio', 'study'].includes(A.route.name) ? 'studio' : ['looks', 'look'].includes(A.route.name) ? 'looks' : 'closet';
   tabs.innerHTML = `<div class="tabs-in">
     <a class="tab" href="#closet" ${here === 'closet' ? 'aria-current="page"' : ''}>${svg(ICON.grid)}<span>Closet</span></a>
+    <a class="tab" href="#looks" ${here === 'looks' ? 'aria-current="page"' : ''}>${svg(ICON.looks)}<span>Looks</span></a>
     <button type="button" class="tab add-tab" data-action="add-garment" aria-label="Add photos or a piece">${svg(ICON.plus)}<span>Add</span></button>
     <a class="tab" href="#studio" ${here === 'studio' ? 'aria-current="page"' : ''}>${svg(ICON.spark)}<span>Studio</span></a>
     <a class="tab" href="#settings" ${here === 'settings' ? 'aria-current="page"' : ''}>${svg(ICON.gear)}<span>Settings</span></a>
@@ -52,6 +56,8 @@ function drawScreen() {
   if (A.route.name === 'item') { document.title = `${A.route.id} · ${APP_NAME}`; app.innerHTML = itemScreen(A.route.id); }
   else if (A.route.name === 'studio') { document.title = `Studio · ${APP_NAME}`; app.innerHTML = studioScreen(); }
   else if (A.route.name === 'study') { document.title = `${A.route.id} · ${APP_NAME}`; app.innerHTML = studyScreen(A.route.id); }
+  else if (A.route.name === 'looks') { document.title = `Lookbook · ${APP_NAME}`; app.innerHTML = lookbookScreen(); }
+  else if (A.route.name === 'look') { document.title = `${A.route.id} · ${APP_NAME}`; app.innerHTML = lookScreen(A.route.id); }
   else if (A.route.name === 'settings') { document.title = `Settings · ${APP_NAME}`; app.innerHTML = settingsScreen(); }
   else { document.title = APP_NAME; app.innerHTML = closetScreen(); }
 }

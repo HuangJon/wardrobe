@@ -18,6 +18,7 @@ export const ICON = {
   info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.500v.5"/>',
   spark: '<path d="M12 3v5M12 16v5M3 12h5M16 12h5M6 6l3 3M15 15l3 3M6 18l3-3M15 9l3-3"/>',
   shirt: '<path d="M8 4.500l3 1.500h2l3-1.500 4.500 3.500-2.500 3-2-1.200V20H8V9.800L6 11 3.500 8z"/>',
+  looks: '<rect x="4" y="3" width="11" height="15" rx="1.500"/><path d="M18 6.500l2 .6-3.600 13.400-8-2.200"/>',
   camera: '<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.500"/>',
 };
 /** Simple garment outlines, drawn while a piece has no photo yet. */
