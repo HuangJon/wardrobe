@@ -314,6 +314,45 @@ if (!(await page.locator('.finding', { hasText: 'Set a target' }).innerText()).i
 await noSideways('Focused study');
 await shot('focused-study');
 
+/* ---------- Today's outfit = the wear log ---------- */
+await page.goto(`${url}#closet`);
+await page.locator('nav [data-action=add-garment]').click();
+await dialog.waitFor();
+await choose(dialog.locator('[data-action=outfit-photo]'), TEE);
+await eventually(async () => (await dialogText()).includes('Today’s outfit'), 'The outfit form opens after picking a photo', 15);
+await page.locator('#outfitSearch').fill('te-02');
+await dialog.locator('[data-testid=outfit-found] [data-action=outfit-toggle]').first().click();
+await page.locator('#outfitSearch').fill('wide');
+await dialog.locator('[data-testid=outfit-found] [data-action=outfit-toggle]').first().click();
+await eventually(async () => (await dialog.locator('[data-testid=outfit-chosen] .chip').count()) === 2, 'Two pieces chosen');
+await shot('outfit-form');
+if (!/Log 2 pieces as worn today/.test(await dialog.locator('.sheet-foot .btn.primary').innerText())) await fail('The button says what will happen');
+await save();
+await eventually(async () => /Logged <?b?>?1/.test(await page.locator('[data-testid=wear-banner]').innerHTML()) || (await page.locator('[data-testid=wear-banner]').innerText()).includes('Logged 1 of the last 30 days'), 'The Closet shows one logged day', 15);
+// A photo saved without pieces waits to be tagged.
+await page.locator('nav [data-action=add-garment]').click();
+await choose(dialog.locator('[data-action=outfit-photo]'), TROUSERS);
+await eventually(async () => (await dialogText()).includes('Save the photo, tag later'), 'An untagged photo can wait', 15);
+await eventually(async () => (await dialog.locator('.same-as').count()) === 1, 'Yesterday’s set is offered as “same as”');
+await save();
+await page.locator('[data-testid=wear-banner] [data-action=open-to-tag]').waitFor({ timeout: 15000 });
+await page.locator('[data-action=open-to-tag]').click();
+await dialog.locator('[data-action=tag-event]').first().click();
+await dialog.locator('.same-as').first().click().catch(() => {});
+await dialog.locator('[data-action=outfit-toggle]').first().click();
+await eventually(async () => /Save \d+ piece/.test(await dialog.locator('.sheet-foot .btn.primary').innerText()), 'Tagging names how many pieces');
+await save();
+await eventually(async () => (await page.locator('[data-action=open-to-tag]').count()) === 0, 'Nothing left to tag');
+// Worn today with no photo.
+await page.locator('nav [data-action=add-garment]').click();
+await dialog.locator('[data-action=worn-today]').click();
+if (!(await dialog.locator('.sheet-foot .btn.primary').isDisabled())) await fail('No photo and no piece can’t be saved');
+await dialog.locator('[data-action=outfit-toggle]').first().click();
+await save();
+await page.goto(`${url}#g-TE-02`);
+await eventually(async () => /Worn 1 day · last/.test(await page.locator('[data-testid=wear-line]').innerText()), 'The tee shows one day worn (three outfits, one day)');
+await shot('item-worn');
+
 /* ---------- The data survives a reload ---------- */
 await page.goto(`${url}#g-KN-03`);
 await page.reload();

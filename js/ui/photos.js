@@ -240,7 +240,9 @@ actions['open-photo'] = el => openPhoto(el.dataset.id);
 export function openAddMenu() {
   openChild({ kind: 'add-menu' }, () => openSheet(`<div class="sheet">${sheetHead('Add')}
     <div class="sheet-body">
-      ${pickPhotos({ cls: 'btn big-choice', label: 'Photos' })}
+      <button type="button" class="btn big-choice primary-choice" data-action="outfit-photo">${svg(ICON.camera)}<span>Today’s outfit</span></button>
+      <p class="tiny muted">One photo of what you’re wearing, then tap the pieces. That’s your wear log. <button type="button" class="linkish" data-action="worn-today">No photo today</button></p>
+      ${pickPhotos({ cls: 'btn big-choice', label: 'Photos of pieces' })}
       <p class="tiny muted">Pick one or several; then say which pieces each shows. Body photos need no piece.</p>
       <button type="button" class="btn big-choice" data-action="add-garment-form">${svg(ICON.plus)}<span>New piece</span></button>
     </div></div>`));

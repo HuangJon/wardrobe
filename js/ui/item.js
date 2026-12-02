@@ -1,4 +1,5 @@
 /** One piece: its facts, photos, measurements (with how each was taken), comparisons and planned changes. */
+import { wearLine } from './wear.js';
 import { A, actions, changes, render } from './state.js';
 import { esc, svg, ICON, SHAPE, toast, send } from './dom.js';
 import { groupOf, PREFIXES, compareIds } from '../core/ids.js';
@@ -117,6 +118,7 @@ export function itemScreen(catalogueId) {
     <div class="stack tight">
       <h1 class="detail-title">${esc(g.name)}</h1>
       <div class="row wrap gap6"><span class="pill">${esc(STATUSES[g.status])}</span>${gaps.map(k => `<span class="pill warn">${esc(GAPS[k])}</span>`).join('')}</div>
+      ${g.status === 'owned' || g.status === 'arriving' || g.status === 'to_sell' ? wearLine(g) : ''}
       ${/unconfirm|to confirm|unsure|unknown|\?/i.test(g.verification || '') ? `<p class="small nudge">${esc(g.verification)}</p>` : ''}
     </div>
     ${facts(g)}

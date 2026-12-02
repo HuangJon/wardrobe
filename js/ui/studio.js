@@ -14,7 +14,6 @@ import { APP_VERSION } from '../config/app.js';
 import { drawSheet, LAYOUT } from './sheets.js';
 import { sha256, preparePhoto, photoImg, showPhotos } from './images.js';
 import { storeNewPhoto } from './photos.js';
-import { mainPhoto } from '../core/photos.js';
 
 const DEFAULT_QUESTION = 'Look across my whole wardrobe. Which combinations work best with what I already own? Which pieces are under-used or hard to pair? Are there real gaps (not just empty categories)? Suggest 5–8 outfits using only my pieces, best first.';
 const bodyPhotos = () => A.repo.data.assets.filter(a => a.type === 'body' && !a.deleted && a.ingestion_state === 'ready').sort((a, b) => String(a.ref_id).localeCompare(String(b.ref_id)));

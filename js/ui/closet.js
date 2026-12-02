@@ -7,6 +7,7 @@ import { STATUS_TABS, STATUSES, FEATURES } from '../config/app.js';
 import { mainPhoto } from '../core/photos.js';
 import { photoImg } from './images.js';
 import { backupDue } from './backup.js';
+import { wearBanner } from './wear.js';
 
 const live = () => A.repo.data.garments.filter(g => !g.deleted);
 export const ctx = () => ({ measurements: A.repo.data.measurements, links: A.repo.data.garment_assets.filter(l => !l.deleted), assets: A.repo.data.assets, requirePhoto: FEATURES.photos });
@@ -74,6 +75,7 @@ export function closetScreen() {
     </header>
     ${backupDue() ? '<div class="notice note-row"><span>It’s been over a month since your last full backup.</span><a class="btn small" href="#settings">Back up</a></div>' : ''}
     ${progress(data)}
+    ${wearBanner()}
     <div class="seg" role="group" aria-label="Status">
       ${STATUS_TABS.map(t => `<button type="button" data-action="closet-tab" data-key="${t.key}" aria-pressed="${t.key === tab.key}">${t.label} <span class="count">${all.filter(g => t.statuses.includes(g.status)).length}</span></button>`).join('')}
     </div>
