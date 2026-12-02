@@ -51,7 +51,7 @@ function facts(g) {
   const rows = [
     ['Brand', g.brand], ['Size on label', g.size_label], ['Colour', g.colour], ['Quantity', g.qty > 1 ? String(g.qty) : null],
     ['Season', g.season], ['Bought', [g.year, g.price_cents != null ? fmtMoney(g.price_cents) : null].filter(Boolean).join(' · ') || null],
-    ['Measurements from', g.measurement_source],
+    ['Measurements from', g.measurement_source], ['Bought from', g.bought_from], ['Product code', g.product_code],
   ].filter(([, v]) => v);
   return `<dl class="facts">${rows.map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join('')}
     ${g.product_url ? `<div><dt>Product page</dt><dd><a href="${esc(/^https?:\/\//i.test(g.product_url) ? g.product_url : '#')}" target="_blank" rel="noopener noreferrer">Open</a></dd></div>` : ''}
@@ -130,6 +130,7 @@ export function itemScreen(catalogueId) {
     <div class="stack tight">
       <h1 class="detail-title">${esc(g.name)}</h1>
       <div class="row wrap gap6"><span class="pill">${esc(STATUSES[g.status])}</span>${gaps.map(k => `<span class="pill warn">${esc(GAPS[k])}</span>`).join('')}</div>
+      ${(g.tags || []).length ? `<div class="row wrap gap6" data-testid="item-tags">${g.tags.map(t => `<button type="button" class="chip small-chip vibe" data-action="closet-by-tag" data-tag="${esc(t)}">${esc(t)}</button>`).join('')}</div>` : ''}
       ${g.status === 'owned' || g.status === 'arriving' || g.status === 'to_sell' ? wearLine(g) : ''}
       ${/unconfirm|to confirm|unsure|unknown|\?/i.test(g.verification || '') ? `<p class="small nudge">${esc(g.verification)}</p>` : ''}
     </div>

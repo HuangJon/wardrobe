@@ -8,6 +8,7 @@ import { mainPhoto } from '../core/photos.js';
 import { photoImg } from './images.js';
 import { backupDue } from './backup.js';
 import { matchesQuery } from '../core/search.js';
+import { allTags } from '../core/tags.js';
 import { wearBanner } from './wear.js';
 
 const live = () => A.repo.data.garments.filter(g => !g.deleted);
@@ -63,6 +64,8 @@ export function closetScreen() {
     .filter(({ g }) => f.group === 'all' || groupOf(g.category) === f.group)
     .filter(({ gaps }) => f.gap === 'all' || gaps.includes(f.gap))
     .filter(({ g }) => matches(g, f.q))
+    .filter(({ g }) => !f.photo || mainPhoto(g.id, A.repo.data.garment_assets, A.repo.data.assets))
+    .filter(({ g }) => !f.tag || (g.tags || []).includes(f.tag))
     .sort((a, b) => compareIds(a.g.catalogue_id, b.g.catalogue_id));
   const gapCounts = Object.fromEntries(Object.keys(GAPS).map(k => [k, withGaps.filter(x => x.gaps.includes(k)).length]));
   const counted = all.filter(g => ['owned', 'arriving', 'to_sell'].includes(g.status)).length;
@@ -81,6 +84,10 @@ export function closetScreen() {
       <button type="button" class="chip" data-action="closet-group" data-key="all" aria-pressed="${f.group === 'all'}">All</button>
       ${GROUPS.map(g => `<button type="button" class="chip" data-action="closet-group" data-key="${g.key}" aria-pressed="${f.group === g.key}">${g.label}</button>`).join('')}
     </div>
+    <div class="chips scroll" role="group" aria-label="More filters">
+      <button type="button" class="chip small-chip" data-action="closet-photo" aria-pressed="${f.photo}">Has a photo <span class="count">${inTab.filter(g => mainPhoto(g.id, A.repo.data.garment_assets, A.repo.data.assets)).length}</span></button>
+      ${allTags(A.repo.data).slice(0, 24).map(({ tag, count }) => `<button type="button" class="chip small-chip vibe" data-action="closet-tag" data-key="${esc(tag)}" aria-pressed="${f.tag === tag}">${esc(tag)} <span class="count">${count}</span></button>`).join('')}
+    </div>
     ${tab.key === 'owned' || tab.key === 'arriving' ? `<div class="chips" role="group" aria-label="What it needs">
       ${Object.entries(GAPS).filter(([k]) => FEATURES.photos || k !== 'photo').map(([k, label]) => `<button type="button" class="chip small-chip" data-action="closet-gap" data-key="${k}" aria-pressed="${f.gap === k}" ${gapCounts[k] ? '' : 'disabled'}>${esc(label)} <span class="count">${gapCounts[k]}</span></button>`).join('')}
     </div>` : ''}
@@ -93,6 +100,9 @@ export function closetScreen() {
 actions['closet-tab'] = el => { A.closet = { ...A.closet, tab: el.dataset.key, gap: 'all' }; render(); };
 actions['closet-group'] = el => { A.closet.group = el.dataset.key; render(); };
 actions['closet-gap'] = el => { A.closet.gap = A.closet.gap === el.dataset.key ? 'all' : el.dataset.key; render(); };
-actions['closet-clear'] = () => { A.closet = { ...A.closet, group: 'all', gap: 'all', q: '' }; render(); };
+actions['closet-clear'] = () => { A.closet = { ...A.closet, group: 'all', gap: 'all', q: '', photo: false, tag: '' }; render(); };
+actions['closet-photo'] = () => { A.closet.photo = !A.closet.photo; render(); };
+actions['closet-tag'] = el => { A.closet.tag = A.closet.tag === el.dataset.key ? '' : el.dataset.key; render(); };
+actions['closet-by-tag'] = el => { A.closet = { ...A.closet, tab: 'owned', group: 'all', gap: 'all', q: '', photo: false, tag: el.dataset.tag }; location.hash = '#closet'; };
 actions['open-next'] = () => { const n = nextToDo(); if (n) location.hash = `#g-${n.g.catalogue_id}`; };
 inputs['closet-q'] = el => { A.closet.q = el.value; render(); };

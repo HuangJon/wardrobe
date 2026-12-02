@@ -9,6 +9,7 @@ import { GROUPS, groupOf, compareIds } from '../core/ids.js';
 import { mainPhoto } from '../core/photos.js';
 import { matchesQuery } from '../core/search.js';
 import { tagSuggestions } from '../core/wear.js';
+import { allTags } from '../core/tags.js';
 import { photoImg, showPhotos } from './images.js';
 
 const d = () => A.repo.data;
@@ -22,7 +23,7 @@ export function openPicker(opts) {
   openChild({ kind: 'picker' }, draw, {
     picker: true, title: opts.title || 'Choose pieces', group: opts.group || 'all', multi: opts.multi !== false,
     chosen: new Set(opts.selected || []), exclude: new Set(opts.exclude || []), allowNew: Boolean(opts.allowNew),
-    q: '', quick: '', newText: '', done: opts.done,
+    q: '', quick: '', tag: '', newText: '', done: opts.done,
   });
 }
 registerSheet('picker', () => draw());
@@ -34,6 +35,7 @@ function candidates() {
     .filter(g => !g.deleted && LIVE_STATUSES.includes(g.status) && !f.exclude.has(g.id))
     .filter(g => f.group === 'all' || groupOf(g.category) === f.group)
     .filter(g => matchesQuery(g, f.q))
+    .filter(g => !f.tag || (g.tags || []).includes(f.tag))
     .filter(g => f.quick === 'recent' ? recent.has(g.id) : f.quick === 'owned' ? g.status === 'owned' : f.quick === 'photo' ? hasPhoto(g) : true)
     .sort((a, b) => (recent.has(b.id) - recent.has(a.id)) || compareIds(a.catalogue_id, b.catalogue_id));
 }
@@ -53,7 +55,7 @@ function draw() {
     <div class="sheet-body">
       <label class="search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg><input id="pickerSearch" type="search" placeholder="Search: black, loafer, TE-01…" value="${esc(f.q)}" data-input="picker-q" enterkeyhint="search" aria-label="Search pieces"></label>
       <div class="chips scroll" role="group" aria-label="Kind">${chip('picker-group', 'all', 'All', f.group === 'all')}${GROUPS.map(g => chip('picker-group', g.key, g.label, f.group === g.key)).join('')}</div>
-      <div class="chips scroll" role="group" aria-label="Quick filters">${[['recent', 'Worn lately'], ['owned', 'Owned'], ['photo', 'Has a photo']].map(([k, l]) => chip('picker-quick', k, l, f.quick === k)).join('')}</div>
+      <div class="chips scroll" role="group" aria-label="Quick filters">${[['recent', 'Worn lately'], ['owned', 'Owned'], ['photo', 'Has a photo']].map(([k, l]) => chip('picker-quick', k, l, f.quick === k)).join('')}${allTags(d()).slice(0, 16).map(({ tag }) => chip('picker-tag', tag, tag, f.tag === tag)).join('')}</div>
       ${list.length ? `<div class="pick-grid" data-testid="picker-grid">${list.map(g => cell(g, f.chosen.has(g.id))).join('')}</div>`
         : `<p class="small muted">Nothing matches${f.q ? ` “${esc(f.q)}”` : ''}${f.group !== 'all' ? ` in ${esc(GROUPS.find(g => g.key === f.group)?.label)}` : ''}.</p>`}
       ${f.allowNew ? `<div class="panel pad stack tight"><span class="flabel">Or a piece you don’t own yet</span><div class="row gap8"><input id="pickerNew" class="grow" maxlength="100" value="${esc(f.newText)}" data-input="picker-new" placeholder="black leather loafer" aria-label="A piece you don’t own yet"><button type="button" class="btn small" data-action="picker-add-new">Add</button></div></div>` : ''}
@@ -67,6 +69,7 @@ const keep = id => { const b = document.getElementById(id); if (b) { b.focus(); 
 inputs['picker-q'] = el => { A.form.q = el.value; draw(); keep('pickerSearch'); };
 inputs['picker-new'] = el => { A.form.newText = el.value; };
 actions['picker-group'] = el => { A.form.group = el.dataset.key; draw(); };
+actions['picker-tag'] = el => { A.form.tag = A.form.tag === el.dataset.key ? '' : el.dataset.key; draw(); };
 actions['picker-quick'] = el => { A.form.quick = A.form.quick === el.dataset.key ? '' : el.dataset.key; draw(); };
 actions['picker-toggle'] = el => {
   const f = A.form, id = el.dataset.id;

@@ -80,3 +80,18 @@ test('references: one photo record linked to every garment it shows, no duplicat
   const again = planReferenceImport(refs, existing);
   assert.equal(again.writes.insert.assets.length + again.writes.insert.garment_assets.length, 0);
 });
+
+test('tags, product codes and shops come in; a file without a column never clears it', async () => {
+  const { planCatalogueImport: plan } = await import('../../js/core/catalogue-import.js');
+  const empty = { garments: [], alterations: [] };
+  const first = plan('ID,Name,Vibes,Product code,Bought from\nTE-01,Made-up tee,"Rockstar; boxy",AB-123,Made-up Shop', empty);
+  const g = first.writes.insert.garments[0];
+  assert.deepEqual(g.tags, ['rockstar', 'boxy']);
+  assert.equal(g.product_code, 'AB-123');
+  assert.equal(g.bought_from, 'Made-up Shop');
+  const have = { garments: [{ ...g, revision: 1, notes: 'kept' }], alterations: [] };
+  const again = plan('ID,Name\nTE-01,Made-up tee', have);
+  assert.equal(again.counts.same, 1, 'no columns for tags, code, shop or notes: nothing changes');
+  const retag = plan('ID,Name,Tags\nTE-01,Made-up tee,boxy', have);
+  assert.deepEqual(retag.writes.update[0].fields, { tags: ['boxy'] });
+});

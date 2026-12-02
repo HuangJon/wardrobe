@@ -28,6 +28,7 @@ const APP_FILES = [
   './js/core/photos.js',
   './js/core/restore.js',
   './js/core/search.js',
+  './js/core/tags.js',
   './js/core/units.js',
   './js/core/wear.js',
   './js/core/zip.js',

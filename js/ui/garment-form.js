@@ -4,14 +4,15 @@ import { esc, openSheet, openChild, sheetHead, finishSheet, toast, send } from '
 import { PREFIXES, GROUPS } from '../core/ids.js';
 import { parseMoney } from '../core/units.js';
 import { STATUSES, LIMITS } from '../config/app.js';
+import { cleanTags, allTags } from '../core/tags.js';
 
-const TEXT = ['name', 'brand', 'size_label', 'colour', 'season', 'product_url', 'notes', 'verification'];
+const TEXT = ['name', 'brand', 'size_label', 'colour', 'season', 'product_url', 'product_code', 'bought_from', 'notes', 'verification'];
 
 export function openGarmentForm({ id = null, category = null } = {}) {
   const g = id ? A.repo.data.garments.find(x => x.id === id) : null;
   const form = g
-    ? { ...Object.fromEntries(TEXT.map(k => [k, g[k] || ''])), category: g.category, status: g.status, qty: String(g.qty || 1), price: g.price_cents != null ? String(g.price_cents / 100) : '', year: g.year ? String(g.year) : '' }
-    : { ...Object.fromEntries(TEXT.map(k => [k, ''])), category: category || 'TE', status: 'owned', qty: '1', price: '', year: String(new Date().getFullYear()), verification: 'Confirmed' };
+    ? { ...Object.fromEntries(TEXT.map(k => [k, g[k] || ''])), category: g.category, status: g.status, qty: String(g.qty || 1), price: g.price_cents != null ? String(g.price_cents / 100) : '', year: g.year ? String(g.year) : '', tags: (g.tags || []).join(', ') }
+    : { ...Object.fromEntries(TEXT.map(k => [k, ''])), category: category || 'TE', status: 'owned', qty: '1', price: '', year: String(new Date().getFullYear()), verification: 'Confirmed', tags: '' };
   openChild({ kind: 'garment', id: g?.id || null }, draw, form);
 }
 
@@ -53,7 +54,10 @@ function draw() {
       <div class="grid2">${text('colour', 'Colour', `maxlength="${LIMITS.colour}"`)}${text('season', 'Season <span class="optional">(optional)</span>', `maxlength="${LIMITS.season}" placeholder="26FW"`)}</div>
       <label class="f"><span>Status</span><select id="gfStatus" data-change="gf-status">${Object.entries(STATUSES).map(([k, v]) => `<option value="${k}" ${k === f.status ? 'selected' : ''}>${v}</option>`).join('')}</select></label>
       <div class="grid3">${text('qty', 'Quantity', 'inputmode="numeric"')}${text('price', 'Price paid', 'inputmode="decimal" placeholder="$"')}${text('year', 'Year', 'inputmode="numeric"')}</div>
-      ${text('product_url', 'Product page <span class="optional">(optional)</span>', `type="url" inputmode="url" maxlength="${LIMITS.url}" placeholder="https://"`)}
+      ${tagField(f)}
+      <div class="stack tight"><span class="flabel">Where it’s from</span>
+        <div class="grid2">${text('bought_from', 'Bought from', 'maxlength="120" placeholder="Shop or seller"')}${text('product_code', 'Product code', 'maxlength="120" placeholder="Style no. or SKU"')}</div>
+        ${text('product_url', 'Product page', `type="url" inputmode="url" maxlength="${LIMITS.url}" placeholder="https://"`)}</div>
       <label class="f"><span>Notes <span class="optional">(optional)</span></span><textarea id="gf-notes" maxlength="${LIMITS.notes}" data-input="gf" data-field="notes">${esc(f.notes)}</textarea></label>
       <label class="f"><span>Is this the right piece?</span><input id="gf-verification" maxlength="${LIMITS.source}" value="${esc(f.verification)}" data-input="gf" data-field="verification" list="verifyChoices">
         <datalist id="verifyChoices"><option value="Confirmed"><option value="To confirm"></datalist>
@@ -64,13 +68,20 @@ function draw() {
 }
 
 inputs.gf = el => { A.form[el.dataset.field] = el.value; updateFoot(); };
+/** Vibe tags: typed with commas, or tapped from the ones already in use. */
+function tagField(f) {
+  const have = cleanTags(f.tags), used = allTags(A.repo.data).map(x => x.tag).filter(t => !have.includes(t)).slice(0, 16);
+  return `<label class="f"><span>Vibes <span class="optional">(optional, separated by commas)</span></span><input id="gf-tags" value="${esc(f.tags)}" data-input="gf" data-field="tags" maxlength="400" placeholder="rockstar, quiet tailoring" autocomplete="off"></label>
+    ${used.length ? `<div class="chips scroll" aria-label="Vibes you use">${used.map(t => `<button type="button" class="chip small-chip" data-action="gf-tag" data-tag="${esc(t)}">+ ${esc(t)}</button>`).join('')}</div>` : ''}`;
+}
+actions['gf-tag'] = el => { A.form.tags = [...cleanTags(A.form.tags), el.dataset.tag].join(', '); draw(); };
 changes['gf-cat'] = el => { A.form.category = el.value; document.getElementById('gfNextId').textContent = `It will be ${A.repo.nextCatalogueId(el.value)}.`; updateFoot(); };
 changes['gf-status'] = el => { A.form.status = el.value; };
 actions['gf-save'] = () => {
   if (problems().length) return;
   const f = A.form, s = A.sheet;
   const fields = {
-    ...Object.fromEntries(TEXT.map(k => [k, f[k].trim() || null])),
+    ...Object.fromEntries(TEXT.map(k => [k, f[k].trim() || null])), tags: cleanTags(f.tags),
     status: f.status, qty: Number(f.qty), price_cents: f.price ? parseMoney(f.price) : null, year: f.year ? Number(f.year) : null,
   };
   if (s.id) {

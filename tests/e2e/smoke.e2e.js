@@ -438,6 +438,27 @@ await page.goto(`${url}#closet`);
 await page.locator('.progress').waitFor();
 await shot('closet-after');
 
+/* ---------- Vibes, where it's from, and the Has a photo filter ---------- */
+await page.goto(`${url}#closet`);
+await page.locator('[data-action=closet-photo]').click();
+await eventually(async () => { const ids = await page.locator('[data-testid=card] .card-id').allInnerTexts(); return ids.length > 0 && !ids.includes('CT-02'); }, 'Has a photo shows only pieces with photos');
+await page.locator('[data-action=closet-photo]').click();
+await page.goto(`${url}#g-TE-01`);
+await page.locator('[data-action=edit-garment]').click();
+await page.locator('#gf-tags').fill('Rockstar, fitted');
+await page.locator('#gf-bought_from').fill('Made-up Shop');
+await page.locator('#gf-product_code').fill('XY-42');
+await page.locator('#gf-product_code').blur();
+await save();
+await eventually(async () => (await page.locator('[data-testid=item-tags]').innerText()).includes('rockstar'), 'The vibes show on the piece, tidied');
+if (!(await page.locator('.facts').innerText()).includes('XY-42')) await fail('The product code shows under where it’s from');
+await shot('item-vibes');
+await page.locator('[data-testid=item-tags] [data-tag=rockstar]').click();
+await eventually(async () => (await page.locator('[data-testid=card] .card-id').allInnerTexts()).join() === 'TE-01', 'Tapping a vibe shows the closet filtered to it');
+await page.locator('#closetSearch').fill('xy-42');
+await eventually(async () => (await page.locator('[data-testid=card]').count()) === 1, 'Search finds the product code');
+await page.locator('#closetSearch').fill('');
+
 /* ---------- Importing measurements: one reading per row, with how it was measured ---------- */
 await page.goto(`${url}#settings`);
 await page.locator('[data-action=open-import][data-kind=measurements]').click();

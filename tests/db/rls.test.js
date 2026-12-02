@@ -315,3 +315,18 @@ test('who wrote a reply is chatgpt, claude or me; nothing else', async () => {
     await refused(apply({ insert: { handoffs: [{ handoff_code: 'HO-20261202-08', author: 'someone', schema_version: 1, raw: {}, content_sha256: 'f'.repeat(64) }] } }), /author_check/);
   });
 });
+
+test('vibes, shop and product code: tidy tags are kept, messy ones refused', async () => {
+  await as(OWNER, async () => {
+    await apply({ insert: { garments: [{ catalogue_id: 'TE-77', category: 'TE', name: 'Tagged tee', tags: ['rockstar', 'boxy'], bought_from: 'Made-up Shop', product_code: 'AB-1' }] } });
+    const { rows } = await db.query("select tags, bought_from, product_code, revision, id from public.garments where catalogue_id = 'TE-77'");
+    assert.deepEqual(rows[0].tags, ['rockstar', 'boxy']);
+    assert.equal(rows[0].product_code, 'AB-1');
+    await apply({ update: [{ table: 'garments', id: rows[0].id, revision: rows[0].revision, fields: { tags: ['quiet'] } }] });
+    const after = await db.query("select tags from public.garments where catalogue_id = 'TE-77'");
+    assert.deepEqual(after.rows[0].tags, ['quiet']);
+  });
+  await as(OWNER, async () => { await refused(apply({ insert: { garments: [{ catalogue_id: 'TE-78', category: 'TE', name: 'x', tags: ['Shouty'] }] } }), /tags_ok/); });
+  await as(OWNER, async () => { await refused(apply({ insert: { garments: [{ catalogue_id: 'TE-79', category: 'TE', name: 'x', tags: ['x'.repeat(31)] }] } }), /tags_ok/); });
+  await as(OWNER, async () => { await refused(apply({ insert: { outfits: [{ look_id: 'LOOK-077', name: 'x', tags: Array.from({ length: 21 }, (_, i) => `t${i}`) }] } }), /tags_ok/); });
+});

@@ -7,6 +7,7 @@ import { csvObjects } from './csv.js';
 import { normalizeId, parseId, REF_PATTERN, uuid } from './ids.js';
 import { parseMoney } from './units.js';
 import { LIMITS } from '../config/app.js';
+import { cleanTags, sameTags } from './tags.js';
 
 const norm = h => h.toLowerCase().replace(/[_\s]+/g, ' ').replace(/[^a-z0-9 ]/g, '').trim();
 
@@ -30,6 +31,9 @@ const GARMENT_COLUMNS = {
   measurement_source: ['measurement source'],
   verification: ['verification', 'verified'],
   category: ['category'],
+  tags: ['tags', 'vibes', 'vibe', 'style tags', 'styles'],
+  product_code: ['product code', 'code', 'sku', 'style code', 'product no', 'product number', 'item code'],
+  bought_from: ['bought from', 'shop', 'store', 'retailer', 'where bought', 'seller'],
 };
 const REF_COLUMNS = {
   ref_id: ['reference id', 'ref id', 'ref', 'id', 'reference'],
@@ -75,7 +79,9 @@ const VIEWS = ['front', 'side', 'three_quarter', 'back', 'detail', 'label', 'fit
 const viewFrom = text => { const t = norm(String(text ?? '')).replace(/ /g, '_').replace('34', 'three_quarter'); return VIEWS.includes(t) ? t : null; };
 
 const clip = (s, n) => (s ? String(s).slice(0, n) : null);
-const FIELDS = ['name', 'brand', 'size_label', 'colour', 'status', 'qty', 'price_cents', 'year', 'season', 'product_url', 'notes', 'raw_measurements_text', 'verification', 'measurement_source'];
+const FIELDS = ['name', 'brand', 'size_label', 'colour', 'status', 'qty', 'price_cents', 'year', 'season', 'product_url', 'notes', 'raw_measurements_text', 'verification', 'measurement_source', 'tags', 'product_code', 'bought_from'];
+/** The column each field comes from, so a file without a column never clears what's already in the app. */
+const SOURCE = { price_cents: 'price', qty: 'qty' };
 
 /** One CSV row as garment fields, with any problems found. */
 function garmentFromRow(row, mapped) {
@@ -103,8 +109,10 @@ function garmentFromRow(row, mapped) {
     season: clip(get('season'), LIMITS.season), product_url: clip(get('product_url'), LIMITS.url), notes: clip(get('notes'), LIMITS.notes),
     raw_measurements_text: clip(get('raw_measurements_text'), LIMITS.raw), verification: clip(get('verification'), LIMITS.source),
     measurement_source: clip(get('measurement_source'), LIMITS.source),
+    tags: cleanTags(get('tags')), product_code: clip(get('product_code'), 120), bought_from: clip(get('bought_from'), 120),
   };
   for (const k of Object.keys(fields)) if (fields[k] === '') fields[k] = null;
+  if (!mapped.tags) delete fields.tags;
   return { id, fields, problems, warnings, alteration: get('alteration_target') ? { description: clip(get('alteration_target'), LIMITS.description), status: alterationStatusFrom(get('alteration_status')) } : null };
 }
 
@@ -136,7 +144,11 @@ export function planCatalogueImport(text, existing) {
       continue;
     }
     const changes = {};
-    for (const f of FIELDS) if ((r.fields[f] ?? null) !== (have[f] ?? null)) changes[f] = r.fields[f] ?? null;
+    for (const f of FIELDS) {
+      if (!mapped[SOURCE[f] || f]) continue;
+      const same = f === 'tags' ? sameTags(r.fields.tags, have.tags) : (r.fields[f] ?? null) === (have[f] ?? null);
+      if (!same) changes[f] = r.fields[f] ?? (f === 'tags' ? [] : null);
+    }
     if (have.deleted) changes.deleted = false;
     const alterationKnown = !r.alteration || existing.alterations.some(a => a.garment_id === have.id && a.description === r.alteration.description);
     if (!alterationKnown) writes.insert.alterations.push({ id: uuid(), garment_id: have.id, ...r.alteration });

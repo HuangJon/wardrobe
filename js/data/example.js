@@ -7,11 +7,11 @@ const M = (n, garment_id, dimension, value_mm, method, evidence = 'physical', ex
 
 export function exampleData() {
   const garments = [
-    G(1, 'CT-01', 'Long wool coat', { brand: 'Atelier Grey', size_label: '2', colour: 'Charcoal', price_cents: 42000, year: 2025, season: 'Winter' }),
+    G(1, 'CT-01', 'Long wool coat', { tags: ['quiet tailoring', 'dramatic'], bought_from: 'Made-up Store', product_code: 'AG-CT-100', brand: 'Atelier Grey', size_label: '2', colour: 'Charcoal', price_cents: 42000, year: 2025, season: 'Winter' }),
     G(2, 'TL-01', 'Soft single-breasted blazer', { brand: 'Northfold', size_label: 'S', colour: 'Black', price_cents: 29900, year: 2026, status: 'arriving' }),
     G(3, 'JK-01', 'Washed denim jacket', { brand: 'Field & Co.', size_label: 'M', colour: 'Light blue', price_cents: 8000, year: 2024 }),
     G(4, 'TE-01', 'Fitted heavy tee', { brand: 'Linea Works', size_label: 'M', colour: 'Black', qty: 2, price_cents: 4500, year: 2026 }),
-    G(5, 'TE-02', 'Boxy cotton tee', { brand: 'Linea Works', size_label: 'L', colour: 'Off-white', price_cents: 5200, year: 2026 }),
+    G(5, 'TE-02', 'Boxy cotton tee', { tags: ['boxy'], brand: 'Linea Works', size_label: 'L', colour: 'Off-white', price_cents: 5200, year: 2026 }),
     G(6, 'TE-03', 'Faded band-style tee', { brand: 'Unbranded', size_label: 'M', colour: 'Washed black', verification: 'Unconfirmed: which print?' }),
     G(7, 'KN-01', 'Textured short knit', { brand: 'Northfold', size_label: 'M', colour: 'Graphite', price_cents: 13500, year: 2026, status: 'arriving' }),
     G(8, 'SH-01', 'Open-collar short-sleeve shirt', { brand: 'Field & Co.', size_label: 'M', colour: 'Black', price_cents: 6000, year: 2025, season: 'Summer' }),
