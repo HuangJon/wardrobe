@@ -4,6 +4,7 @@ import { esc, svg, ICON, openSheet, openChild, sheetHead, closeSheet, failed, to
 import { compareIds, uuid } from '../core/ids.js';
 import { fmtMoney } from '../core/units.js';
 import { wearStats, coverage, toTag, recentSets, tagSuggestions, wearWrites, retagWrites, piecesByEvent } from '../core/wear.js';
+import { matchesQuery } from '../core/search.js';
 import { preparePhoto, photoImg, showPhotos } from './images.js';
 import { storeNewPhoto } from './photos.js';
 
@@ -41,7 +42,7 @@ function drawOutfit() {
   const sugg = tagSuggestions(d(), t).filter(g => !f.chosen.has(g.id));
   const sets = f.event ? [] : recentSets(d(), 3);
   const q = f.q.trim().toLowerCase();
-  const found = q ? pickable().filter(g => !f.chosen.has(g.id) && `${g.catalogue_id} ${g.name} ${g.colour || ''}`.toLowerCase().includes(q)).slice(0, 12) : [];
+  const found = q ? pickable().filter(g => !f.chosen.has(g.id) && matchesQuery(g, q)).slice(0, 12) : [];
   const n = f.chosen.size;
   const hasPhoto = Boolean(f.prep || f.event?.asset_id);
   const label = f.event ? (n ? `Save ${n} piece${n === 1 ? '' : 's'}` : 'Leave it to tag later')

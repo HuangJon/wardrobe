@@ -7,16 +7,13 @@ import { STATUS_TABS, STATUSES, FEATURES } from '../config/app.js';
 import { mainPhoto } from '../core/photos.js';
 import { photoImg } from './images.js';
 import { backupDue } from './backup.js';
+import { matchesQuery } from '../core/search.js';
 import { wearBanner } from './wear.js';
 
 const live = () => A.repo.data.garments.filter(g => !g.deleted);
 export const ctx = () => ({ measurements: A.repo.data.measurements, links: A.repo.data.garment_assets.filter(l => !l.deleted), assets: A.repo.data.assets, requirePhoto: FEATURES.photos });
 
-function matches(g, q) {
-  if (!q) return true;
-  const hay = `${g.catalogue_id} ${g.name} ${g.brand || ''} ${g.colour || ''} ${g.size_label || ''}`.toLowerCase();
-  return q.toLowerCase().split(/\s+/).every(w => hay.includes(w));
-}
+const matches = (g, q) => matchesQuery(g, q);
 
 /** The next piece that still needs something, in catalogue order. */
 export function nextToDo(data = ctx()) {
@@ -79,7 +76,7 @@ export function closetScreen() {
     <div class="seg" role="group" aria-label="Status">
       ${STATUS_TABS.map(t => `<button type="button" data-action="closet-tab" data-key="${t.key}" aria-pressed="${t.key === tab.key}">${t.label} <span class="count">${all.filter(g => t.statuses.includes(g.status)).length}</span></button>`).join('')}
     </div>
-    <label class="search">${svg(ICON.search)}<input id="closetSearch" type="search" placeholder="Search by ID, name, brand or colour" value="${esc(f.q)}" data-input="closet-q" enterkeyhint="search" aria-label="Search the closet"></label>
+    <label class="search">${svg(ICON.search)}<input id="closetSearch" type="search" placeholder="Search: pants, black, TE-01…" value="${esc(f.q)}" data-input="closet-q" enterkeyhint="search" aria-label="Search the closet"></label>
     <div class="chips scroll" role="group" aria-label="Kind">
       <button type="button" class="chip" data-action="closet-group" data-key="all" aria-pressed="${f.group === 'all'}">All</button>
       ${GROUPS.map(g => `<button type="button" class="chip" data-action="closet-group" data-key="${g.key}" aria-pressed="${f.group === g.key}">${g.label}</button>`).join('')}

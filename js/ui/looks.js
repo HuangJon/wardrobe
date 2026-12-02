@@ -8,6 +8,7 @@ import { nextLookId } from '../core/handoff.js';
 import { LOOK_STATUS, ROLE_NAMES, ROLE_ORDER, lookPieces, lookReadiness, howWorn, newLookWrites } from '../core/looks.js';
 import { wearWrites } from '../core/wear.js';
 import { unit } from './prefs.js';
+import { matchesQuery } from '../core/search.js';
 import { photoImg } from './images.js';
 
 const d = () => A.repo.data;
@@ -119,7 +120,7 @@ function openLookForm(o) {
 function drawLookForm() {
   const f = A.form, q = f.q.trim().toLowerCase();
   const taken = new Set(f.items.filter(i => i.garment).map(i => i.garment.id));
-  const found = q ? d().garments.filter(g => !g.deleted && !taken.has(g.id) && ['owned', 'arriving'].includes(g.status) && `${g.catalogue_id} ${g.name} ${g.colour || ''}`.toLowerCase().includes(q)).sort((a, b) => compareIds(a.catalogue_id, b.catalogue_id)).slice(0, 12) : [];
+  const found = q ? d().garments.filter(g => !g.deleted && !taken.has(g.id) && ['owned', 'arriving'].includes(g.status) && matchesQuery(g, q)).sort((a, b) => compareIds(a.catalogue_id, b.catalogue_id)).slice(0, 12) : [];
   const problem = !f.name.trim() ? 'Give the look a name.' : !f.items.length ? 'Add at least one piece.' : '';
   openSheet(`<div class="sheet">${sheetHead(f.o ? `Edit ${f.o.look_id}` : 'New look')}
     <div class="sheet-body">
