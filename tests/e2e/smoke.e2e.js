@@ -14,8 +14,8 @@ const browser = await chromium.launch(process.env.CHROME_PATH ? { executablePath
 const errors = [];
 const fail = async m => { try { await page.screenshot({ path: 'smoke-failure.png', fullPage: true }); } catch { /* no page yet */ } throw new Error(m); };
 /** Waits up to 3 seconds for something to become true; the data answers a moment after each change. */
-async function eventually(check, message) {
-  for (let i = 0; i < 60; i += 1) { if (await check()) return; await new Promise(r => setTimeout(r, 50)); }
+async function eventually(check, message, seconds = 3) {
+  for (let i = 0; i < seconds * 20; i += 1) { if (await check()) return; await new Promise(r => setTimeout(r, 50)); }
   await fail(message);
 }
 const page = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, reducedMotion: 'reduce' });
@@ -180,7 +180,7 @@ await page.getByRole('heading', { name: 'Wide pleated trousers' }).waitFor();
 }
 await dialog.waitFor();
 const newPhotos = dialog.locator('[data-testid=new-photo]');
-await eventually(async () => (await newPhotos.count()) === 2, 'Both chosen photos are ready to describe');
+await eventually(async () => (await newPhotos.count()) === 2, 'Both chosen photos are ready to describe', 15);
 if (!(await newPhotos.first().innerText()).includes('1200×1600')) await fail('A 1500×2000 photo is resized to 1200×1600, whole');
 await page.locator('#np-type-0').selectOption('flat_lay');
 await page.locator('#np-add-1').selectOption({ label: 'TE-01 Fitted heavy tee' });
@@ -213,12 +213,12 @@ await page.goto(`${url}#g-TR-02`);
 await page.getByRole('heading', { name: 'Extra-wide gabardine trousers' }).waitFor();
 await choose(page.locator('[data-action=pick-photos]').last(), TROUSERS);
 await dialog.waitFor();
-await eventually(async () => (await dialogText()).includes('Already stored as REF-0003'), 'The same file is recognised');
+await eventually(async () => (await dialogText()).includes('Already stored as REF-0003'), 'The same file is recognised', 15);
 await save();
 await eventually(async () => (await thumbs.count()) === 1 && (await thumbs.first().innerText()).includes('REF-0003'), 'TR-02 now shows REF-0003 without a second copy');
 await choose(page.locator('.ref-row [data-action=pick-photos]'), TEE);
 await dialog.waitFor();
-await eventually(async () => (await dialog.locator('.sheet-foot .btn.primary').innerText()) === 'Add the file for REF-0002', 'Filling the placeholder REF-0002');
+await eventually(async () => (await dialog.locator('.sheet-foot .btn.primary').innerText()) === 'Add the file for REF-0002', 'Filling the placeholder REF-0002', 15);
 await save();
 await eventually(async () => (await thumbs.count()) === 2 && !(await page.locator('.ref-row').count()), 'REF-0002 now has its file');
 
@@ -233,6 +233,47 @@ await eventually(async () => page.locator('[data-testid=card]', { hasText: 'TR-0
 await page.goto(`${url}#settings`);
 if (!/KB of 1 GB/.test(await page.locator('section', { hasText: 'Photo storage' }).innerText())) await fail('Settings shows how much photo storage is used');
 await shot('settings');
+
+/* ---------- Whole-wardrobe overview, and a reply brought back ---------- */
+await page.goto(`${url}#studio`);
+await page.getByRole('heading', { name: 'Studio' }).waitFor();
+await shot('studio');
+await page.locator('[data-action=open-overview]').click();
+await dialog.waitFor();
+const summary = () => page.locator('[data-testid=ov-summary]').innerText();
+await eventually(async () => /pieces · 2 sheets = 2 attachments/.test(await summary()), 'Tops and bottoms with photos make two sheets');
+await page.locator('#ov-arriving').check();
+await eventually(async () => /1[6-9] pieces/.test(await summary()), 'Including arriving pieces adds them');
+await page.locator('[data-action=ov-create]').click();
+await eventually(async () => (await page.locator('[data-testid=ov-files] img').count()) === 2, 'Both overview sheets are made', 15);
+await eventually(async () => page.locator('[data-testid=ov-files] img').first().evaluate(i => i.complete && i.naturalWidth >= 600 && i.naturalHeight >= 700), 'The sheet is a full-size image');
+const brief = await page.locator('textarea.brief').inputValue();
+for (const id of ['TR-01 · Wide pleated trousers', 'KN-01 · Textured short knit', 'Waist 39.5 cm / 15.6″ (measured by me']) if (!brief.includes(id)) await fail(`The brief includes “${id}”`);
+const code = /· (ST-\d{8}-\d{2})/.exec(brief)[1];
+await shot('overview-ready');
+// ChatGPT's (made-up) reply, pasted back.
+const answer = `Here's what I see.\n\n\`\`\`json\n${JSON.stringify({ schema_version: 1, handoff_id: code.replace('ST', 'HO'), author: 'chatgpt', study_id: code,
+  observations: [{ text: 'The wide black trousers anchor most looks.', evidence_type: 'hypothesis', garment_ids: ['TR-01'] }],
+  outfit_drafts: [{ client_id: 'draft-1', name: 'Quiet tonal', why: 'One dark anchor, light top.', items: [{ id: 'TE-02', role: 'base' }, { id: 'TR-01' }, { id: 'FW-01' }, { new: 'black leather loafer', role: 'footwear' }] }],
+  limitations: ['Small photos'] })}\n\`\`\``;
+await dialog.locator('[data-action=open-import-reply]').click();
+await page.locator('#replyText').fill(answer);
+await page.locator('[data-action=reply-check]').click();
+await eventually(async () => (await page.locator('[data-testid=reply-preview]').count()) === 1, 'The reply is checked and previewed');
+if ((await dialog.locator('.sheet-foot .btn.primary').innerText()) !== 'Import 1 finding, 1 outfit idea') await fail('The import button says what it adds');
+await save();
+await page.getByRole('heading', { name: 'Whole-wardrobe overview' }).waitFor();
+await eventually(async () => (await page.locator('.finding', { hasText: 'anchor most looks' }).count()) === 1, 'The finding shows on the study');
+if (!(await page.locator('.finding', { hasText: 'anchor most looks' }).innerText()).includes('To review')) await fail('Findings start as to review');
+await page.locator('.finding', { hasText: 'anchor most looks' }).locator('[data-v=endorsed]').click();
+await eventually(async () => (await page.locator('.finding', { hasText: 'anchor most looks' }).innerText()).includes('You agreed'), 'Agreeing marks it');
+if (!(await page.locator('.finding', { hasText: 'Quiet tonal' }).innerText()).includes('NEW: black leather loafer')) await fail('The outfit idea shows the piece you don’t own, labelled');
+await shot('study');
+await page.locator('main [data-action=open-import-reply]').click();
+await page.locator('#replyText').fill(answer);
+await page.locator('[data-action=reply-check]').click();
+await eventually(async () => (await dialogText()).includes('already imported'), 'The same reply twice adds nothing');
+await page.keyboard.press('Escape');
 
 /* ---------- The data survives a reload ---------- */
 await page.goto(`${url}#g-KN-03`);

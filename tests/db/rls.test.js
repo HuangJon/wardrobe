@@ -229,4 +229,80 @@ test('a photo record’s file paths must be in its owner’s folder, under its o
   await as(OWNER, async () => { await refused(apply({ insert: { assets: [{ type: 'fit', ingestion_state: 'ready' }] } }), /check constraint/, 'ready needs its files'); });
 });
 
+/* ---------- Outfits, wear log, studies and handoffs ---------- */
+const O1 = 'aaaaaaaa-0000-0000-0000-0000000000d1', W1 = 'aaaaaaaa-0000-0000-0000-0000000000e1', S1 = 'aaaaaaaa-0000-0000-0000-0000000000f1';
+const H1 = 'aaaaaaaa-0000-0000-0000-0000000000f2', V1 = 'aaaaaaaa-0000-0000-0000-0000000000f3';
+// Seeded inside a test: tests run one after another, so this can't overlap with the ones above.
+test('set up made-up outfits, wear log and a study for the owner', () => asKept(OWNER, () => apply({
+  insert: {
+    outfits: [{ id: O1, look_id: 'LOOK-001', name: 'Test look' }],
+    outfit_items: [{ outfit_id: O1, garment_id: G1, role: 'base', layer_order: 1 }, { outfit_id: O1, aspirational: 'NEW: black loafer', role: 'footwear' }],
+    wear_events: [{ id: W1, worn_on: '2026-12-01', tag_state: 'tagged' }],
+    wear_event_garments: [{ wear_event_id: W1, garment_id: G1 }],
+    studies: [{ id: S1, study_code: 'ST-20261202-01', type: 'B', mode: 'overview', snapshot: { pieces: ['TE-01'] }, brief: 'Made-up brief' }],
+    handoffs: [{ id: H1, handoff_code: 'HO-20261202-01', study_id: S1, author: 'chatgpt', schema_version: 1, raw: { ok: true }, content_sha256: 'b'.repeat(64) }],
+    study_variants: [{ id: V1, study_id: S1, client_id: 'variant-a', label: 'A', outfit_id: O1 }],
+    observations: [{ handoff_id: H1, study_id: S1, author: 'chatgpt', attributed_to: 'user', text: 'Prefers the compact top', evidence_type: 'user_confirmed', garment_refs: ['TE-01'] }],
+    suggestions: [{ handoff_id: H1, study_id: S1, target: 'TE-01', operation: 'set_alteration_target', value: { length_mm: 610 }, idempotency_key: 'ST-20261202-01-TE01' }],
+    evaluations: [{ variant_id: V1, aesthetic: 8 }],
+    asset_links: [{ asset_id: P1, wear_event_id: W1, role: 'outfit photo' }],
+  },
+})));
+const NEW_TABLES = ['outfits', 'outfit_items', 'wear_events', 'wear_event_garments', 'studies', 'handoffs', 'study_variants', 'observations', 'suggestions', 'evaluations', 'asset_links'];
+
+test('the owner sees every new kind of record; a stranger and a visitor see none', async () => {
+  await as(OWNER, async () => { for (const t of NEW_TABLES) assert.ok((await rows(t)).length >= 1, t); });
+  await as(STRANGER, async () => { for (const t of NEW_TABLES) assert.equal((await rows(t)).length, 0, t); });
+  for (const t of NEW_TABLES) await as(null, async () => { await refused(rows(t), /permission denied/); });
+});
+
+test('imported claims start unreviewed, and scores left blank stay blank', async () => {
+  await as(OWNER, async () => {
+    assert.equal((await rows('observations'))[0].review_state, 'unreviewed', 'even a claim of user confirmation');
+    const [e] = await rows('evaluations');
+    assert.equal(e.aesthetic, 8);
+    assert.equal(e.render_fidelity, null);
+    assert.equal(e.physical_fit, null);
+  });
+});
+
+test('a stranger can’t put the owner’s pieces in their outfits, wear log or studies', async () => {
+  const mine = 'bbbbbbbb-0000-0000-0000-0000000000d1';
+  await as(STRANGER, async () => {
+    await apply({ insert: { outfits: [{ id: mine, look_id: 'LOOK-001', name: 'Theirs' }] } });
+    await refused(apply({ insert: { outfit_items: [{ outfit_id: mine, garment_id: G1, role: 'base' }] } }), /foreign key/);
+  });
+  await as(STRANGER, async () => { await refused(apply({ insert: { wear_event_garments: [{ wear_event_id: W1, garment_id: G1 }] } }), /foreign key/); });
+  await as(STRANGER, async () => { await refused(apply({ insert: { handoffs: [{ handoff_code: 'HO-20261202-02', study_id: S1, author: 'chatgpt', schema_version: 1, raw: {}, content_sha256: 'c'.repeat(64) }] } }), /foreign key/); });
+});
+
+test('an outfit piece is either a real piece or a labelled one you don’t own, never both or neither', async () => {
+  await as(OWNER, async () => { await refused(apply({ insert: { outfit_items: [{ outfit_id: O1, role: 'base' }] } }), /check constraint/); });
+  await as(OWNER, async () => { await refused(apply({ insert: { outfit_items: [{ outfit_id: O1, garment_id: G1, aspirational: 'NEW: x', role: 'base' }] } }), /check constraint/); });
+});
+
+test('a photo link points at exactly one thing; scores belong to exactly one outfit or variant', async () => {
+  await as(OWNER, async () => { await refused(apply({ insert: { asset_links: [{ asset_id: P1 }] } }), /check constraint/); });
+  await as(OWNER, async () => { await refused(apply({ insert: { asset_links: [{ asset_id: P1, outfit_id: O1, study_id: S1 }] } }), /check constraint/); });
+  await as(OWNER, async () => { await refused(apply({ insert: { evaluations: [{ outfit_id: O1, variant_id: V1, aesthetic: 5 }] } }), /check constraint/); });
+});
+
+test('what a study sent, and what a handoff said, never change afterwards', async () => {
+  await as(OWNER, async () => {
+    await apply({ update: [{ table: 'studies', id: S1, revision: 1, fields: { brief: 'Rewritten', snapshot: { pieces: [] }, study_code: 'ST-20990101-01', conclusion: 'Compact wins' } }] });
+    const [s] = await rows('studies');
+    assert.equal(s.brief, 'Made-up brief');
+    assert.deepEqual(s.snapshot, { pieces: ['TE-01'] });
+    assert.equal(s.study_code, 'ST-20261202-01');
+    assert.equal(s.conclusion, 'Compact wins', 'the conclusion can be written later');
+    await apply({ update: [{ table: 'handoffs', id: H1, revision: 1, fields: { raw: { forged: true } } }] });
+    assert.deepEqual((await rows('handoffs'))[0].raw, { ok: true });
+  });
+});
+
+test('the same handoff or suggestion can’t be imported twice', async () => {
+  await as(OWNER, async () => { await refused(apply({ insert: { handoffs: [{ handoff_code: 'HO-20261202-03', author: 'chatgpt', schema_version: 1, raw: {}, content_sha256: 'b'.repeat(64) }] } }), /duplicate key/); });
+  await as(OWNER, async () => { await refused(apply({ insert: { suggestions: [{ handoff_id: H1, target: 'TE-01', operation: 'x', idempotency_key: 'ST-20261202-01-TE01' }] } }), /duplicate key/); });
+});
+
 test.after(async () => { await db.end(); });

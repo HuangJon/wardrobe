@@ -18,8 +18,10 @@ const APP_FILES = [
   './js/core/catalogue-import.js',
   './js/core/completeness.js',
   './js/core/csv.js',
+  './js/core/handoff.js',
   './js/core/ids.js',
   './js/core/measure.js',
+  './js/core/overview.js',
   './js/core/photos.js',
   './js/core/units.js',
   './js/core/zip.js',
@@ -41,7 +43,9 @@ const APP_FILES = [
   './js/ui/photos.js',
   './js/ui/prefs.js',
   './js/ui/settings.js',
+  './js/ui/sheets.js',
   './js/ui/state.js',
+  './js/ui/studio.js',
   './js/ui/updates.js',
 ];
 /** Public code and fonts from other sites that the app needs offline. Never the database. */

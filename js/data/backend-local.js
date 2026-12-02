@@ -19,6 +19,7 @@ export function createLocalBackend({ delay = 25, area = safeStorage(), user = { 
   function applyTo(next, writes, now) {
     for (const [table, rows] of Object.entries(writes.insert || {})) {
       if (!TABLES[table]) throw new Error(`Unknown table ${table}`);
+      next[table] ||= {};
       for (const row of rows) {
         if (next[table][row.id]) throw Object.assign(new Error(`${table} ${row.id} already exists`), { code: 'duplicate' });
         next[table][row.id] = { deleted: false, ...pick(table, row), owner_id: user.id, revision: 1, created_at: now, updated_at: now };

@@ -9,6 +9,18 @@ export const TABLES = {
   assets: ['id', 'ref_id', 'type', 'ingestion_state', 'object_key', 'thumb_key', 'source', 'source_url', 'captured_on', 'notes', 'deleted',
     'original_filename', 'original_sha256', 'viewing_sha256', 'thumb_sha256', 'mime', 'viewing_bytes', 'thumb_bytes', 'width', 'height', 'backup_status'],
   garment_assets: ['id', 'garment_id', 'asset_id', 'view', 'confirmed', 'deleted'],
+  outfits: ['id', 'look_id', 'name', 'status', 'occasion', 'season', 'notes', 'handoff_id', 'deleted'],
+  outfit_items: ['id', 'outfit_id', 'garment_id', 'aspirational', 'role', 'layer_order', 'styling', 'simulated_length_mm', 'simulated_method', 'note', 'deleted'],
+  wear_events: ['id', 'worn_on', 'outfit_id', 'asset_id', 'tag_state', 'note', 'deleted'],
+  wear_event_garments: ['id', 'wear_event_id', 'garment_id', 'deleted'],
+  studies: ['id', 'study_code', 'type', 'mode', 'question', 'variable', 'snapshot', 'brief', 'reference_confidence', 'conclusion', 'status', 'deleted'],
+  study_references: ['id', 'study_id', 'asset_id', 'viewing_sha256', 'sent_as', 'sheet_name', 'deleted'],
+  handoffs: ['id', 'handoff_code', 'study_id', 'author', 'schema_version', 'raw', 'content_sha256', 'deleted'],
+  study_variants: ['id', 'study_id', 'client_id', 'label', 'outfit_id', 'user_rank', 'user_comment', 'limitations', 'deleted'],
+  observations: ['id', 'handoff_id', 'study_id', 'author', 'attributed_to', 'text', 'evidence_type', 'garment_refs', 'review_state', 'deleted'],
+  suggestions: ['id', 'handoff_id', 'study_id', 'target', 'operation', 'value', 'evidence', 'idempotency_key', 'state', 'deleted'],
+  evaluations: ['id', 'outfit_id', 'variant_id', 'aesthetic', 'render_fidelity', 'physical_fit', 'note', 'rated_on', 'deleted'],
+  asset_links: ['id', 'asset_id', 'outfit_id', 'variant_id', 'wear_event_id', 'study_id', 'role', 'deleted'],
 };
 export const TABLE_NAMES = Object.keys(TABLES);
 

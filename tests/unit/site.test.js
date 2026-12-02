@@ -45,6 +45,7 @@ test('the database has a column for every field the app writes', () => {
     assert.ok(body, `no create table for ${table}`);
     const added = [...sql.matchAll(new RegExp(`alter table public\\.${table} add column (\\w+) `, 'g'))].map(m => m[1]);
     for (const f of fields) assert.ok(new RegExp(`^\\s+${f} `, 'm').test(body) || added.includes(f), `${table}.${f} is missing from the migrations`);
-    assert.match(sql, new RegExp(`alter table public\\.${table} enable row level security`), `${table} needs row level security`);
+    const looped = [...sql.matchAll(/array\[([^\]]+)\] loop[\s\S]{0,600}?enable row level security/g)].some(m => m[1].includes(`'${table}'`));
+    assert.ok(new RegExp(`alter table public\\.${table} enable row level security`).test(sql) || looped, `${table} needs row level security`);
   }
 });
