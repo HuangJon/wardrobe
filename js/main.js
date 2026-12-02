@@ -1,0 +1,148 @@
+/** Starts the app: picks the backend, follows the link, keeps data fresh and draws the screens. */
+import { A, actions, inputs, changes, setRender } from './ui/state.js';
+import { esc, svg, ICON, closeSheet, sheetBack, refreshOpenSheet, redrawKeeping } from './ui/dom.js';
+import { closetScreen } from './ui/closet.js';
+import { itemScreen } from './ui/item.js';
+import { settingsScreen } from './ui/settings.js';
+import { signInView } from './ui/account.js';
+import { openGarmentForm } from './ui/garment-form.js';
+import { watchForUpdates } from './ui/updates.js';
+import { createLocalBackend } from './data/backend-local.js';
+import { createSupabaseBackend, loadSupabaseSdk } from './data/backend-supabase.js';
+import { createRepository } from './data/repository.js';
+import { exampleData } from './data/example.js';
+import { APP_NAME } from './config/app.js';
+import { SUPABASE_URL, SUPABASE_ANON_KEY, SUPABASE_JS_VERSION } from './config/supabase.js';
+
+// The preview build runs on this device only, with made-up pieces; the real site uses Supabase.
+A.preview = Boolean(globalThis.__FORM_PREVIEW__);
+const app = document.getElementById('app'), tabs = document.getElementById('tabs');
+
+/* ---------- Routes ---------- */
+function readRoute() {
+  const item = /^#g-([A-Z]{2}-\d{2,4})$/.exec(location.hash);
+  A.route = item ? { name: 'item', id: item[1] } : location.hash === '#settings' ? { name: 'settings' } : { name: 'closet' };
+}
+addEventListener('hashchange', () => { closeSheet(); readRoute(); render(); scrollTo(0, 0); });
+readRoute();
+
+/* ---------- Drawing ---------- */
+function drawTabs() {
+  if (A.status !== 'ready') { tabs.hidden = true; return; }
+  tabs.hidden = false;
+  const here = A.route.name === 'settings' ? 'settings' : 'closet';
+  tabs.innerHTML = `<div class="tabs-in">
+    <a class="tab" href="#closet" ${here === 'closet' ? 'aria-current="page"' : ''}>${svg(ICON.grid)}<span>Closet</span></a>
+    <button type="button" class="tab add-tab" data-action="add-garment" aria-label="Add a piece">${svg(ICON.plus)}<span>Add</span></button>
+    <a class="tab" href="#settings" ${here === 'settings' ? 'aria-current="page"' : ''}>${svg(ICON.gear)}<span>Settings</span></a>
+  </div>`;
+}
+
+let lastDrawn = null;
+function drawScreen() {
+  if (A.route.name === 'item') { document.title = `${A.route.id} · ${APP_NAME}`; app.innerHTML = itemScreen(A.route.id); }
+  else if (A.route.name === 'settings') { document.title = `Settings · ${APP_NAME}`; app.innerHTML = settingsScreen(); }
+  else { document.title = APP_NAME; app.innerHTML = closetScreen(); }
+}
+function render() {
+  if (A.status === 'signed-out') { document.title = APP_NAME; app.innerHTML = signInView(); lastDrawn = null; drawTabs(); return; }
+  if (A.status !== 'ready') return;
+  const where = `${A.route.name}:${A.route.id || ''}`;
+  // New data can arrive while someone is typing (a search). Redrawing the same screen keeps what
+  // they typed and their cursor; a different screen starts fresh.
+  if (where !== lastDrawn) { lastDrawn = where; drawScreen(); }
+  else redrawKeeping(app, drawScreen);
+  drawTabs();
+  refreshOpenSheet();
+}
+setRender(render);
+A.redraw = () => { lastDrawn = null; render(); };
+
+/* ---------- Starting ---------- */
+async function startData() {
+  A.repo.onChange(() => render());
+  await A.repo.load();
+  A.status = 'ready';
+  render();
+}
+
+async function boot() {
+  if (A.preview) {
+    const backend = createLocalBackend();
+    if (backend.isEmpty()) backend.reset(exampleData());
+    A.backend = backend;
+    A.repo = createRepository(backend);
+    A.user = backend.auth.current();
+    await startData();
+    return;
+  }
+  if (!SUPABASE_URL || !SUPABASE_ANON_KEY) {
+    app.innerHTML = '<section class="panel empty"><h2>Not set up yet</h2><p class="muted">The database address hasn’t been added to js/config/supabase.js.</p></section>';
+    return;
+  }
+  try {
+    const sdk = await loadSupabaseSdk(SUPABASE_JS_VERSION);
+    const backend = createSupabaseBackend({ url: SUPABASE_URL, anonKey: SUPABASE_ANON_KEY }, sdk);
+    A.backend = backend;
+    A.repo = createRepository(backend);
+    A.user = await backend.start();
+    backend.auth.onChange(user => {
+      // Signed out here or elsewhere: a fresh page drops every private record held in memory.
+      if (A.user && !user) { location.replace(location.pathname); return; }
+      if (!A.user && user) { A.user = user; startData().catch(showOffline); }
+    });
+    if (!A.user) { A.status = 'signed-out'; render(); return; }
+    await startData();
+  } catch (e) { showOffline(e); }
+}
+function showOffline() {
+  app.innerHTML = '<section class="panel empty"><h2>Can’t reach your wardrobe</h2><p class="muted">Check your connection, then reload. Nothing private is kept on this device, so it needs to be online.</p><button type="button" class="btn" data-action="reload">Reload</button></section>';
+}
+
+/* ---------- Events ---------- */
+actions.reload = () => location.reload();
+actions['sheet-back'] = () => sheetBack();
+actions['close-sheet'] = () => closeSheet();
+actions['add-garment'] = () => openGarmentForm();
+// The header's Save (shown while typing on a phone) presses the footer's button.
+actions['head-save'] = el => el.closest('dialog')?.querySelector('.sheet-foot .btn.primary')?.click();
+document.addEventListener('pointerdown', e => { if (e.target.closest?.('.head-save')) e.preventDefault(); });
+actions.undo = () => { const u = A.undo; A.undo = null; document.getElementById('toast').hidden = true; u?.(); };
+
+document.addEventListener('click', e => {
+  const el = e.target.closest('[data-action]');
+  if (!el || el.disabled) return;
+  const fn = actions[el.dataset.action];
+  if (!fn) return;
+  e.preventDefault();
+  fn(el, e);
+});
+document.addEventListener('input', e => { const el = e.target.closest('[data-input]'); if (el) inputs[el.dataset.input]?.(el, e); });
+document.addEventListener('change', e => { const el = e.target.closest('[data-change]'); if (el) changes[el.dataset.change]?.(el, e); });
+const dlg = document.getElementById('dlg');
+dlg.addEventListener('click', e => { if (e.target === dlg) closeSheet(); });
+dlg.addEventListener('close', () => { if (dlg.open) return; A.sheet = null; A.form = null; A.sheetStack = []; });
+/** On a phone, tapping away from a box closes the keyboard, which brings the save button back. */
+document.addEventListener('pointerdown', ev => {
+  const typing = document.activeElement;
+  if (!matchMedia('(pointer:coarse)').matches || !typing?.closest?.('dialog') || !typing.matches('input,textarea')) return;
+  if (!ev.target.closest?.('input,textarea,select,label')) typing.blur();
+});
+// Back on screen: pick up changes made on another device.
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && A.status === 'ready' && !A.preview) A.repo.load().catch(() => {}); });
+
+boot();
+
+if (!A.preview && 'serviceWorker' in navigator) {
+  watchForUpdates({
+    sw: navigator.serviceWorker, doc: document, win: window,
+    onUpdate: () => {
+      if (document.getElementById('updateBar')) return;
+      const bar = document.createElement('div');
+      bar.id = 'updateBar'; bar.className = 'update-bar'; bar.setAttribute('role', 'status');
+      bar.innerHTML = '<span>A new version is ready.</span><button type="button" class="btn small primary" data-action="reload">Update</button>';
+      document.body.appendChild(bar);
+    },
+  });
+}
+export { esc };

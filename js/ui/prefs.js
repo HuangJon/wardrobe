@@ -1,0 +1,15 @@
+/**
+ * Small choices remembered on this device only: inches or centimetres, and the last way each
+ * dimension was measured. Storage can be missing or throw (private browsing, previews), so every
+ * use is guarded and falls back to memory.
+ */
+const memory = {};
+const read = k => { try { return localStorage.getItem(k); } catch { return memory[k] ?? null; } };
+const write = (k, v) => { memory[k] = v; try { localStorage.setItem(k, v); } catch { /* memory only */ } };
+
+export const unit = () => (read('form:unit') === 'cm' ? 'cm' : 'in');
+export const setUnit = u => write('form:unit', u === 'cm' ? 'cm' : 'in');
+
+/** The method last used for a dimension, so the next measurement starts there. */
+export const lastMethod = dim => read(`form:method:${dim}`);
+export const rememberMethod = (dim, method) => { if (method) write(`form:method:${dim}`, method); };

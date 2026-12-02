@@ -1,0 +1,60 @@
+/**
+ * The real database (Supabase: Postgres with owner-only rules). Every change set goes through one
+ * database function, apply_writes, so it lands whole or not at all and a stale revision is refused.
+ * Responses are never stored on the device (see the caching rules in the spec).
+ */
+import { TABLES, pick } from './tables.js';
+
+export async function loadSupabaseSdk(version) {
+  const url = `https://cdn.jsdelivr.net/npm/@supabase/supabase-js@${version}/+esm`;
+  return import(/* @vite-ignore */ url);
+}
+
+const PAGE = 1000;
+
+export function createSupabaseBackend({ url, anonKey }, sdk) {
+  const client = sdk.createClient(url, anonKey, {
+    auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'pkce' },
+    // Wardrobe data is never kept by the browser's cache.
+    global: { fetch: (input, init = {}) => fetch(input, { ...init, cache: 'no-store' }) },
+  });
+  const fail = error => { throw Object.assign(new Error(error.message), { code: error.code === 'P0001' && /conflict/i.test(error.message) ? 'conflict' : error.code }); };
+  const asUser = s => (s?.user ? { id: s.user.id, email: s.user.email } : null);
+  let session = null;
+
+  return {
+    kind: 'supabase',
+    client,
+    async start() { const { data } = await client.auth.getSession(); session = data.session; return asUser(session); },
+    auth: {
+      current: () => asUser(session),
+      onChange: cb => client.auth.onAuthStateChange((_event, s) => { session = s; cb(asUser(s)); }).data.subscription.unsubscribe,
+      /** Only an existing account can get a link: sign-ups are off in the project and refused here too. */
+      sendLink: async email => {
+        const { error } = await client.auth.signInWithOtp({ email, options: { shouldCreateUser: false, emailRedirectTo: location.origin + location.pathname } });
+        if (error) fail(error);
+      },
+      signOut: async () => { await client.auth.signOut(); session = null; },
+    },
+    async select(table) {
+      if (!TABLES[table]) throw new Error(`Unknown table ${table}`);
+      const out = [];
+      for (let from = 0; ; from += PAGE) {
+        const { data, error } = await client.from(table).select('*').order('created_at').range(from, from + PAGE - 1);
+        if (error) fail(error);
+        out.push(...data);
+        if (data.length < PAGE) return out;
+      }
+    },
+    async apply(writes) {
+      const clean = {
+        insert: Object.fromEntries(Object.entries(writes.insert || {}).map(([t, rows]) => [t, rows.map(r => pick(t, r))])),
+        update: (writes.update || []).map(u => ({ table: u.table, id: u.id, revision: u.revision, fields: pick(u.table, u.fields) })),
+      };
+      const { error } = await client.rpc('apply_writes', { writes: clean });
+      if (error) fail(error);
+    },
+    /** Other devices' changes arrive when the app comes back to the screen (main.js reloads then). */
+    onChange: () => () => {},
+  };
+}

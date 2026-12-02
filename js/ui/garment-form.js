@@ -1,0 +1,87 @@
+/** Adding a new piece (it gets the next free ID in its category) or editing one. IDs never change. */
+import { A, actions, inputs, changes } from './state.js';
+import { esc, openSheet, openChild, sheetHead, finishSheet, toast, send } from './dom.js';
+import { PREFIXES, GROUPS } from '../core/ids.js';
+import { parseMoney } from '../core/units.js';
+import { STATUSES, LIMITS } from '../config/app.js';
+
+const TEXT = ['name', 'brand', 'size_label', 'colour', 'season', 'product_url', 'notes', 'verification'];
+
+export function openGarmentForm({ id = null, category = null } = {}) {
+  const g = id ? A.repo.data.garments.find(x => x.id === id) : null;
+  A.form = g
+    ? { ...Object.fromEntries(TEXT.map(k => [k, g[k] || ''])), category: g.category, status: g.status, qty: String(g.qty || 1), price: g.price_cents != null ? String(g.price_cents / 100) : '', year: g.year ? String(g.year) : '' }
+    : { ...Object.fromEntries(TEXT.map(k => [k, ''])), category: category || 'TE', status: 'owned', qty: '1', price: '', year: String(new Date().getFullYear()), verification: 'Confirmed' };
+  openChild({ kind: 'garment', id: g?.id || null }, draw);
+}
+
+function problems() {
+  const f = A.form, out = [];
+  if (!f.name.trim()) out.push('Give it a name.');
+  const q = Number(f.qty);
+  if (!Number.isInteger(q) || q < 1 || q > LIMITS.maxQty) out.push('Quantity is a whole number.');
+  if (f.price && parseMoney(f.price) == null) out.push('The price isn’t an amount.');
+  if (f.year && !/^\d{4}$/.test(f.year)) out.push('The year has four digits.');
+  if (f.product_url && !/^https?:\/\//i.test(f.product_url)) out.push('The product link starts with https://.');
+  return out;
+}
+function label() {
+  const f = A.form, name = f.name.trim();
+  if (A.sheet.id) return `Save ${A.repo.data.garments.find(g => g.id === A.sheet.id).catalogue_id}`;
+  const id = A.repo.nextCatalogueId(f.category);
+  return `Add ${id}${name ? ` ${name}` : ''}`.slice(0, 44);
+}
+function updateFoot() {
+  const btn = document.getElementById('gfSave'), why = document.getElementById('gfWhy');
+  if (!btn) return;
+  const p = problems();
+  btn.textContent = label(); btn.disabled = p.length > 0; why.textContent = p.join(' ');
+}
+
+function draw() {
+  const f = A.form, editing = Boolean(A.sheet.id);
+  const g = editing ? A.repo.data.garments.find(x => x.id === A.sheet.id) : null;
+  const text = (field, lab, opts = '') => `<label class="f"><span>${lab}</span><input id="gf-${field}" value="${esc(f[field])}" data-input="gf" data-field="${field}" ${opts}></label>`;
+  const p = problems();
+  openSheet(`<div class="sheet">${sheetHead(editing ? `Edit ${g.catalogue_id}` : 'New piece')}
+    <div class="sheet-body">
+      ${editing ? `<p class="small muted">${esc(g.catalogue_id)} · ${esc(PREFIXES[g.category])}. IDs never change, so the category stays.</p>`
+        : `<label class="f"><span>Category</span><select id="gfCat" data-change="gf-cat">${GROUPS.map(gr => `<optgroup label="${gr.label}">${gr.prefixes.map(px => `<option value="${px}" ${px === f.category ? 'selected' : ''}>${esc(PREFIXES[px])} (${px})</option>`).join('')}</optgroup>`).join('')}</select>
+          <span class="tiny muted" id="gfNextId">It will be ${esc(A.repo.nextCatalogueId(f.category))}.</span></label>`}
+      ${text('name', 'Name', `maxlength="${LIMITS.name}" placeholder="Wide pleated trousers" autocomplete="off"`)}
+      <div class="grid2">${text('brand', 'Brand <span class="optional">(optional)</span>', `maxlength="${LIMITS.brand}" autocomplete="off"`)}${text('size_label', 'Size on label', `maxlength="${LIMITS.size}" autocomplete="off"`)}</div>
+      <div class="grid2">${text('colour', 'Colour', `maxlength="${LIMITS.colour}"`)}${text('season', 'Season <span class="optional">(optional)</span>', `maxlength="${LIMITS.season}" placeholder="26FW"`)}</div>
+      <label class="f"><span>Status</span><select id="gfStatus" data-change="gf-status">${Object.entries(STATUSES).map(([k, v]) => `<option value="${k}" ${k === f.status ? 'selected' : ''}>${v}</option>`).join('')}</select></label>
+      <div class="grid3">${text('qty', 'Quantity', 'inputmode="numeric"')}${text('price', 'Price paid', 'inputmode="decimal" placeholder="$"')}${text('year', 'Year', 'inputmode="numeric"')}</div>
+      ${text('product_url', 'Product page <span class="optional">(optional)</span>', `type="url" inputmode="url" maxlength="${LIMITS.url}" placeholder="https://"`)}
+      <label class="f"><span>Notes <span class="optional">(optional)</span></span><textarea id="gf-notes" maxlength="${LIMITS.notes}" data-input="gf" data-field="notes">${esc(f.notes)}</textarea></label>
+      <label class="f"><span>Is this the right piece?</span><input id="gf-verification" maxlength="${LIMITS.source}" value="${esc(f.verification)}" data-input="gf" data-field="verification" list="verifyChoices">
+        <datalist id="verifyChoices"><option value="Confirmed"><option value="To confirm"></datalist>
+        <span class="tiny muted">Anything other than “Confirmed” shows it as “To confirm”.</span></label>
+    </div>
+    <div class="sheet-foot"><p class="why tiny" id="gfWhy" aria-live="polite">${esc(p.join(' '))}</p><button type="button" class="btn primary" id="gfSave" data-action="gf-save" ${p.length ? 'disabled' : ''}>${esc(label())}</button></div>
+  </div>`);
+}
+
+inputs.gf = el => { A.form[el.dataset.field] = el.value; updateFoot(); };
+changes['gf-cat'] = el => { A.form.category = el.value; document.getElementById('gfNextId').textContent = `It will be ${A.repo.nextCatalogueId(el.value)}.`; updateFoot(); };
+changes['gf-status'] = el => { A.form.status = el.value; };
+actions['gf-save'] = () => {
+  if (problems().length) return;
+  const f = A.form, s = A.sheet;
+  const fields = {
+    ...Object.fromEntries(TEXT.map(k => [k, f[k].trim() || null])),
+    status: f.status, qty: Number(f.qty), price_cents: f.price ? parseMoney(f.price) : null, year: f.year ? Number(f.year) : null,
+  };
+  if (s.id) {
+    send(A.repo.updateGarment(s.id, fields));
+    finishSheet();
+    toast('Saved');
+    return;
+  }
+  const id = A.repo.nextCatalogueId(f.category);
+  send(A.repo.addGarment({ ...fields, category: f.category }));
+  finishSheet();
+  location.hash = `#g-${id}`;
+  toast(`Added ${id}`);
+};

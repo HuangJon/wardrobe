@@ -1,0 +1,82 @@
+import test from 'node:test'; import assert from 'node:assert/strict';
+import { planCatalogueImport, planReferenceImport, statusFrom, mapColumns } from '../../js/core/catalogue-import.js';
+
+// Made-up items only. Never real wardrobe data in tests.
+const CSV = `ID,Name,Category,Brand,Size,Colour,Status,Quantity,Price paid,Year,Key measurements,Alteration target,Product link,Notes,Season,Measurement source,Alteration status,Verification
+TE-01,Plain test tee,Tee,Brand A,M,Black,Owned,2,$40,2026,"Length 27"", pit to pit 18.5""",Hem to 24in,,,,Listed,Proposed,Confirmed
+TR-03,Test wide trousers,Trousers,Brand B,S,Charcoal,Arriving,,"$1,260.00",2026,,,,,FW,,,
+KN-02,Test knit,Knit,,L,Oat,Sold,,,,,,,,,,,Unconfirmed
+XX-09,Bad prefix,?,,,,Owned,,,,,,,,,,,
+,No id,,,,,,,,,,,,,,,,
+TE-01,Duplicate tee,,,,,Owned,,,,,,,,,,,
+SH-05,Odd status,,,,,Maybe,1.5,cheap,soon,,,,,,,,`;
+
+const empty = { garments: [], alterations: [], assets: [], garment_assets: [] };
+
+test('columns are matched by name, whatever the case or spacing', () => {
+  const { mapped, unmapped } = mapColumns(['ID', 'Item name', 'COLOR', 'Mystery'], { catalogue_id: ['id'], name: ['item name'], colour: ['colour', 'color'] });
+  assert.deepEqual(mapped, { catalogue_id: 'ID', name: 'Item name', colour: 'COLOR' });
+  assert.deepEqual(unmapped, ['Mystery']);
+});
+
+test('status words', () => {
+  assert.equal(statusFrom('Have'), 'owned');
+  assert.equal(statusFrom('on the way'), 'arriving');
+  assert.equal(statusFrom('Wishlist'), 'wishlist');
+  assert.equal(statusFrom('maybe'), null);
+});
+
+test('a first import: new items keep their IDs; bad rows are skipped and explained', () => {
+  const plan = planCatalogueImport(CSV, empty);
+  assert.deepEqual(plan.counts, { new: 3, changed: 0, same: 0, skipped: 4 });
+  const ids = plan.writes.insert.garments.map(g => g.catalogue_id);
+  assert.deepEqual(ids, ['TE-01', 'TR-03', 'KN-02']);
+  const tee = plan.writes.insert.garments[0];
+  assert.equal(tee.category, 'TE');
+  assert.equal(tee.qty, 2);
+  assert.equal(tee.price_cents, 4000);
+  assert.equal(tee.raw_measurements_text, 'Length 27", pit to pit 18.5"', 'measurement text kept as written, not guessed');
+  assert.equal(plan.writes.insert.garments[1].price_cents, 126000);
+  assert.equal(plan.writes.insert.garments[1].status, 'arriving');
+  assert.deepEqual(plan.writes.insert.alterations.map(a => [a.description, a.status]), [['Hem to 24in', 'proposed']], 'targets import as proposed, never done');
+  const skipped = plan.items.filter(i => i.kind === 'skipped');
+  assert.match(skipped[0].problems[0], /known prefix/);
+  assert.match(skipped[1].problems[0], /No ID/);
+  assert.match(skipped[2].problems[0], /twice/);
+  assert.match(skipped[3].problems.join(), /whole number/);
+  assert.equal(plan.unmapped.length, 0);
+});
+
+test('importing the same file again changes nothing; edits show as changes', () => {
+  const first = planCatalogueImport(CSV, empty);
+  const garments = first.writes.insert.garments.map(g => ({ ...g, revision: 1 }));
+  const existing = { ...empty, garments, alterations: first.writes.insert.alterations };
+  const again = planCatalogueImport(CSV, existing);
+  assert.deepEqual(again.counts, { new: 0, changed: 0, same: 3, skipped: 4 });
+  assert.equal(again.writes.insert.garments.length + again.writes.update.length + again.writes.insert.alterations.length, 0);
+  const edited = planCatalogueImport(CSV.replace('Plain test tee,Tee,Brand A,M,Black', 'Plain test tee,Tee,Brand A,M,Navy'), existing);
+  assert.deepEqual(edited.writes.update, [{ table: 'garments', id: garments[0].id, revision: 1, fields: { colour: 'Navy' } }]);
+});
+
+test('a file without an ID or name column is refused before anything else', () => {
+  const plan = planCatalogueImport('Thing,Colour\nx,black', empty);
+  assert.deepEqual(plan.missing, ['catalogue_id', 'name']);
+  assert.equal(plan.writes.insert.garments.length, 0);
+});
+
+test('references: one photo record linked to every garment it shows, no duplicates on re-import', () => {
+  const garments = [{ id: 'g-tr', catalogue_id: 'TR-03' }, { id: 'g-te', catalogue_id: 'TE-01' }];
+  const refs = 'Reference ID,Garment IDs,Type,Path or URL,View\nREF-0001,TR-03; TE-01,Personal fit photo,photos/one.jpg,Front\nREF-0002,TE-01;ZZ-04,Official product photo,https://example.com/p.jpg,\nREF-0003,KN-99,Generated render,,\nbad,TE-01,,,';
+  const plan = planReferenceImport(refs, { ...empty, garments });
+  assert.deepEqual(plan.counts, { new: 2, changed: 0, same: 0, skipped: 2 });
+  const [a, b] = plan.writes.insert.assets;
+  assert.equal(a.ref_id, 'REF-0001'); assert.equal(a.type, 'fit'); assert.equal(a.ingestion_state, 'placeholder');
+  assert.equal(b.type, 'product');
+  const links = plan.writes.insert.garment_assets;
+  assert.deepEqual(links.filter(l => l.asset_id === a.id).map(l => l.garment_id), ['g-tr', 'g-te'], 'one photo, two garments, stored once');
+  assert.equal(links.find(l => l.asset_id === a.id).view, 'front');
+  assert.match(plan.items.find(i => i.id === 'REF-0002').warnings[0], /ZZ-04/);
+  const existing = { ...empty, garments, assets: plan.writes.insert.assets, garment_assets: links };
+  const again = planReferenceImport(refs, existing);
+  assert.equal(again.writes.insert.assets.length + again.writes.insert.garment_assets.length, 0);
+});

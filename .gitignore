@@ -1,0 +1,10 @@
+node_modules/
+preview.html
+preview-test.html
+shots/
+# Real wardrobe data never goes in this repository.
+*.csv
+!tests/**/*.csv
+exports/
+.env*
+supabase/.temp/

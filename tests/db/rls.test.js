@@ -1,0 +1,184 @@
+// The database's own rules, tested as three people: the owner, a stranger with their own account,
+// and a signed-out visitor. Runs against a throwaway Postgres (DATABASE_URL, or a local one started
+// by tools/local-postgres.sh). Supabase's auth schema is stood in for by tests/db/auth-stub.sql.
+// Every new table, field or action gets an allowed and a refused test here.
+import test from 'node:test'; import assert from 'node:assert/strict';
+import { readFileSync, readdirSync } from 'node:fs';
+import pg from 'pg';
+
+const base = process.env.DATABASE_URL || 'postgres://postgres@127.0.0.1:54329/postgres';
+const DB = 'form_rules_test';
+const admin = new pg.Client({ connectionString: base });
+await admin.connect();
+await admin.query(`drop database if exists ${DB}`);
+await admin.query(`create database ${DB}`);
+await admin.end();
+
+const url = new URL(base); url.pathname = `/${DB}`;
+const db = new pg.Client({ connectionString: url.toString() });
+await db.connect();
+await db.query(readFileSync('tests/db/auth-stub.sql', 'utf8'));
+for (const f of readdirSync('supabase/migrations').sort()) await db.query(readFileSync(`supabase/migrations/${f}`, 'utf8'));
+
+const OWNER = '11111111-1111-1111-1111-111111111111', STRANGER = '22222222-2222-2222-2222-222222222222';
+await db.query('insert into auth.users (id) values ($1), ($2)', [OWNER, STRANGER]);
+
+/** Runs fn as someone (a user id, or null for signed out), inside a transaction rolled back after. */
+async function as(who, fn) {
+  await db.query('begin');
+  try {
+    await db.query(`set local role ${who ? 'authenticated' : 'anon'}`);
+    await db.query(`select set_config('request.jwt.claim.sub', $1, true)`, [who || '']);
+    return await fn();
+  } finally { await db.query('rollback'); }
+}
+/** Same, but kept. */
+async function asKept(who, fn) {
+  await db.query('begin');
+  try {
+    await db.query(`set local role ${who ? 'authenticated' : 'anon'}`);
+    await db.query(`select set_config('request.jwt.claim.sub', $1, true)`, [who || '']);
+    const out = await fn();
+    await db.query('commit');
+    return out;
+  } catch (e) { await db.query('rollback'); throw e; }
+}
+const apply = writes => db.query('select public.apply_writes($1::jsonb)', [JSON.stringify(writes)]);
+const rows = async table => (await db.query(`select * from public.${table}`)).rows;
+const refused = async (p, re) => { await assert.rejects(p, re); };
+
+const G1 = 'aaaaaaaa-0000-0000-0000-000000000001', P1 = 'aaaaaaaa-0000-0000-0000-0000000000a1';
+await asKept(OWNER, () => apply({
+  insert: {
+    garments: [{ id: G1, catalogue_id: 'TE-01', category: 'TE', name: 'Test tee', status: 'owned', qty: 1 }],
+    measurements: [{ id: 'aaaaaaaa-0000-0000-0000-0000000000b1', garment_id: G1, dimension: 'length', value_mm: 610, method: 'high_point_shoulder', evidence: 'physical' }],
+    assets: [{ id: P1, ref_id: 'REF-0001', type: 'fit', ingestion_state: 'placeholder' }],
+    garment_assets: [{ id: 'aaaaaaaa-0000-0000-0000-0000000000c1', garment_id: G1, asset_id: P1, view: 'front' }],
+  },
+}));
+
+test('the owner sees their own rows, stamped by the database', async () => {
+  await as(OWNER, async () => {
+    const [g] = await rows('garments');
+    assert.equal(g.catalogue_id, 'TE-01');
+    assert.equal(g.owner_id, OWNER);
+    assert.equal(g.revision, 1);
+    assert.equal(g.deleted, false);
+    assert.equal((await rows('measurements')).length, 1);
+    assert.equal((await rows('garment_assets')).length, 1);
+  });
+});
+
+test('a stranger sees nothing of the owner’s', async () => {
+  await as(STRANGER, async () => {
+    for (const t of ['garments', 'measurements', 'alterations', 'assets', 'garment_assets']) assert.equal((await rows(t)).length, 0, t);
+  });
+});
+
+test('a signed-out visitor can read nothing and write nothing', async () => {
+  await as(null, async () => { await refused(rows('garments'), /permission denied/); });
+  await as(null, async () => { await refused(apply({ insert: { garments: [{ catalogue_id: 'TE-02', category: 'TE', name: 'x' }] } }), /permission denied|not signed in/); });
+});
+
+test('a stranger can’t change the owner’s rows, even knowing the id', async () => {
+  await as(STRANGER, async () => { await refused(apply({ update: [{ table: 'garments', id: G1, revision: 1, fields: { name: 'Mine now' } }] }), /conflict/); });
+  await as(STRANGER, async () => { await db.query('update public.garments set name = $1 where id = $2', ['Mine now', G1]); });
+  await as(OWNER, async () => assert.equal((await rows('garments'))[0].name, 'Test tee'));
+});
+
+test('a stranger can’t attach their rows to the owner’s garment or photo', async () => {
+  await as(STRANGER, async () => { await refused(apply({ insert: { measurements: [{ garment_id: G1, dimension: 'length', value_mm: 500, method: 'flat', evidence: 'physical' }] } }), /foreign key/); });
+  await as(STRANGER, async () => {
+    await apply({ insert: { garments: [{ id: 'bbbbbbbb-0000-0000-0000-000000000001', catalogue_id: 'TE-01', category: 'TE', name: 'Their own TE-01' }] } });
+    await refused(apply({ insert: { garment_assets: [{ garment_id: 'bbbbbbbb-0000-0000-0000-000000000001', asset_id: P1 }] } }), /foreign key/);
+  });
+});
+
+test('nobody can claim a row for someone else', async () => {
+  await as(STRANGER, async () => {
+    await db.query("insert into public.garments (catalogue_id, category, name, owner_id) values ('KN-01', 'KN', 'Sneaky', $1)", [OWNER]);
+    const [g] = (await rows('garments')).filter(x => x.catalogue_id === 'KN-01');
+    assert.equal(g.owner_id, STRANGER, 'the database sets the owner to whoever is signed in');
+  });
+});
+
+test('nobody can delete rows; they are marked deleted instead', async () => {
+  await as(OWNER, async () => { await refused(db.query('delete from public.garments'), /permission denied/); });
+  await as(OWNER, async () => {
+    await apply({ update: [{ table: 'garments', id: G1, revision: 1, fields: { deleted: true } }] });
+    const [g] = await rows('garments');
+    assert.equal(g.deleted, true);
+    assert.equal(g.revision, 2);
+  });
+});
+
+test('a stale revision refuses the whole change set', async () => {
+  await as(OWNER, async () => {
+    await refused(apply({
+      insert: { garments: [{ catalogue_id: 'TE-05', category: 'TE', name: 'Should not appear' }] },
+      update: [{ table: 'garments', id: G1, revision: 7, fields: { name: 'Stale' } }],
+    }), /conflict/);
+  });
+  await as(OWNER, async () => {
+    const all = await rows('garments');
+    assert.equal(all.length, 1, 'the insert in the same set was rolled back');
+    assert.equal(all[0].name, 'Test tee');
+  });
+});
+
+test('catalogue IDs, owners and links never change on update', async () => {
+  await as(OWNER, async () => {
+    await apply({ update: [{ table: 'garments', id: G1, revision: 1, fields: { catalogue_id: 'TE-99', category: 'TR', name: 'Renamed' } }] });
+    await db.query("update public.garments set catalogue_id = 'TE-98', owner_id = $1 where id = $2", [STRANGER, G1]);
+    const [g] = await rows('garments');
+    assert.equal(g.catalogue_id, 'TE-01');
+    assert.equal(g.owner_id, OWNER);
+    assert.equal(g.name, 'Renamed');
+    assert.equal(g.revision, 3, 'two updates, two revisions');
+  });
+});
+
+test('one owner can’t reuse an ID; two owners can each have their own TE-01', async () => {
+  await as(OWNER, async () => { await refused(apply({ insert: { garments: [{ catalogue_id: 'TE-01', category: 'TE', name: 'Again' }] } }), /duplicate key/); });
+  await as(STRANGER, async () => { await apply({ insert: { garments: [{ catalogue_id: 'TE-01', category: 'TE', name: 'Their TE-01' }] } }); });
+});
+
+test('the database refuses bad values the app should never send', async () => {
+  await as(OWNER, async () => { await refused(apply({ insert: { measurements: [{ garment_id: G1, dimension: 'length', value_mm: 610, method: 'sideways', evidence: 'physical' }] } }), /check constraint/); });
+  await as(OWNER, async () => { await refused(apply({ insert: { garments: [{ catalogue_id: 'ZZ-01', category: 'ZZ', name: 'Bad prefix' }] } }), /check constraint/); });
+  await as(OWNER, async () => { await refused(apply({ insert: { garments: [{ catalogue_id: 'TE-03', category: 'TR', name: 'Wrong category' }] } }), /check constraint/); });
+  await as(OWNER, async () => { await refused(apply({ insert: { alterations: [{ garment_id: G1, description: 'Hem', target_mm: 600 }] } }), /check constraint/, 'a target needs its measurement and method'); });
+  await as(OWNER, async () => { await refused(apply({ insert: { secrets: [{}] } }), /unknown table/); });
+});
+
+test('a single-field update works', async () => {
+  await as(OWNER, async () => {
+    await apply({ update: [{ table: 'measurements', id: 'aaaaaaaa-0000-0000-0000-0000000000b1', revision: 1, fields: { method: 'back_collar' } }] });
+    assert.equal((await rows('measurements'))[0].method, 'back_collar');
+  });
+});
+
+test('a whole catalogue import and the made-up example data go through as one change set', async () => {
+  const { planCatalogueImport } = await import('../../js/core/catalogue-import.js');
+  const { exampleData } = await import('../../js/data/example.js');
+  const csv = 'ID,Name,Status,Quantity,Price paid,Alteration target\nTR-01,Test trousers,Arriving,1,$260,\nSH-02,Test shirt,,2,,Roll sleeves';
+  await as(OWNER, async () => {
+    const plan = planCatalogueImport(csv, { garments: [], alterations: [], assets: [], garment_assets: [] });
+    await apply(plan.writes);
+    const gs = await rows('garments');
+    assert.deepEqual(gs.map(g => g.catalogue_id).sort(), ['SH-02', 'TE-01', 'TR-01']);
+    assert.equal(gs.find(g => g.catalogue_id === 'TR-01').price_cents, 26000);
+    assert.equal((await rows('alterations'))[0].status, 'proposed');
+  });
+  await as(STRANGER, async () => {
+    // The example data uses readable ids; give it real ones, as the app's own writes have.
+    const ex = exampleData(); const ids = new Map();
+    const fix = v => (typeof v === 'string' && /^ex-/.test(v) ? (ids.get(v) || ids.set(v, crypto.randomUUID()).get(v)) : v);
+    for (const t of Object.keys(ex.insert)) ex.insert[t] = ex.insert[t].map(r => Object.fromEntries(Object.entries(r).map(([k, v]) => [k, fix(v)])));
+    await apply(ex);
+    assert.equal((await rows('garments')).length, ex.insert.garments.length);
+    assert.equal((await rows('measurements')).length, ex.insert.measurements.length);
+  });
+});
+
+test.after(async () => { await db.end(); });

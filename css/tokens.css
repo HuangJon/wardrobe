@@ -1,0 +1,23 @@
+/* Every colour and font. Dark-led, matte and quiet: near-black on warm stone, one deep green for hints. */
+:root {
+  --ground:#f4f2ee; --surface:#fbfaf8; --sunken:#e8e5df; --ink:#161615; --muted:#625f59; --line:#ddd8d0;
+  --accent:#2f5d57; --accent-ink:#ffffff; --accent-soft:#dbe7e3;
+  --warn:#8a4518; --warn-soft:#f5e6da; --good:#2f5d57; --good-soft:#dbe7e3; --up:#8a4518; --down:#2f5d57;
+  --scrim:rgba(10,10,9,.5); --card-shadow:0 1px 2px rgba(22,22,21,.05); --bar:rgba(244,242,238,.9);
+  --tone-tops:#e4dfd5; --tone-outer:#3a3a38; --tone-bottoms:#262625; --tone-shoes:#1e1e1d; --tone-bags:#34363a; --tone-acc:#cfc8bb;
+  --shape-light:#8e8778; --shape-dark:#85857f;
+  --display:"Inter Tight",system-ui,sans-serif;
+  --body:"Inter Tight",system-ui,sans-serif;
+  color-scheme:light;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --ground:#121211; --surface:#1a1a19; --sunken:#232220; --ink:#edebe6; --muted:#a8a49c; --line:#2e2d2a;
+    --accent:#8bbdb1; --accent-ink:#0f1a18; --accent-soft:#1f2f2c;
+    --warn:#e6ad84; --warn-soft:#33251b; --good:#8bbdb1; --good-soft:#1f2f2c; --up:#e6ad84; --down:#8bbdb1;
+    --scrim:rgba(0,0,0,.6); --card-shadow:none; --bar:rgba(18,18,17,.9);
+    --tone-tops:#3b3833; --tone-outer:#2b2b29; --tone-bottoms:#202020; --tone-shoes:#1c1c1b; --tone-bags:#272a2e; --tone-acc:#3a3631;
+    --shape-light:#8a8478; --shape-dark:#77776f;
+    color-scheme:dark;
+  }
+}

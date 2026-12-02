@@ -1,0 +1,94 @@
+/** The Closet: every piece as a card, filtered by status, kind and what it still needs. */
+import { A, actions, inputs, render } from './state.js';
+import { esc, svg, ICON, SHAPE } from './dom.js';
+import { GROUPS, groupOf, compareIds } from '../core/ids.js';
+import { gapsFor, summary, GAPS } from '../core/completeness.js';
+import { STATUS_TABS, STATUSES, FEATURES } from '../config/app.js';
+
+const live = () => A.repo.data.garments.filter(g => !g.deleted);
+export const ctx = () => ({ measurements: A.repo.data.measurements, links: A.repo.data.garment_assets.filter(l => !l.deleted), assets: A.repo.data.assets, requirePhoto: FEATURES.photos });
+
+function matches(g, q) {
+  if (!q) return true;
+  const hay = `${g.catalogue_id} ${g.name} ${g.brand || ''} ${g.colour || ''} ${g.size_label || ''}`.toLowerCase();
+  return q.toLowerCase().split(/\s+/).every(w => hay.includes(w));
+}
+
+/** The next piece that still needs something, in catalogue order. */
+export function nextToDo(data = ctx()) {
+  return live().sort((a, b) => compareIds(a.catalogue_id, b.catalogue_id)).map(g => ({ g, gaps: gapsFor(g, data) })).find(x => x.gaps.length) || null;
+}
+
+function progress(data) {
+  const s = summary(live(), data);
+  if (!s.total) return '';
+  const pct = Math.round((s.complete / s.total) * 100);
+  const next = nextToDo(data);
+  return `<section class="panel pad stack progress" aria-label="Catalogue progress">
+    <div class="row between"><span class="label">Catalogue</span><span class="small"><b>${s.complete}</b> of ${s.total} complete</span></div>
+    <div class="track" role="img" aria-label="${pct}% complete"><div class="fill" style="width:${pct}%"></div></div>
+    ${next ? `<button type="button" class="next-up" data-action="open-next">
+        <span class="grow"><span class="tiny muted block">Next to do</span><b>${esc(next.g.catalogue_id)}</b> ${esc(next.g.name)} · <span class="muted">${esc(next.gaps.map(k => GAPS[k].replace('Needs ', '')).join(', '))}</span></span>${svg(ICON.next)}
+      </button>` : '<p class="small">Everything you own is catalogued.</p>'}
+    ${FEATURES.photos ? '' : '<p class="tiny muted">Photos join this checklist when photo upload arrives.</p>'}
+  </section>`;
+}
+
+function card(g, gaps) {
+  const alts = A.repo.data.alterations.filter(a => a.garment_id === g.id && !a.deleted && (a.status === 'proposed' || a.status === 'scheduled'));
+  const badges = [
+    g.status === 'arriving' ? '<span class="pill">Arriving</span>' : '',
+    g.status === 'to_sell' ? '<span class="pill">To sell</span>' : '',
+    alts.length ? `<span class="pill accent">${svg(ICON.scissors)}${alts.length > 1 ? `${alts.length} changes` : 'Change planned'}</span>` : '',
+    ...gaps.slice(0, 2).map(k => `<span class="pill warn">${esc(GAPS[k])}</span>`),
+    gaps.length > 2 ? `<span class="pill warn">+${gaps.length - 2}</span>` : '',
+  ].join('');
+  return `<a class="card" href="#g-${esc(g.catalogue_id)}" data-testid="card">
+    <div class="card-pic tone-${esc(groupOf(g.category))}">${svg(SHAPE[groupOf(g.category)])}<span class="card-id">${esc(g.catalogue_id)}</span></div>
+    <div class="card-text"><b class="card-name">${esc(g.name)}</b><span class="tiny muted">${esc([g.brand, g.size_label, g.colour].filter(Boolean).join(' · '))}</span></div>
+    ${badges ? `<div class="badges">${badges}</div>` : ''}
+  </a>`;
+}
+
+export function closetScreen() {
+  const data = ctx();
+  const f = A.closet;
+  const tab = STATUS_TABS.find(t => t.key === f.tab) || STATUS_TABS[0];
+  const all = live();
+  const inTab = all.filter(g => tab.statuses.includes(g.status));
+  const withGaps = inTab.map(g => ({ g, gaps: gapsFor(g, data) }));
+  const shown = withGaps
+    .filter(({ g }) => f.group === 'all' || groupOf(g.category) === f.group)
+    .filter(({ gaps }) => f.gap === 'all' || gaps.includes(f.gap))
+    .filter(({ g }) => matches(g, f.q))
+    .sort((a, b) => compareIds(a.g.catalogue_id, b.g.catalogue_id));
+  const gapCounts = Object.fromEntries(Object.keys(GAPS).map(k => [k, withGaps.filter(x => x.gaps.includes(k)).length]));
+  const counted = all.filter(g => ['owned', 'arriving', 'to_sell'].includes(g.status)).length;
+
+  return `<header class="screen-head">
+      <div><span class="label">${counted} pieces</span><h1>Closet</h1></div>
+    </header>
+    ${progress(data)}
+    <div class="seg" role="group" aria-label="Status">
+      ${STATUS_TABS.map(t => `<button type="button" data-action="closet-tab" data-key="${t.key}" aria-pressed="${t.key === tab.key}">${t.label} <span class="count">${all.filter(g => t.statuses.includes(g.status)).length}</span></button>`).join('')}
+    </div>
+    <label class="search">${svg(ICON.search)}<input id="closetSearch" type="search" placeholder="Search by ID, name, brand or colour" value="${esc(f.q)}" data-input="closet-q" enterkeyhint="search" aria-label="Search the closet"></label>
+    <div class="chips scroll" role="group" aria-label="Kind">
+      <button type="button" class="chip" data-action="closet-group" data-key="all" aria-pressed="${f.group === 'all'}">All</button>
+      ${GROUPS.map(g => `<button type="button" class="chip" data-action="closet-group" data-key="${g.key}" aria-pressed="${f.group === g.key}">${g.label}</button>`).join('')}
+    </div>
+    ${tab.key === 'owned' || tab.key === 'arriving' ? `<div class="chips" role="group" aria-label="What it needs">
+      ${Object.entries(GAPS).filter(([k]) => FEATURES.photos || k !== 'photo').map(([k, label]) => `<button type="button" class="chip small-chip" data-action="closet-gap" data-key="${k}" aria-pressed="${f.gap === k}" ${gapCounts[k] ? '' : 'disabled'}>${esc(label)} <span class="count">${gapCounts[k]}</span></button>`).join('')}
+    </div>` : ''}
+    ${shown.length ? `<div class="cards" data-testid="cards">${shown.map(x => card(x.g, x.gaps)).join('')}</div>`
+      : `<section class="panel empty"><h2>${inTab.length ? 'Nothing matches' : `Nothing ${tab.key === 'past' ? 'in the past' : `in ${esc(tab.label)}`} yet`}</h2>
+        <p class="muted">${inTab.length ? 'Try another filter.' : tab.key === 'owned' ? 'Add your first piece with the + below, or import your catalogue in Settings.' : 'Pieces show here when their status is ' + esc(tab.statuses.map(s => STATUSES[s]).join(' or ')) + '.'}</p>
+        ${inTab.length ? '<button type="button" class="btn" data-action="closet-clear">Show everything</button>' : ''}</section>`}`;
+}
+
+actions['closet-tab'] = el => { A.closet = { ...A.closet, tab: el.dataset.key, gap: 'all' }; render(); };
+actions['closet-group'] = el => { A.closet.group = el.dataset.key; render(); };
+actions['closet-gap'] = el => { A.closet.gap = A.closet.gap === el.dataset.key ? 'all' : el.dataset.key; render(); };
+actions['closet-clear'] = () => { A.closet = { ...A.closet, group: 'all', gap: 'all', q: '' }; render(); };
+actions['open-next'] = () => { const n = nextToDo(); if (n) location.hash = `#g-${n.g.catalogue_id}`; };
+inputs['closet-q'] = el => { A.closet.q = el.value; render(); };
