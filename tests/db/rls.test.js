@@ -306,3 +306,12 @@ test('the same handoff or suggestion can’t be imported twice', async () => {
 });
 
 test.after(async () => { await db.end(); });
+
+test('who wrote a reply is chatgpt, claude or me; nothing else', async () => {
+  await as(OWNER, async () => {
+    await apply({ insert: { handoffs: [{ handoff_code: 'HO-20261202-09', author: 'me', schema_version: 1, raw: {}, content_sha256: 'e'.repeat(64) }] } });
+  });
+  await as(OWNER, async () => {
+    await refused(apply({ insert: { handoffs: [{ handoff_code: 'HO-20261202-08', author: 'someone', schema_version: 1, raw: {}, content_sha256: 'f'.repeat(64) }] } }), /author_check/);
+  });
+});
