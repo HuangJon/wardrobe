@@ -6,12 +6,14 @@ import { A, actions, changes } from './state.js';
 import { esc, openSheet, openChild, sheetHead, finishSheet, registerSheet, toast, send, downloadFile, today } from './dom.js';
 import { planCatalogueImport, planReferenceImport } from '../core/catalogue-import.js';
 import { EXAMPLE_CSV } from '../data/example.js';
+import { planMeasurementImport, MEASUREMENT_TEMPLATE } from '../core/measurement-import.js';
 
 const KINDS = {
   catalogue: { title: 'Import catalogue', what: 'your wardrobe catalogue', plan: (text, data) => planCatalogueImport(text, data) },
   references: { title: 'Import reference index', what: 'your reference index', plan: (text, data) => planReferenceImport(text, data) },
+  measurements: { title: 'Import measurements', what: 'your measurements (one reading per row: ID, Measurement, Value, Unit, Method, Listed or mine)', plan: (text, data) => planMeasurementImport(text, data) },
 };
-const FIELD_LABEL = { catalogue_id: 'ID', name: 'Name', brand: 'Brand', size_label: 'Size', colour: 'Colour', status: 'Status', qty: 'Quantity', price: 'Price', year: 'Year', raw_measurements_text: 'Measurement notes', alteration_target: 'Alteration target', alteration_status: 'Alteration status', product_url: 'Product link', notes: 'Notes', season: 'Season', measurement_source: 'Measurement source', verification: 'Verification', category: 'Category (the ID decides)', ref_id: 'Reference ID', garment_ids: 'Garment IDs', type: 'Type', source_url: 'Path or link', view: 'View', source: 'Source', captured_on: 'Date' };
+const FIELD_LABEL = { catalogue_id: 'ID', name: 'Name', brand: 'Brand', size_label: 'Size', colour: 'Colour', status: 'Status', qty: 'Quantity', price: 'Price', year: 'Year', raw_measurements_text: 'Measurement notes', alteration_target: 'Alteration target', alteration_status: 'Alteration status', product_url: 'Product link', notes: 'Notes', season: 'Season', measurement_source: 'Measurement source', verification: 'Verification', category: 'Category (the ID decides)', dimension: 'Measurement', value: 'Value', unit: 'Unit', method: 'Method', evidence: 'Listed or mine', measured_on: 'Date', note: 'Note', ref_id: 'Reference ID', garment_ids: 'Garment IDs', type: 'Type', source_url: 'Path or link', view: 'View', source: 'Source', captured_on: 'Date' };
 
 export function openImport(kind) {
   openChild({ kind: 'import' }, draw, { kind, file: null, text: null, plan: null });
@@ -58,6 +60,7 @@ function draw() {
       ${A.preview ? '<button type="button" class="link" data-action="import-example">Or try a made-up example file</button>' : ''}
       ${f.file ? `<p class="small muted">${esc(f.file)}</p>` : ''}
       ${plan ? results(plan) : ''}
+      ${f.kind === 'measurements' ? '<button type="button" class="link" data-action="import-template">Download a blank template</button>' : ''}
       ${plan && f.kind === 'catalogue' && !plan.missing.length ? '<p class="tiny muted">IDs are kept exactly. Measurement notes stay as written until you add them as measurements. Planned changes come in as planned, never as done.</p>' : ''}
     </div>
     <div class="sheet-foot">${plan ? '<button type="button" class="btn" data-action="import-report">Save this report</button>' : ''}<button type="button" class="btn primary" data-action="import-apply" ${can ? '' : 'disabled'}>${esc(label(plan))}</button></div>
@@ -72,7 +75,8 @@ changes['import-file'] = async el => {
   A.form.text = await file.text();
   planNow(); draw();
 };
-actions['import-example'] = () => { A.form.file = 'example.csv (made up)'; A.form.text = A.form.kind === 'catalogue' ? EXAMPLE_CSV : 'Reference ID,Garment IDs,Type,View\nREF-0003,TE-01; TR-01,Personal fit photo,Front\nREF-0004,ZZ-01,Official product photo,'; planNow(); draw(); };
+actions['import-example'] = () => { A.form.file = 'example.csv (made up)'; A.form.text = A.form.kind === 'catalogue' ? EXAMPLE_CSV : A.form.kind === 'measurements' ? MEASUREMENT_TEMPLATE : 'Reference ID,Garment IDs,Type,View\nREF-0003,TE-01; TR-01,Personal fit photo,Front\nREF-0004,ZZ-01,Official product photo,'; planNow(); draw(); };
+actions['import-template'] = () => downloadFile('measurements-template.csv', MEASUREMENT_TEMPLATE);
 actions['import-apply'] = () => {
   const plan = A.form.plan;
   if (!plan) return;

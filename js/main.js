@@ -87,7 +87,8 @@ async function startData() {
 async function boot() {
   if (A.preview) {
     const backend = createLocalBackend();
-    if (backend.isEmpty()) backend.reset(exampleData());
+    const keptEmpty = (() => { try { return localStorage.getItem('form:previewEmpty') === '1'; } catch { return false; } })();
+    if (backend.isEmpty() && !keptEmpty) backend.reset(exampleData());
     A.backend = backend;
     A.repo = createRepository(backend);
     A.user = backend.auth.current();

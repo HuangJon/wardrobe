@@ -23,7 +23,8 @@ export function settingsScreen() {
       <h2>Bring your catalogue in</h2>
       <p class="small">Import the catalogue first, then the reference index. Each shows a dry run before anything is saved.</p>
       <div class="row wrap gap8"><button type="button" class="btn" data-action="open-import" data-kind="catalogue">${svg(ICON.upload)} Import catalogue</button>
-        <button type="button" class="btn" data-action="open-import" data-kind="references" ${d.garments.length ? '' : 'disabled'}>${svg(ICON.upload)} Import reference index</button></div>
+        <button type="button" class="btn" data-action="open-import" data-kind="references" ${d.garments.length ? '' : 'disabled'}>${svg(ICON.upload)} Import reference index</button>
+        <button type="button" class="btn" data-action="open-import" data-kind="measurements" ${d.garments.length ? '' : 'disabled'}>${svg(ICON.ruler)} Import measurements</button></div>
       ${d.garments.length ? '' : '<p class="tiny muted">The reference index links photos to pieces, so it needs the catalogue first.</p>'}
     </section>
     ${body()}
@@ -41,7 +42,7 @@ export function settingsScreen() {
       <p class="small">Choose a full backup .zip. You’ll see what it would add before anything is saved. Nothing already here is changed or removed.</p>
       <button type="button" class="btn" data-action="restore-pick">${svg(ICON.upload)} Choose a backup</button>
     </section>
-    ${A.preview ? `<section class="panel pad stack"><h2>Preview</h2><p class="small">This preview uses made-up pieces and keeps changes on this device only.</p><button type="button" class="btn" data-action="preview-reset">Start over with the example pieces</button></section>`
+    ${A.preview ? `<section class="panel pad stack"><h2>Preview</h2><p class="small">This preview uses made-up pieces and keeps changes on this device only.</p><div class="row wrap gap8"><button type="button" class="btn" data-action="preview-reset">Start over with the example pieces</button><button type="button" class="btn" data-action="preview-empty">Start empty, to try my own files</button></div></section>`
       : '<button type="button" class="btn" data-action="sign-out">Sign out</button>'}
     <p class="tiny muted center">Version ${esc(APP_VERSION)}</p>`;
 }
@@ -52,7 +53,8 @@ actions['export-json'] = () => {
   const file = { app: 'FORM', schema_version: SCHEMA_VERSION, app_version: APP_VERSION, exported_at: new Date().toISOString(), tables: d };
   downloadFile(`form-backup-${today()}.json`, JSON.stringify(file, null, 1), 'application/json');
 };
-actions['preview-reset'] = () => { A.backend.reset(exampleData()); A.repo.load(); location.hash = '#closet'; toast('Back to the example pieces'); };
+actions['preview-empty'] = () => { try { localStorage.setItem('form:previewEmpty', '1'); } catch { /* not remembered */ } A.backend.reset(null); A.repo.load(); location.hash = '#settings'; toast('Empty. Import your catalogue to try it; it stays on this device.'); };
+actions['preview-reset'] = () => { try { localStorage.removeItem('form:previewEmpty'); } catch { /* not remembered */ } A.backend.reset(exampleData()); A.repo.load(); location.hash = '#closet'; toast('Back to the example pieces'); };
 actions['sign-out'] = async () => {
   try { await A.repo.auth.signOut(); } finally {
     // A fresh page drops every private record and photo held in memory.

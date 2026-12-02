@@ -438,6 +438,22 @@ await page.goto(`${url}#closet`);
 await page.locator('.progress').waitFor();
 await shot('closet-after');
 
+/* ---------- Importing measurements: one reading per row, with how it was measured ---------- */
+await page.goto(`${url}#settings`);
+await page.locator('[data-action=open-import][data-kind=measurements]').click();
+await dialog.locator('[data-action=import-example]').click();
+await dialog.locator('[data-testid=dry-run]').waitFor();
+if (!/2\s*new/.test(await dialog.locator('[data-testid=dry-run]').innerText())) await fail('The example measurements show 2 new in the dry run');
+await save();
+await page.goto(`${url}#g-TE-01`);
+await eventually(async () => (await page.locator('.mtable').innerText()).includes('52 cm') || (await page.locator('.mtable').innerText()).includes('20.5″'), 'The imported listed pit to pit shows on TE-01');
+await page.goto(`${url}#settings`);
+await page.locator('[data-action=open-import][data-kind=measurements]').click();
+await dialog.locator('[data-action=import-example]').click();
+await dialog.locator('[data-testid=dry-run]').waitFor();
+if ((await dialog.locator('.sheet-foot .btn.primary').innerText()).trim() !== 'Nothing new to import') await fail('The same measurements twice add nothing');
+await page.keyboard.press('Escape');
+
 /* ---------- Back up, then restore on a fresh device ---------- */
 await page.goto(`${url}#settings`);
 const [dl] = await Promise.all([page.waitForEvent('download', { timeout: 30000 }), page.locator('[data-action=backup-zip]').click()]);

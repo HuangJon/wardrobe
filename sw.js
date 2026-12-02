@@ -23,6 +23,7 @@ const APP_FILES = [
   './js/core/ids.js',
   './js/core/looks.js',
   './js/core/measure.js',
+  './js/core/measurement-import.js',
   './js/core/overview.js',
   './js/core/photos.js',
   './js/core/restore.js',

@@ -30,7 +30,8 @@ function photos(g) {
         ${photoImg(a.thumb_key, `${a.ref_id}: ${PHOTO_TYPES[a.type] || a.type}`)}<span class="thumb-cap">${esc(a.ref_id)}${l.view ? ` · ${esc(VIEWS[l.view] || l.view)}` : ''}${others(a).length ? ` · +${others(a).length}` : ''}</span></button>`).join('')}</div>` : ''}
     ${waiting.length ? `<div class="stack tight refs">${waiting.map(({ a }) => `<div class="ref-row"><span class="tag">${esc(a.ref_id || 'Photo')}</span>
         <span class="grow small">${esc(PHOTO_TYPES[a.type] || a.type)}${others(a).length ? ` · also shows ${others(a).map(id => `<a href="#g-${esc(id)}">${esc(id)}</a>`).join(', ')}` : ''}
-        <span class="tiny muted block">${a.ingestion_state === 'failed' ? 'Upload didn’t finish' : a.ingestion_state === 'uploading' ? 'Uploading…' : 'File not added yet'}${a.source_url ? ` · ${esc(a.source_url)}` : ''}</span></span>
+        <span class="tiny muted block">${a.ingestion_state === 'failed' ? 'Upload didn’t finish' : a.ingestion_state === 'uploading' ? 'Uploading…' : 'File not added yet'}${a.source_url && !/^https?:\/\//i.test(a.source_url) ? ` · ${esc(a.source_url)}` : ''}</span>
+        ${a.source_url && /^https?:\/\//i.test(a.source_url) && a.ingestion_state === 'placeholder' ? `<span class="tiny block"><a href="${esc(a.source_url)}" target="_blank" rel="noopener noreferrer">Open the photo</a>, save it, then “Add the file”.</span>` : ''}</span>
         ${a.ingestion_state === 'uploading' ? '' : pickPhotos({ assetId: a.id, multiple: false, label: 'Add the file', cls: 'btn small' })}</div>`).join('')}</div>` : ''}
     ${viewSlots(g, items)}
     ${pickPhotos({ garmentId: g.id, label: ready.length ? 'Add more photos' : 'Add photos' })}`;
