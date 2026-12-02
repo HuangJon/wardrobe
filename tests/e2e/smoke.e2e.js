@@ -149,6 +149,8 @@ await dialog.waitFor({ state: 'detached' });
 /* ---------- A new piece gets the next free ID ---------- */
 await page.locator('[data-action=add-garment]').click();
 await dialog.waitFor();
+await shot('add-menu');
+await page.locator('[data-action=add-garment-form]').click();
 await page.locator('#gfCat').selectOption('KN');
 if (!(await page.locator('#gfNextId').innerText()).includes('KN-03')) fail('After KN-01 and the imported KN-02, the next knit is KN-03');
 await page.locator('#gf-name').fill('Test cardigan');
@@ -161,9 +163,71 @@ await page.getByRole('heading', { name: 'Closet' }).waitFor();
 await page.locator('#toast button', { hasText: 'Undo' }).click();
 await page.getByRole('heading', { name: 'Test cardigan' }).waitFor();
 
+/* ---------- Photos: resized on the device, stored once, linked to several pieces ---------- */
+const TROUSERS = 'tests/fixtures/made-up-trousers.jpg', TEE = 'tests/fixtures/made-up-tee.png';
+await page.goto(`${url}#g-TR-01`);
+await page.getByRole('heading', { name: 'Wide pleated trousers' }).waitFor();
+await page.locator('.file-btn input').last().setInputFiles([TROUSERS, TEE]);
+await dialog.waitFor();
+const newPhotos = dialog.locator('[data-testid=new-photo]');
+await eventually(async () => (await newPhotos.count()) === 2, 'Both chosen photos are ready to describe');
+if (!(await newPhotos.first().innerText()).includes('1200×1600')) fail('A 1500×2000 photo is resized to 1200×1600, whole');
+await page.locator('#np-type-0').selectOption('flat_lay');
+await page.locator('#np-add-1').selectOption({ label: 'TE-01 Fitted heavy tee' });
+if ((await dialog.locator('.sheet-foot .btn.primary').innerText()) !== 'Add 2 photos to TR-01') fail('The button says what will happen');
+await shot('add-photos');
+await save();
+await dialog.waitFor({ state: 'detached' });
+const thumbs = page.locator('.thumb');
+await eventually(async () => (await thumbs.count()) === 2, 'TR-01 shows its two new photos');
+await eventually(async () => page.locator('.pic-hero img').evaluate(i => i.complete && i.naturalWidth === 1200), 'The main photo shows the stored 1200 px copy');
+if (!(await thumbs.first().innerText()).includes('REF-0003')) fail('New photos continue the reference IDs');
+await noSideways('Item with photos');
+await shot('item-photos');
+
+// The second photo shows TE-01 too, stored once.
+await page.goto(`${url}#g-TE-01`);
+await page.getByRole('heading', { name: 'Fitted heavy tee' }).waitFor();
+await eventually(async () => (await thumbs.count()) === 1, 'The shared photo shows on TE-01 as well');
+await thumbs.first().click();
+await dialog.waitFor();
+await dialog.locator('.chip.on', { hasText: 'TE-01' }).locator('[data-action=ph-unlink]').click();
+await eventually(async () => (await dialog.locator('.chip.on', { hasText: 'TE-01' }).count()) === 0, 'Removing TE-01 from the photo');
+await page.locator('#toast button', { hasText: 'Undo' }).click();
+await eventually(async () => (await dialog.locator('.chip.on', { hasText: 'TE-01' }).count()) === 1, 'Undo puts the link back');
+await page.keyboard.press('Escape');
+
+// The same file again is linked, not stored twice; a placeholder reference gets its file.
+await page.goto(`${url}#g-TR-02`);
+await page.getByRole('heading', { name: 'Extra-wide gabardine trousers' }).waitFor();
+await page.locator('.file-btn input').last().setInputFiles(TROUSERS);
+await eventually(async () => (await dialog.innerText()).includes('Already stored as REF-0003'), 'The same file is recognised');
+await save();
+await eventually(async () => (await thumbs.count()) === 1 && (await thumbs.first().innerText()).includes('REF-0003'), 'TR-02 now shows REF-0003 without a second copy');
+await page.locator('.ref-row .file-btn input').setInputFiles(TEE);
+await dialog.waitFor();
+await eventually(async () => (await dialog.locator('.sheet-foot .btn.primary').innerText()) === 'Add the file for REF-0002', 'Filling the placeholder REF-0002');
+await save();
+await eventually(async () => (await thumbs.count()) === 2 && !(await page.locator('.ref-row').count()), 'REF-0002 now has its file');
+
+// A file this browser can't open is explained, not stored.
+await page.locator('.file-btn input').last().setInputFiles({ name: 'IMG_0001.HEIC', mimeType: 'image/heic', buffer: Buffer.from('not really a photo') });
+await eventually(async () => (await dialog.innerText()).includes('HEIC'), 'A HEIC the browser can’t open is explained');
+await page.keyboard.press('Escape');
+
+// Cards and progress use the photos; Settings counts the storage.
+await page.goto(`${url}#closet`);
+await eventually(async () => page.locator('[data-testid=card]', { hasText: 'TR-01' }).locator('img').evaluate(i => i.complete && i.naturalWidth > 0), 'The closet card shows the photo');
+await page.goto(`${url}#settings`);
+if (!/KB of 1 GB/.test(await page.locator('section', { hasText: 'Photo storage' }).innerText())) fail('Settings shows how much photo storage is used');
+await shot('settings');
+
 /* ---------- The data survives a reload ---------- */
+await page.goto(`${url}#g-KN-03`);
 await page.reload();
 await page.getByRole('heading', { name: 'Test cardigan' }).waitFor();
+await page.goto(`${url}#g-TR-01`);
+await eventually(async () => page.locator('.pic-hero img').evaluate(i => i.complete && i.naturalWidth === 1200), 'Photos survive a reload');
 await page.goto(`${url}#closet`);
 await page.locator('.progress').waitFor();
 await shot('closet-after');

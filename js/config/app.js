@@ -21,8 +21,8 @@ export const ALTERATION_STATUSES = {
   proposed: 'Proposed', scheduled: 'Scheduled', done: 'Done', validated: 'Checked after washing',
 };
 
-/** Parts still to come. Photo upload arrives in phase 1B; until then a missing photo isn't counted as a gap. */
-export const FEATURES = { photos: false };
+/** Parts that can be switched off while they're being built. A missing photo counts as a gap only when photos are on. */
+export const FEATURES = { photos: true };
 
 export const LIMITS = {
   name: 80, brand: 60, size: 20, colour: 40, season: 20, url: 400, notes: 2000, raw: 2000,

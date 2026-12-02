@@ -36,6 +36,18 @@ export function createSupabaseBackend({ url, anonKey }, sdk) {
       },
       signOut: async () => { await client.auth.signOut(); session = null; },
     },
+    uid: () => session?.user?.id || null,
+    /** Adds a file to the private bucket. A file already there from an earlier try counts as done. */
+    async uploadImage(key, blob) {
+      const { error } = await client.storage.from('photos').upload(key, blob, { contentType: 'image/jpeg', cacheControl: '60', upsert: false });
+      if (error && !/exists|duplicate/i.test(error.message || '')) fail(error);
+    },
+    /** Fetches a file with the signed-in session; the browser isn't allowed to keep a copy. */
+    async getImage(key) {
+      const { data, error } = await client.storage.from('photos').download(key);
+      if (error) fail(error);
+      return data;
+    },
     async select(table) {
       if (!TABLES[table]) throw new Error(`Unknown table ${table}`);
       const out = [];

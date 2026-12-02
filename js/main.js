@@ -6,6 +6,8 @@ import { itemScreen } from './ui/item.js';
 import { settingsScreen } from './ui/settings.js';
 import { signInView } from './ui/account.js';
 import { openGarmentForm } from './ui/garment-form.js';
+import { openAddMenu } from './ui/photos.js';
+import { showPhotos } from './ui/images.js';
 import { watchForUpdates } from './ui/updates.js';
 import { createLocalBackend } from './data/backend-local.js';
 import { createSupabaseBackend, loadSupabaseSdk } from './data/backend-supabase.js';
@@ -33,7 +35,7 @@ function drawTabs() {
   const here = A.route.name === 'settings' ? 'settings' : 'closet';
   tabs.innerHTML = `<div class="tabs-in">
     <a class="tab" href="#closet" ${here === 'closet' ? 'aria-current="page"' : ''}>${svg(ICON.grid)}<span>Closet</span></a>
-    <button type="button" class="tab add-tab" data-action="add-garment" aria-label="Add a piece">${svg(ICON.plus)}<span>Add</span></button>
+    <button type="button" class="tab add-tab" data-action="add-garment" aria-label="Add photos or a piece">${svg(ICON.plus)}<span>Add</span></button>
     <a class="tab" href="#settings" ${here === 'settings' ? 'aria-current="page"' : ''}>${svg(ICON.gear)}<span>Settings</span></a>
   </div>`;
 }
@@ -54,6 +56,7 @@ function render() {
   else redrawKeeping(app, drawScreen);
   drawTabs();
   refreshOpenSheet();
+  showPhotos(app);
 }
 setRender(render);
 A.redraw = () => { lastDrawn = null; render(); };
@@ -103,7 +106,8 @@ function showOffline() {
 actions.reload = () => location.reload();
 actions['sheet-back'] = () => sheetBack();
 actions['close-sheet'] = () => closeSheet();
-actions['add-garment'] = () => openGarmentForm();
+actions['add-garment'] = () => openAddMenu();
+actions['add-garment-form'] = () => { closeSheet(); openGarmentForm(); };
 // The header's Save (shown while typing on a phone) presses the footer's button.
 actions['head-save'] = el => el.closest('dialog')?.querySelector('.sheet-foot .btn.primary')?.click();
 document.addEventListener('pointerdown', e => { if (e.target.closest?.('.head-save')) e.preventDefault(); });

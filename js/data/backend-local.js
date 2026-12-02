@@ -31,8 +31,21 @@ export function createLocalBackend({ delay = 25, area = safeStorage(), user = { 
     }
   }
 
+  /* Photos: kept in this browser's own database (IndexedDB) when it can, otherwise in memory. */
+  const images = new Map();
+  const idb = openImages();
   return {
     kind: 'local',
+    uid: () => user.id,
+    async uploadImage(key, blob) {
+      images.set(key, blob);
+      try { const d = await idb; if (d) await tx(d, 'readwrite', s => s.put(blob, key)); } catch { /* memory only */ }
+    },
+    async getImage(key) {
+      if (images.has(key)) return images.get(key);
+      try { const d = await idb; const b = d && await tx(d, 'readonly', s => s.get(key)); if (b) { images.set(key, b); return b; } } catch { /* not stored */ }
+      throw Object.assign(new Error('Photo not found'), { code: 'not-found' });
+    },
     auth: {
       current: () => user,
       onChange: () => () => {},
@@ -52,6 +65,22 @@ export function createLocalBackend({ delay = 25, area = safeStorage(), user = { 
     isEmpty: () => Object.values(db).every(t => !Object.keys(t).length),
   };
 }
+function openImages() {
+  return new Promise(resolve => {
+    try {
+      const req = globalThis.indexedDB?.open('form-preview-images', 1);
+      if (!req) { resolve(null); return; }
+      req.onupgradeneeded = () => req.result.createObjectStore('images');
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => resolve(null);
+    } catch { resolve(null); }
+  });
+}
+const tx = (d, mode, fn) => new Promise((resolve, reject) => {
+  const r = fn(d.transaction('images', mode).objectStore('images'));
+  r.onsuccess = () => resolve(r.result);
+  r.onerror = () => reject(r.error);
+});
 const empty = () => Object.fromEntries(Object.keys(TABLES).map(t => [t, {}]));
 
 function safeStorage() {

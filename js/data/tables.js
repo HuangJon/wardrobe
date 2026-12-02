@@ -6,7 +6,8 @@ export const TABLES = {
   garments: ['id', 'catalogue_id', 'category', 'name', 'brand', 'size_label', 'colour', 'status', 'qty', 'price_cents', 'year', 'season', 'product_url', 'notes', 'raw_measurements_text', 'verification', 'measurement_source', 'deleted'],
   measurements: ['id', 'garment_id', 'dimension', 'value_mm', 'original_value', 'original_unit', 'method', 'evidence', 'source', 'measured_on', 'note', 'deleted'],
   alterations: ['id', 'garment_id', 'description', 'dimension', 'original_mm', 'target_mm', 'final_mm', 'method', 'status', 'cost_cents', 'done_by', 'done_on', 'deleted'],
-  assets: ['id', 'ref_id', 'type', 'ingestion_state', 'object_key', 'thumb_key', 'source', 'source_url', 'captured_on', 'notes', 'deleted'],
+  assets: ['id', 'ref_id', 'type', 'ingestion_state', 'object_key', 'thumb_key', 'source', 'source_url', 'captured_on', 'notes', 'deleted',
+    'original_filename', 'original_sha256', 'viewing_sha256', 'thumb_sha256', 'mime', 'viewing_bytes', 'thumb_bytes', 'width', 'height', 'backup_status'],
   garment_assets: ['id', 'garment_id', 'asset_id', 'view', 'confirmed', 'deleted'],
 };
 export const TABLE_NAMES = Object.keys(TABLES);

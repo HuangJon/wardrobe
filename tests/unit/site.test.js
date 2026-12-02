@@ -33,7 +33,8 @@ test('the page policy allows the one inline script exactly as written', () => {
 
 test('no secret keys in the repository config', () => {
   const cfg = readFileSync('js/config/supabase.js', 'utf8');
-  assert.ok(!/service_role/.test(cfg.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*/g, '')), 'never the service_role key');
+  const code = cfg.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*/g, '');
+  assert.ok(!/service_role|sb_secret_/.test(code), 'never a secret key');
   if (SUPABASE_URL) assert.match(SUPABASE_URL, /^https:\/\/[a-z0-9]+\.supabase\.co$/);
 });
 
@@ -42,7 +43,8 @@ test('the database has a column for every field the app writes', () => {
   for (const [table, fields] of Object.entries(TABLES)) {
     const body = sql.match(new RegExp(`create table public\\.${table} \\(([\\s\\S]*?)\\n\\);`))?.[1];
     assert.ok(body, `no create table for ${table}`);
-    for (const f of fields) assert.match(body, new RegExp(`^\\s+${f} `, 'm'), `${table}.${f} is missing from the migration`);
+    const added = [...sql.matchAll(new RegExp(`alter table public\\.${table} add column (\\w+) `, 'g'))].map(m => m[1]);
+    for (const f of fields) assert.ok(new RegExp(`^\\s+${f} `, 'm').test(body) || added.includes(f), `${table}.${f} is missing from the migrations`);
     assert.match(sql, new RegExp(`alter table public\\.${table} enable row level security`), `${table} needs row level security`);
   }
 });

@@ -184,7 +184,8 @@ reloaded when the app comes back on screen.
 0. Phase 0 tests: real iPhone JPEG sizes and HEIC handling; what ChatGPT and Claude can read and
    return on my plans; free limits re-checked; one study done by hand and timed.
 1A. **Catalogue in** (done in the first build): import, Closet, Item, measurements with method.
-1B. Catalogue complete: photo capture, one photo linked to many pieces, completeness, backup export.
+1B. Catalogue complete: photo capture, one photo linked to many pieces, completeness, backup export
+   (built), then restore dry run and archiving older photos.
 1C. Daily outfit photo = wear log (tag garments; "to tag" list; logging coverage).
 2B-lite. Prepare visual study + handoff import (proposals as a manual to-do list).
 2A. Lookbook. 2C. Proposal inbox. 3. Style profile + insights. 4. Spending. 5. Optional MCP.

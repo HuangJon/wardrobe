@@ -11,18 +11,27 @@ import { unit, setUnit } from './prefs.js';
 import { openMeasureForm } from './measure-form.js';
 import { openAlterationForm } from './alteration-form.js';
 import { openGarmentForm } from './garment-form.js';
-
-const TYPE_LABEL = { product: 'Product photo', retailer: 'Retailer photo', fit: 'Fit photo', flat_lay: 'Flat lay', outfit: 'Outfit photo', body: 'Body photo', inspiration: 'Inspiration', render: 'Render' };
+import { pickPhotos } from './photos.js';
+import { photoImg } from './images.js';
+import { mainPhoto, PHOTO_TYPES, VIEWS } from '../core/photos.js';
 
 function photos(g) {
   const links = A.repo.data.garment_assets.filter(l => l.garment_id === g.id && !l.deleted);
-  const assets = links.map(l => ({ l, a: A.repo.data.assets.find(x => x.id === l.asset_id) })).filter(x => x.a && !x.a.deleted);
-  const others = ({ a }) => A.repo.data.garment_assets.filter(l => l.asset_id === a.id && l.garment_id !== g.id && !l.deleted)
+  const items = links.map(l => ({ l, a: A.repo.data.assets.find(x => x.id === l.asset_id) })).filter(x => x.a && !x.a.deleted);
+  const ready = items.filter(x => x.a.ingestion_state === 'ready');
+  const waiting = items.filter(x => x.a.ingestion_state !== 'ready');
+  const main = mainPhoto(g.id, links, A.repo.data.assets);
+  const others = a => A.repo.data.garment_assets.filter(l => l.asset_id === a.id && l.garment_id !== g.id && !l.deleted)
     .map(l => A.repo.data.garments.find(x => x.id === l.garment_id)?.catalogue_id).filter(Boolean);
-  return `<div class="pic-hero tone-${esc(groupOf(g.category))}">${svg(SHAPE[groupOf(g.category)])}<span class="tiny">No photo yet</span></div>
-    ${assets.length ? `<div class="stack tight refs">
-      ${assets.map(x => `<div class="ref-row"><span class="tag">${esc(x.a.ref_id || 'Photo')}</span><span class="grow small">${esc(TYPE_LABEL[x.a.type] || x.a.type)}${x.l.view ? ` · ${esc(x.l.view.replace('_', ' '))}` : ''}${others(x).length ? ` · also shows ${others(x).map(id => `<a href="#g-${esc(id)}">${esc(id)}</a>`).join(', ')}` : ''}</span><span class="tiny muted">${x.a.ingestion_state === 'placeholder' ? 'File not added yet' : ''}</span></div>`).join('')}
-    </div>` : ''}`;
+  return `${main ? `<button type="button" class="pic-hero has-photo" data-action="open-photo" data-id="${main.id}" aria-label="Open ${esc(main.ref_id)}">${photoImg(main.object_key, `${g.catalogue_id} ${g.name}`)}</button>`
+      : `<div class="pic-hero tone-${esc(groupOf(g.category))}">${svg(SHAPE[groupOf(g.category)])}<span class="tiny">No photo yet</span></div>`}
+    ${ready.length ? `<div class="thumbs" role="list" aria-label="Photos">${ready.map(({ l, a }) => `<button type="button" class="thumb" role="listitem" data-action="open-photo" data-id="${a.id}">
+        ${photoImg(a.thumb_key, `${a.ref_id}: ${PHOTO_TYPES[a.type] || a.type}`)}<span class="thumb-cap">${esc(a.ref_id)}${l.view ? ` · ${esc(VIEWS[l.view] || l.view)}` : ''}${others(a).length ? ` · +${others(a).length}` : ''}</span></button>`).join('')}</div>` : ''}
+    ${waiting.length ? `<div class="stack tight refs">${waiting.map(({ a }) => `<div class="ref-row"><span class="tag">${esc(a.ref_id || 'Photo')}</span>
+        <span class="grow small">${esc(PHOTO_TYPES[a.type] || a.type)}${others(a).length ? ` · also shows ${others(a).map(id => `<a href="#g-${esc(id)}">${esc(id)}</a>`).join(', ')}` : ''}
+        <span class="tiny muted block">${a.ingestion_state === 'failed' ? 'Upload didn’t finish' : a.ingestion_state === 'uploading' ? 'Uploading…' : 'File not added yet'}${a.source_url ? ` · ${esc(a.source_url)}` : ''}</span></span>
+        ${a.ingestion_state === 'uploading' ? '' : pickPhotos({ assetId: a.id, multiple: false, label: 'Add the file', cls: 'btn small' })}</div>`).join('')}</div>` : ''}
+    ${pickPhotos({ garmentId: g.id, label: ready.length ? 'Add more photos' : 'Add photos' })}`;
 }
 
 function facts(g) {

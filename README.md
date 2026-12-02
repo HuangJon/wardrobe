@@ -9,9 +9,15 @@ wardrobe data, photos, exports or keys.
 
 ## Status
 
-Phase **1A: Catalogue in**. Closet, item detail, measurements with method, listed vs measured,
+Phase **1A: Catalogue in**: Closet, item detail, measurements with method, listed vs measured,
 in/cm, comparison between pieces, planned changes, adding and editing pieces, and a dry-run CSV
-import of the catalogue and reference index. Photo upload is phase 1B.
+import of the catalogue and reference index.
+
+Phase **1B: Photos** (first part): photos resized on the device to JPEG (1600 px + 400 px, whole
+frame, location removed), stored once in a private bucket and linked to several pieces, permanent
+REF IDs, duplicate detection, filling imported reference placeholders, body reference photos, a
+storage meter (warn 750 MB, pause at 900 MB), and a full backup .zip with checksums. Still to come
+in 1B: restore from a backup (dry run), and archiving older photos.
 
 ## Commands
 
@@ -29,10 +35,10 @@ npm run preview       # builds preview.html: the whole app in one file, with mad
 2. In each project: **Authentication → Sign In / Providers → Email**: keep email on, turn
    **Allow new users to sign up** off. **Authentication → Users → Add user**: add your own email.
    **Authentication → URL Configuration**: set the Site URL to the GitHub Pages address.
-3. **SQL editor:** run `supabase/migrations/0001_catalogue.sql` once in each project (CI applies
+3. **SQL editor:** run each file in `supabase/migrations/` in order, once in each project (CI applies
    later migrations once its keys are set).
-4. **Project Settings → API:** copy the Project URL and the `anon` public key into
-   `js/config/supabase.js`. Never copy the `service_role` key anywhere.
+4. **Project Settings → API Keys:** copy the Project URL and the **publishable** key
+   (`sb_publishable_…`) into `js/config/supabase.js`. Never copy a secret key (`sb_secret_…`) anywhere.
 5. **GitHub:** Settings → Pages → deploy from branch `main`, folder `/`.
 6. Optional, for CI migrations: repository secrets `SUPABASE_ACCESS_TOKEN`,
    `SUPABASE_PROJECT_REF`, `SUPABASE_DB_PASSWORD`, `SUPABASE_STAGING_REF`,

@@ -54,6 +54,9 @@ export function createRepository(backend) {
     load,
     onChange(fn) { listeners.add(fn); return () => listeners.delete(fn); },
     apply,
+    uid: () => backend.uid(),
+    uploadImage: (key, blob) => backend.uploadImage(key, blob),
+    getImage: key => backend.getImage(key),
 
     /* ---------- Garments ---------- */
     garmentByCatalogueId: id => data.garments.find(g => g.catalogue_id === id) || null,

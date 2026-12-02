@@ -5,6 +5,10 @@ import { unit, setUnit } from './prefs.js';
 import { openImport } from './import.js';
 import { APP_VERSION, SCHEMA_VERSION } from '../config/app.js';
 import { exampleData } from '../data/example.js';
+import { buildBackup, lastBackup, markBackedUp } from './backup.js';
+import { pickPhotos } from './photos.js';
+import { photoImg } from './images.js';
+import { PHOTO, storageUsed, storageLevel, fmtBytes } from '../core/photos.js';
 
 export function settingsScreen() {
   const u = unit();
@@ -22,11 +26,15 @@ export function settingsScreen() {
         <button type="button" class="btn" data-action="open-import" data-kind="references" ${d.garments.length ? '' : 'disabled'}>${svg(ICON.upload)} Import reference index</button></div>
       ${d.garments.length ? '' : '<p class="tiny muted">The reference index links photos to pieces, so it needs the catalogue first.</p>'}
     </section>
-    <section class="panel pad stack">
-      <h2>Export everything</h2>
-      <p class="small">A file with every record: ${d.garments.length} pieces, ${d.measurements.length} measurements, ${d.alterations.length} changes, ${d.assets.length} photo records. Save it to Google Drive as a backup.</p>
-      <button type="button" class="btn" data-action="export-json">Download the data file</button>
-      <p class="tiny muted">Photos join this backup when photo upload arrives in the next update.</p>
+    ${body()}
+    ${storage()}
+    <section class="panel pad stack" aria-labelledby="bk">
+      <h2 id="bk">Back up everything</h2>
+      <p class="small">One .zip with every record, every stored photo named by its reference ID, and a checksum for each. Save it to Google Drive. Your free database keeps no backups of its own, so this is the backup.</p>
+      <p class="tiny ${lastBackup() ? 'muted' : 'nudge'}">${lastBackup() ? `Last full backup from this device: ${esc(lastBackup().slice(0, 10))}` : 'No full backup from this device yet.'}</p>
+      <div class="row wrap gap8"><button type="button" class="btn primary" data-action="backup-zip">Download full backup (.zip)</button>
+        <button type="button" class="btn" data-action="export-json">Records only (.json)</button></div>
+      <p class="tiny muted" id="backupProgress" role="status"></p>
     </section>
     ${A.preview ? `<section class="panel pad stack"><h2>Preview</h2><p class="small">This preview uses made-up pieces and keeps changes on this device only.</p><button type="button" class="btn" data-action="preview-reset">Start over with the example pieces</button></section>`
       : '<button type="button" class="btn" data-action="sign-out">Sign out</button>'}
@@ -45,4 +53,40 @@ actions['sign-out'] = async () => {
     // A fresh page drops every private record and photo held in memory.
     location.replace(location.pathname);
   }
+};
+
+function body() {
+  const shots = A.repo.data.assets.filter(a => a.type === 'body' && !a.deleted && a.ingestion_state === 'ready');
+  return `<section class="panel pad stack" aria-labelledby="bh">
+    <h2 id="bh">Body reference</h2>
+    <p class="small">Front, side and three-quarter photos of you, for studies. They show no piece.</p>
+    ${shots.length ? `<div class="thumbs">${shots.map(a => `<button type="button" class="thumb" data-action="open-photo" data-id="${a.id}">${photoImg(a.thumb_key, `${a.ref_id} body reference`)}<span class="thumb-cap">${esc(a.ref_id)}</span></button>`).join('')}</div>` : ''}
+    ${pickPhotos({ label: 'Add body photos' })}
+    <p class="tiny muted">Choose “Body reference” as the kind of photo.</p>
+  </section>`;
+}
+function storage() {
+  const used = storageUsed(A.repo.data.assets), level = storageLevel(used);
+  const pct = Math.min(100, Math.round((used / PHOTO.freeBytes) * 100));
+  return `<section class="panel pad stack" aria-labelledby="sh">
+    <div class="row between"><h2 id="sh">Photo storage</h2><span class="small">${esc(fmtBytes(used))} of 1 GB</span></div>
+    <div class="track" role="img" aria-label="${pct}% of free photo storage used"><div class="fill ${level === 'ok' ? '' : 'warn'}" style="width:${Math.max(pct, used ? 1 : 0)}%"></div></div>
+    <p class="tiny ${level === 'ok' ? 'muted' : 'nudge'}">${level === 'full' ? 'Nearly full: new photos are paused at 900 MB so the free plan is never exceeded.' : level === 'warn' ? 'Over 750 MB. Back up, then archive older photos soon.' : 'Free up to 1 GB. A warning shows at 750 MB, and new photos pause at 900 MB. Nothing ever upgrades or charges.'}</p>
+  </section>`;
+}
+
+actions['backup-zip'] = async el => {
+  if (A.preview) { toast('Saving files works in the real app.'); return; }
+  const out = document.getElementById('backupProgress');
+  el.disabled = true;
+  try {
+    const { zip, manifest, exportedAt } = await buildBackup((done, total) => { if (out) out.textContent = `Adding photos: ${done} of ${total}`; });
+    const url = URL.createObjectURL(new Blob([zip], { type: 'application/zip' }));
+    const a = Object.assign(document.createElement('a'), { href: url, download: `form-backup-${today()}.zip` });
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 5000);
+    markBackedUp(exportedAt);
+    if (out) out.textContent = manifest.missing.length ? `Done. ${manifest.photos.length} photos included; ${manifest.missing.length} listed as missing in the manifest.` : `Done. ${manifest.photos.length} photos included.`;
+    A.redraw();
+  } catch { if (out) out.textContent = 'The backup didn’t finish. Check your connection and try again.'; } finally { el.disabled = false; }
 };

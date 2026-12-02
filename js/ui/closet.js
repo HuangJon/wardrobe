@@ -4,6 +4,9 @@ import { esc, svg, ICON, SHAPE } from './dom.js';
 import { GROUPS, groupOf, compareIds } from '../core/ids.js';
 import { gapsFor, summary, GAPS } from '../core/completeness.js';
 import { STATUS_TABS, STATUSES, FEATURES } from '../config/app.js';
+import { mainPhoto } from '../core/photos.js';
+import { photoImg } from './images.js';
+import { backupDue } from './backup.js';
 
 const live = () => A.repo.data.garments.filter(g => !g.deleted);
 export const ctx = () => ({ measurements: A.repo.data.measurements, links: A.repo.data.garment_assets.filter(l => !l.deleted), assets: A.repo.data.assets, requirePhoto: FEATURES.photos });
@@ -35,6 +38,7 @@ function progress(data) {
 }
 
 function card(g, gaps) {
+  const main = mainPhoto(g.id, A.repo.data.garment_assets, A.repo.data.assets);
   const alts = A.repo.data.alterations.filter(a => a.garment_id === g.id && !a.deleted && (a.status === 'proposed' || a.status === 'scheduled'));
   const badges = [
     g.status === 'arriving' ? '<span class="pill">Arriving</span>' : '',
@@ -44,7 +48,7 @@ function card(g, gaps) {
     gaps.length > 2 ? `<span class="pill warn">+${gaps.length - 2}</span>` : '',
   ].join('');
   return `<a class="card" href="#g-${esc(g.catalogue_id)}" data-testid="card">
-    <div class="card-pic tone-${esc(groupOf(g.category))}">${svg(SHAPE[groupOf(g.category)])}<span class="card-id">${esc(g.catalogue_id)}</span></div>
+    <div class="card-pic tone-${esc(groupOf(g.category))}">${main ? photoImg(main.thumb_key, '') : svg(SHAPE[groupOf(g.category)])}<span class="card-id">${esc(g.catalogue_id)}</span></div>
     <div class="card-text"><b class="card-name">${esc(g.name)}</b><span class="tiny muted">${esc([g.brand, g.size_label, g.colour].filter(Boolean).join(' · '))}</span></div>
     ${badges ? `<div class="badges">${badges}</div>` : ''}
   </a>`;
@@ -68,6 +72,7 @@ export function closetScreen() {
   return `<header class="screen-head">
       <div><span class="label">${counted} pieces</span><h1>Closet</h1></div>
     </header>
+    ${backupDue() ? '<div class="notice note-row"><span>It’s been over a month since your last full backup.</span><a class="btn small" href="#settings">Back up</a></div>' : ''}
     ${progress(data)}
     <div class="seg" role="group" aria-label="Status">
       ${STATUS_TABS.map(t => `<button type="button" data-action="closet-tab" data-key="${t.key}" aria-pressed="${t.key === tab.key}">${t.label} <span class="count">${all.filter(g => t.statuses.includes(g.status)).length}</span></button>`).join('')}

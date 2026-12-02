@@ -10,6 +10,10 @@ const write = (k, v) => { memory[k] = v; try { localStorage.setItem(k, v); } cat
 export const unit = () => (read('form:unit') === 'cm' ? 'cm' : 'in');
 export const setUnit = u => write('form:unit', u === 'cm' ? 'cm' : 'in');
 
+/** The kind of photo last added (fit, flat lay…), so the next one starts there. */
+export const lastPhotoType = () => read('form:photoType');
+export const rememberPhotoType = t => write('form:photoType', t);
+
 /** The method last used for a dimension, so the next measurement starts there. */
 export const lastMethod = dim => read(`form:method:${dim}`);
 export const rememberMethod = (dim, method) => { if (method) write(`form:method:${dim}`, method); };

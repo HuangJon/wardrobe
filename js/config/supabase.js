@@ -1,8 +1,8 @@
 /**
- * The live project's public address and public ("anon") key. Both are meant to be public: every
- * table is locked to its owner by the database's own rules, so the key alone opens nothing.
- * Never put the service_role key here or anywhere in this repository.
- * Fill these in from Supabase → Project Settings → API. Empty means "not set up yet".
+ * The live project's address and publishable key (sb_publishable_…, which replaced the "anon"
+ * key). Both are meant to be public: every table and photo is locked to its owner by the
+ * database's own rules, so the key alone opens nothing. Never put a secret key (sb_secret_… or
+ * the old service_role key) here or anywhere in this repository. Empty means "not set up yet".
  */
 export const SUPABASE_URL = '';
 export const SUPABASE_ANON_KEY = '';

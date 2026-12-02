@@ -181,4 +181,52 @@ test('a whole catalogue import and the made-up example data go through as one ch
   });
 });
 
+/* ---------- Photos ---------- */
+const putFile = name => db.query("insert into storage.objects (bucket_id, name) values ('photos', $1)", [name]);
+const files = async () => (await db.query('select name from storage.objects')).rows.map(r => r.name);
+
+test('the photo bucket is private and takes only JPEGs', async () => {
+  const [b] = (await db.query("select * from storage.buckets where id = 'photos'")).rows;
+  assert.equal(b.public, false);
+  assert.deepEqual(b.allowed_mime_types, ['image/jpeg']);
+});
+
+test('the owner adds and reads photos in their own folder only', async () => {
+  await as(OWNER, async () => {
+    await putFile(`${OWNER}/aaaaaaaa-0000-0000-0000-0000000000a1.jpg`);
+    assert.deepEqual(await files(), [`${OWNER}/aaaaaaaa-0000-0000-0000-0000000000a1.jpg`]);
+  });
+  await as(OWNER, async () => { await refused(putFile(`${STRANGER}/x.jpg`), /row-level security/); });
+  await as(OWNER, async () => { await refused(putFile('loose.jpg'), /row-level security/); });
+});
+
+test('a stranger and a signed-out visitor can’t see or add the owner’s photos', async () => {
+  await asKept(OWNER, () => putFile(`${OWNER}/kept.jpg`));
+  await as(STRANGER, async () => assert.deepEqual(await files(), []));
+  await as(STRANGER, async () => { await refused(putFile(`${OWNER}/planted.jpg`), /row-level security/); });
+  await as(null, async () => assert.deepEqual(await files(), []));
+  await as(null, async () => { await refused(putFile(`${OWNER}/planted.jpg`), /row-level security/); });
+});
+
+test('nobody replaces or deletes a stored photo from the app', async () => {
+  await as(OWNER, async () => {
+    await db.query("delete from storage.objects where name = $1", [`${OWNER}/kept.jpg`]);
+    await db.query("update storage.objects set name = 'moved.jpg' where name = $1", [`${OWNER}/kept.jpg`]);
+    assert.deepEqual(await files(), [`${OWNER}/kept.jpg`], 'no delete or update rule, so nothing changed');
+  });
+});
+
+test('a photo record’s file paths must be in its owner’s folder, under its own id', async () => {
+  const id = 'aaaaaaaa-0000-0000-0000-0000000000a9';
+  await as(OWNER, async () => {
+    await apply({ insert: { assets: [{ id, ref_id: 'REF-0009', type: 'fit', ingestion_state: 'uploading', object_key: `${OWNER}/${id}.jpg`, thumb_key: `${OWNER}/${id}-thumb.jpg`, original_sha256: 'a'.repeat(64), viewing_bytes: 200000, thumb_bytes: 30000, width: 1200, height: 1600, mime: 'image/jpeg' }] } });
+    await apply({ update: [{ table: 'assets', id, revision: 1, fields: { ingestion_state: 'ready' } }] });
+    const [a] = (await rows('assets')).filter(x => x.id === id);
+    assert.equal(a.ingestion_state, 'ready');
+    assert.equal(a.backup_status, 'not_backed_up');
+  });
+  await as(OWNER, async () => { await refused(apply({ insert: { assets: [{ id, type: 'fit', object_key: `${STRANGER}/${id}.jpg` }] } }), /check constraint/); });
+  await as(OWNER, async () => { await refused(apply({ insert: { assets: [{ type: 'fit', ingestion_state: 'ready' }] } }), /check constraint/, 'ready needs its files'); });
+});
+
 test.after(async () => { await db.end(); });
