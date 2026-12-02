@@ -246,3 +246,35 @@ export function openAddMenu() {
     </div></div>`));
 }
 export { PHOTO };
+
+/**
+ * Stores one prepared photo as a new record with its own REF ID, links it, uploads both copies and
+ * marks it ready. links: garment IDs it shows; other: asset_links rows (e.g. { variant_id }).
+ * Returns the new photo's record, or throws (the record is then marked failed).
+ */
+export async function storeNewPhoto(prep, { type, source = 'My photo', captured_on = null, garmentIds = [], view = null, other = [] }) {
+  const id = uuid(), keys = photoKeys(A.repo.uid(), id);
+  const facts = {
+    ...keys, ingestion_state: 'uploading', original_filename: prep.name, original_sha256: prep.sha, viewing_sha256: prep.view.sha,
+    thumb_sha256: prep.thumb.sha, mime: 'image/jpeg', viewing_bytes: prep.view.bytes, thumb_bytes: prep.thumb.bytes,
+    width: prep.view.width, height: prep.view.height, captured_on,
+  };
+  await A.repo.apply({ insert: {
+    assets: [{ id, ref_id: nextRefId(A.repo.data.assets), type, source, ...facts }],
+    garment_assets: garmentIds.map(gid => ({ id: uuid(), garment_id: gid, asset_id: id, view, confirmed: true })),
+    asset_links: other.map(o => ({ id: uuid(), asset_id: id, ...o })),
+  } });
+  try {
+    await A.repo.uploadImage(keys.object_key, prep.view.blob);
+    await A.repo.uploadImage(keys.thumb_key, prep.thumb.blob);
+  } catch (e) {
+    const now = A.repo.data.assets.find(a => a.id === id);
+    send(A.repo.apply({ update: [{ table: 'assets', id, revision: now.revision, fields: { ingestion_state: 'failed' } }] }));
+    throw e;
+  }
+  rememberPhoto(keys.object_key, prep.view.blob);
+  rememberPhoto(keys.thumb_key, prep.thumb.blob);
+  const now = A.repo.data.assets.find(a => a.id === id);
+  await A.repo.apply({ update: [{ table: 'assets', id, revision: now.revision, fields: { ingestion_state: 'ready' } }] });
+  return A.repo.data.assets.find(a => a.id === id);
+}

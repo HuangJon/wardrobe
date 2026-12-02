@@ -275,6 +275,45 @@ await page.locator('[data-action=reply-check]').click();
 await eventually(async () => (await dialogText()).includes('already imported'), 'The same reply twice adds nothing');
 await page.keyboard.press('Escape');
 
+/* ---------- A focused study from the outfit idea, with a render back ---------- */
+await page.locator('.finding', { hasText: 'Quiet tonal' }).locator('[data-action=study-from-outfit]').click();
+await dialog.waitFor();
+await eventually(async () => (await dialog.locator('[data-testid=fs-piece]').count()) === 3, 'The idea’s three pieces are in the study');
+if (!(await dialogText()).includes('NEW: black leather loafer')) await fail('The piece not owned comes along, labelled');
+if (await dialog.locator('[data-action=fs-type][data-v=C]').getAttribute('aria-pressed') !== 'true') await fail('A NEW piece makes it a creative study');
+await eventually(async () => /2 photos → one by one = 2 attachments/.test(await page.locator('[data-testid=fs-summary]').innerText()), 'Two photos go one by one');
+await dialog.locator('[data-action=fs-send][data-v=sheets]').click();
+await eventually(async () => /2 photos → sheets of up to 6 = 1 attachment/.test(await page.locator('[data-testid=fs-summary]').innerText()), 'Or on one sheet');
+await dialog.locator('[data-action=fs-send][data-v=auto]').click();
+await shot('focused-setup');
+await dialog.locator('[data-action=fs-create]').click();
+await eventually(async () => (await page.locator('[data-testid=ov-files] img').count()) === 2, 'The two photos are ready to attach', 15);
+const fbrief = await page.locator('textarea.brief').inputValue();
+const fcode = /Focused study · (ST-\d{8}-\d{2})/.exec(fbrief)[1];
+for (const want of ['FW-01 · Leather derby', 'NEW: black leather loafer', 'CONCEPT RENDER', 'Photos: NONE']) if (!fbrief.includes(want)) await fail(`The focused brief includes “${want}”`);
+const focusedReply = JSON.stringify({ schema_version: 1, handoff_id: fcode.replace('ST', 'HO'), author: 'chatgpt', study_id: fcode,
+  observations: [{ text: 'Variant A balances the wide leg.', evidence_type: 'concept_visualisation', garment_ids: ['TR-01'] }],
+  outfit_drafts: [{ client_id: 'v-a', name: 'Quiet tonal A', items: [{ id: 'TE-02' }, { id: 'TR-01' }] }],
+  variants: [{ client_id: 'v-a', label: 'A', limitations: 'Hem placement approximate' }],
+  proposals: [{ target: 'TE-02', operation: 'set_alteration_target', value: { dimension: 'length', length_mm: 610, method: 'high_point_shoulder' }, evidence: 'Looked balanced' }],
+  pending_assets: [{ filename: 'made-up-tee.png', type: 'render', variant: 'v-a' }] });
+await dialog.locator('[data-action=open-import-reply]').click();
+await page.locator('#replyText').fill(focusedReply);
+await page.locator('[data-action=reply-check]').click();
+await page.locator('[data-testid=reply-renders]').waitFor();
+await choose(dialog.locator('[data-action=pick-renders]'), TEE);
+await eventually(async () => (await dialog.locator('[data-testid=reply-renders] img').count()) === 1, 'The render is attached to variant A', 15);
+await save();
+await page.locator('[data-testid=variant]').waitFor();
+await eventually(async () => (await page.locator('[data-testid=variant] .thumb').count()) === 1, 'The render shows on variant A', 15);
+await page.locator('[data-testid=variant] select[data-k=aesthetic]').selectOption('8');
+await eventually(async () => page.evaluate(() => true), '');
+if (await page.locator('[data-testid=variant] select[data-k=physical_fit]').inputValue() !== '') await fail('Real fit stays unrated until tried on');
+if (!(await page.locator('.finding', { hasText: 'Set a target' }).innerText()).includes('I did this')) await fail('The suggested change waits as a to-do');
+if (!(await page.locator('.finding', { hasText: 'Set a target' }).innerText()).includes('Set a target: body length 61 cm / 24″, from the high point of the shoulder')) await fail('The suggestion reads in plain words');
+await noSideways('Focused study');
+await shot('focused-study');
+
 /* ---------- The data survives a reload ---------- */
 await page.goto(`${url}#g-KN-03`);
 await page.reload();

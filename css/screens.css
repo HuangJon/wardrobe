@@ -105,3 +105,12 @@ textarea.brief { font:400 .8rem/1.45 ui-monospace,Menlo,monospace; min-height:18
 .finding { display:grid; gap:8px; padding:14px 16px }
 .btn[aria-pressed="true"] { background:var(--ink); color:var(--ground); border-color:var(--ink) }
 .tap>svg { width:18px; height:18px; flex:none; color:var(--muted) }
+.pick-photos { display:flex; gap:8px; overflow-x:auto; scrollbar-width:none }
+.pick { flex:none; width:84px; border:2px solid transparent; border-radius:12px; background:none; padding:2px; display:grid; gap:2px; color:inherit; text-align:left }
+.pick img { width:76px; height:96px; object-fit:cover; border-radius:9px; background:var(--sunken); opacity:.45 }
+.pick[aria-pressed="true"] { border-color:var(--accent) } .pick[aria-pressed="true"] img { opacity:1 }
+.scores { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px }
+.scores label.f>span:first-child { font-size:.75rem; min-height:2.4em }
+.question-title { font-size:1.35rem; line-height:1.25 }
+.finding { overflow-wrap:anywhere }
+#toast span { overflow-wrap:anywhere }

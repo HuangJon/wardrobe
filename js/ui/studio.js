@@ -6,12 +6,14 @@
 import { A, actions, inputs, changes, render } from './state.js';
 import { esc, svg, ICON, openSheet, openChild, sheetHead, finishSheet, closeSheet, toast, send, failed, today, registerSheet } from './dom.js';
 import { GROUPS, uuid } from '../core/ids.js';
+import { DIMENSIONS, METHODS } from '../core/measure.js';
 import { overviewPieces, planOverviewSheets, attachments, overviewBrief, ATTACHMENT_LIMIT } from '../core/overview.js';
 import { nextStudyCode, extractJson, canonical, planHandoff } from '../core/handoff.js';
 import { makeZip } from '../core/zip.js';
 import { APP_VERSION } from '../config/app.js';
 import { drawSheet, LAYOUT } from './sheets.js';
-import { sha256 } from './images.js';
+import { sha256, preparePhoto, photoImg, showPhotos } from './images.js';
+import { storeNewPhoto } from './photos.js';
 import { mainPhoto } from '../core/photos.js';
 
 const DEFAULT_QUESTION = 'Look across my whole wardrobe. Which combinations work best with what I already own? Which pieces are under-used or hard to pair? Are there real gaps (not just empty categories)? Suggest 5–8 outfits using only my pieces, best first.';
@@ -30,6 +32,11 @@ export function studioScreen() {
       <p class="small">The cheap first pass. Every piece goes into the written brief with its measurements; photos go on a few labelled sheets. Paste it into ChatGPT, then paste its reply back here.</p>
       <p class="tiny muted">${owned.length} pieces you own · ${owned.filter(p => p.photo).length} with photos</p>
       <button type="button" class="btn primary" data-action="open-overview">Prepare the overview</button>
+    </section>
+    <section class="panel pad stack">
+      <h2>Focused study</h2>
+      <p class="small">A few pieces, their photos at full size, and one question. Usually started from an outfit idea; you can also pick pieces here.</p>
+      <button type="button" class="btn" data-action="new-focused">New focused study</button>
     </section>
     <section class="panel pad stack">
       <h2>Bring a reply back</h2>
@@ -101,6 +108,7 @@ actions['ov-create'] = async () => {
     pieces: pieces.map(p => ({ id: p.g.id, catalogue_id: p.g.catalogue_id, revision: p.g.revision, photo: p.photo?.ref_id || null })),
     sheets: sheets.map(s => ({ name: s.name, title: s.title, ids: s.pieces.map(p => p.g.catalogue_id) })),
     body: body.map(b => b.ref_id),
+    files: overviewSpecs(sheets, body, f.bodyOnSheet),
   };
   const refs = [
     ...sheets.flatMap(s => s.pieces.map(p => ({ id: uuid(), study_id: id, asset_id: p.photo.id, viewing_sha256: p.photo.viewing_sha256 || null, sent_as: 'sheet', sheet_name: s.name }))),
@@ -111,40 +119,44 @@ actions['ov-create'] = async () => {
   } catch { failed('The overview couldn’t be saved. Check your connection and try again.'); return; }
   Object.assign(f, { stage: 'making', code, brief, files: [], progress: 'Making the images…' });
   drawReady();
-  await makeFiles(f, sheets.map(s => ({ name: s.name, title: s.title, ids: s.pieces.map(p => p.g.catalogue_id) })), body, f.bodyOnSheet);
+  await makeFiles(f, snapshot.files);
 };
 
-/** Draws the sheets and gathers body photos for a study, from its snapshot. */
-async function makeFiles(f, sheets, body, bodyOnSheet) {
-  const garmentByCat = new Map(A.repo.data.garments.map(g => [g.catalogue_id, g]));
-  const photoFor = g => mainPhotoOf(g);
-  try {
-    for (const [i, s] of sheets.entries()) {
-      f.progress = `Making sheet ${i + 1} of ${sheets.length}…`;
-      if (A.sheet?.kind === 'overview') drawReady();
-      const cells = s.ids.map(id => garmentByCat.get(id)).filter(Boolean).map(g => ({ key: photoFor(g)?.object_key, id: g.catalogue_id, name: g.name.length > 30 ? `${g.name.slice(0, 29)}…` : g.name, note: g.status === 'owned' || g.status === 'to_sell' ? '' : g.status === 'wishlist' ? 'not owned' : g.status })).filter(c => c.key);
-      const blob = await drawSheet({ title: `${s.name} · ${s.title}`, subtitle: `${f.code} · ${cells.length} pieces · labels are catalogue IDs`, cells, ...LAYOUT.overview });
-      f.files.push({ name: `${s.name}_${slug(s.title)}.jpg`, blob, url: URL.createObjectURL(blob) });
-    }
-    if (body.length && bodyOnSheet) {
-      f.progress = 'Making the body sheet…';
-      const blob = await drawSheet({ title: 'BODY · body reference', subtitle: `${f.code} · same scale`, cells: body.map(b => ({ key: b.object_key, id: b.ref_id, name: 'Body reference' })), cols: Math.min(3, body.length), box: LAYOUT.body.box });
-      f.files.push({ name: 'BODY_sheet.jpg', blob, url: URL.createObjectURL(blob) });
-    } else {
-      for (const b of body) {
-        const blob = await A.repo.getImage(b.object_key);
-        f.files.push({ name: `BODY_${b.ref_id}.jpg`, blob, url: URL.createObjectURL(blob) });
+/** Saved descriptions of the overview's images: sheets by kind, then body photos. */
+function overviewSpecs(sheets, body, bodyOnSheet) {
+  const note = g => (g.status === 'wishlist' ? 'not owned' : g.status === 'arriving' ? 'arriving' : '');
+  return [
+    ...sheets.map(s => ({ kind: 'sheet', name: `${s.name}_${slug(s.title)}.jpg`, title: `${s.name} · ${s.title}`, layout: 'overview',
+      cells: s.pieces.map(p => ({ ref: p.photo.ref_id, id: p.g.catalogue_id, name: p.g.name.length > 30 ? `${p.g.name.slice(0, 29)}…` : p.g.name, note: note(p.g) })) })),
+    ...(body.length && bodyOnSheet ? [{ kind: 'sheet', name: 'BODY_sheet.jpg', title: 'BODY · body reference', layout: 'body', cells: body.map(b => ({ ref: b.ref_id, id: b.ref_id, name: 'Body reference', note: '' })) }]
+      : body.map(b => ({ kind: 'photo', name: `BODY_${b.ref_id}.jpg`, ref: b.ref_id }))),
+  ];
+}
+
+/** Draws the sheets and fetches the photos a study sends, from its saved descriptions. */
+export async function makeFiles(f, specs = []) {
+  const byRef = ref => A.repo.data.assets.find(a => a.ref_id === ref && !a.deleted && a.ingestion_state === 'ready');
+  let broke = 0;
+  for (const [i, spec] of specs.entries()) {
+    f.progress = `Making image ${i + 1} of ${specs.length}…`;
+    if (A.sheet?.kind === 'overview') drawReady();
+    try {
+      let blob;
+      if (spec.kind === 'photo') blob = await A.repo.getImage(byRef(spec.ref).object_key);
+      else {
+        const cells = spec.cells.map(c => ({ ...c, key: byRef(c.ref)?.object_key })).filter(c => c.key);
+        const L = LAYOUT[spec.layout] || LAYOUT.focused;
+        blob = await drawSheet({ title: spec.title, subtitle: `${f.code} · ${cells.length} photos · labels sit outside each photo`, cells, cols: L.cols, box: L.box });
       }
-    }
-    f.stage = 'ready'; f.progress = '';
-  } catch {
-    f.stage = 'ready'; f.progress = 'Some images couldn’t be made. Check your connection, then use “Make the images again”.';
+      f.files.push({ name: spec.name, blob, url: URL.createObjectURL(blob) });
+    } catch { broke += 1; }
   }
+  f.stage = 'ready';
+  f.progress = broke ? `${broke} image${broke === 1 ? '' : 's'} couldn’t be made. Check your connection, then use “Brief and images again”.` : '';
   if (A.sheet?.kind === 'overview') drawReady();
 }
-const mainPhotoOf = g => mainPhoto(g.id, A.repo.data.garment_assets, A.repo.data.assets);
 
-function drawReady() {
+export function drawReady() {
   const f = A.form;
   const canShare = !A.preview && f.files.length && navigator.canShare?.({ files: f.files.map(x => new File([x.blob], x.name, { type: 'image/jpeg' })) });
   openSheet(`<div class="sheet">${sheetHead(f.code || 'Overview')}
@@ -195,14 +207,12 @@ export function reopenStudyFiles(code) {
   if (!s) return;
   A.form = { stage: 'making', code, brief: s.brief, files: [], progress: 'Making the images…' };
   openChild({ kind: 'overview' }, drawReady);
-  const snap = s.snapshot || {};
-  const body = (snap.body || []).map(ref => A.repo.data.assets.find(a => a.ref_id === ref)).filter(Boolean);
-  makeFiles(A.form, snap.sheets || [], body, snap.bodyOnSheet);
+  makeFiles(A.form, s.snapshot?.files || []);
 }
 
 /* ---------- Bringing a reply back ---------- */
 export function openImportReply(studyCode = '') {
-  A.form = { text: '', parsed: null, plan: null, error: '', studyCode };
+  A.form = { text: '', parsed: null, plan: null, error: '', studyCode, renders: [] };
   openChild({ kind: 'reply' }, drawReply);
 }
 async function check() {
@@ -233,6 +243,7 @@ function drawReply() {
         ${p.writes.insert.outfits.length ? `<details><summary class="small">Outfit ideas</summary><ul class="plain">${p.writes.insert.outfits.map(o => `<li><b>${esc(o.look_id)}</b> ${esc(o.name)}: ${esc(p.writes.insert.outfit_items.filter(i => i.outfit_id === o.id).map(i => i.garment_id ? A.repo.data.garments.find(g => g.id === i.garment_id)?.catalogue_id : i.aspirational).join(' + '))}</li>`).join('')}</ul></details>` : ''}
         ${s.limitations?.length ? `<details><summary class="small">What it says it couldn’t judge</summary><ul class="plain">${s.limitations.map(l => `<li>${esc(l)}</li>`).join('')}</ul></details>` : ''}
       </div>` : ''}
+      ${can && (p.pending.length || p.writes.insert.study_variants.length) ? rendersBlock(p) : ''}
       ${p && p.warnings.length ? `<details ${can ? '' : 'open'}><summary class="small">${p.warnings.length} thing${p.warnings.length === 1 ? '' : 's'} to check</summary><ul class="plain">${p.warnings.map(w => `<li>${esc(w)}</li>`).join('')}</ul></details>` : ''}
     </div>
     <div class="sheet-foot"><button type="button" class="btn primary" data-action="reply-import" ${can ? '' : 'disabled'}>${can ? esc(`Import ${parts.join(', ')}`) : 'Check the reply first'}</button></div>
@@ -244,14 +255,64 @@ inputs['reply-text'] = el => {
   const imp = document.querySelector('[data-action=reply-import]'); if (imp) { imp.disabled = true; imp.textContent = 'Check the reply first'; }
 };
 actions['reply-check'] = () => { check(); };
-actions['reply-import'] = () => {
-  const p = A.form.plan;
+
+/** The variants a render can belong to: new ones in this reply, then ones already in the study. */
+function variantChoices(p) {
+  const fresh = p.writes.insert.study_variants.map(v => ({ client: v.client_id, label: v.label, id: v.id }));
+  const study = A.repo.data.studies.find(s => s.study_code === p.summary.study);
+  const old = study ? A.repo.data.study_variants.filter(v => v.study_id === study.id && !v.deleted).map(v => ({ client: v.client_id, label: v.label, id: v.id })) : [];
+  return [...fresh, ...old.filter(o => !fresh.some(f => f.client === o.client))];
+}
+function rendersBlock(p) {
+  const f = A.form, choices = variantChoices(p);
+  return `<div class="panel pad stack tight" data-testid="reply-renders"><b>Renders</b>
+    ${p.pending.length ? `<span class="tiny muted">The reply mentions: ${esc(p.pending.map(x => x.filename).join(', '))}. Save them from ChatGPT, then attach them here.</span>` : ''}
+    ${f.renders.map((r, i) => `<div class="row"><img class="new-photo-pic" src="${r.prep.previewUrl}" alt="${esc(r.prep.name)}"><div class="stack tight grow"><span class="small">${esc(r.prep.name)}</span>
+      <select id="rv-${i}" data-change="render-variant" data-i="${i}" aria-label="Which variant">${choices.map(c => `<option value="${esc(c.client)}" ${c.client === r.variant ? 'selected' : ''}>Variant ${esc(c.label)}</option>`).join('')}</select></div></div>`).join('')}
+    ${choices.length ? '<button type="button" class="btn" data-action="pick-renders">Attach renders</button>' : '<span class="tiny nudge">Renders need a variant in the reply.</span>'}
+    <span class="tiny muted">Renders are stored as concept images: never proof of fit, never wears.</span></div>`;
+}
+actions['pick-renders'] = () => { const el = document.getElementById('renderInput'); el.value = ''; el.click(); };
+changes['renders-picked'] = async el => {
+  const files = [...(el.files || [])];
+  el.value = '';
+  if (A.sheet?.kind === 'reply') {
+    const p = A.form.plan, choices = variantChoices(p);
+    for (const file of files) {
+      try {
+        const prep = await preparePhoto(file);
+        const named = p.pending.find(x => x.filename.toLowerCase() === file.name.toLowerCase());
+        A.form.renders.push({ prep, variant: named?.variant && choices.some(c => c.client === named.variant) ? named.variant : choices[0]?.client });
+      } catch (e) { toast(`${file.name}: ${e.reason || 'couldn’t be read'}`); }
+    }
+    drawReply();
+  } else if (A.pickVariant) {
+    const v = A.repo.data.study_variants.find(x => x.id === A.pickVariant);
+    A.pickVariant = null;
+    for (const file of files) {
+      try { await storeNewPhoto(await preparePhoto(file), { type: 'render', source: 'Render', other: [{ variant_id: v.id }] }); } catch (e) { failed(`${file.name}: ${e.reason || 'didn’t upload'}`); }
+    }
+    render();
+  }
+};
+changes['render-variant'] = el => { A.form.renders[Number(el.dataset.i)].variant = el.value; };
+actions['reply-import'] = async () => {
+  const p = A.form.plan, renders = A.form.renders;
   if (!p || p.errors.length || p.already) return;
   const code = p.summary.study;
-  send(A.repo.apply(p.writes));
+  const choices = variantChoices(p);
   closeSheet();
   if (code) location.hash = `#st-${code}`;
-  toast(`Imported ${p.summary.code}`);
+  try { await A.repo.apply(p.writes); } catch { failed('The reply couldn’t be saved. Check your connection and try again.'); return; }
+  let broke = 0;
+  for (const [i, r] of renders.entries()) {
+    toast(`Saving render ${i + 1} of ${renders.length}…`);
+    const v = choices.find(c => c.client === r.variant);
+    try { await storeNewPhoto(r.prep, { type: 'render', source: p.summary.author === 'claude' ? 'Claude' : 'ChatGPT', other: v ? [{ variant_id: v.id }] : [] }); } catch { broke += 1; }
+  }
+  render();
+  if (broke) failed(`${broke} render${broke === 1 ? '' : 's'} didn’t upload. Add ${broke === 1 ? 'it' : 'them'} again from the variant.`);
+  else toast(renders.length ? `Imported, with ${renders.length} render${renders.length === 1 ? '' : 's'}` : `Imported ${p.summary.code}`);
 };
 
 /* ---------- One study ---------- */
@@ -269,7 +330,8 @@ export function studyScreen(code) {
   const STATE = { unreviewed: 'To review', endorsed: 'You agreed', rejected: 'You disagreed' };
   return `<header class="topbar"><a class="icon-btn" href="#studio" aria-label="Back to Studio">${svg(ICON.back)}</a>
       <span class="grow label">${esc(s.study_code)} · ${s.mode === 'overview' ? 'Whole wardrobe' : 'Focused'}</span></header>
-    <div class="stack tight"><h1 class="detail-title">${s.mode === 'overview' ? 'Whole-wardrobe overview' : esc(s.question || 'Study')}</h1>
+    <div class="stack tight"><h1 class="detail-title ${s.mode === 'focused' ? 'question-title' : ''}">${s.mode === 'overview' ? 'Whole-wardrobe overview' : esc(s.question || 'Study')}</h1>
+      ${s.mode === 'focused' ? `<div class="row wrap gap6">${(s.snapshot?.pieces || []).map(p => `<a class="pill" href="#g-${esc(p.catalogue_id)}">${esc(p.catalogue_id)}</a>`).join('')}${(s.snapshot?.aspirational || []).map(a => `<span class="pill">${esc(a)}</span>`).join('')}</div>${s.variable ? `<p class="small">Changing: ${esc(s.variable)}</p>` : ''}` : ''}
       <p class="small muted">${esc(fmtDay(String(s.created_at).slice(0, 10)))} · ${(s.snapshot?.pieces || []).length} pieces · ${handoffs.length ? `${handoffs.length} repl${handoffs.length === 1 ? 'y' : 'ies'}` : 'no reply yet'}</p></div>
     ${s.mode === 'overview' ? `<p class="small">${esc(s.question || '')}</p>` : ''}
     <div class="row wrap gap8"><button type="button" class="btn" data-action="study-files" data-code="${esc(s.study_code)}">Brief and images again</button>
@@ -287,8 +349,9 @@ export function studyScreen(code) {
           ${o.notes ? `<p class="tiny muted">${esc(o.notes)}</p>` : ''}
           <button type="button" class="btn small" data-action="study-from-outfit" data-id="${o.id}">Make a focused study from this</button></div>`;
       }).join('')}</div></section>` : ''}
+    ${variantsBlock(s)}
     ${todo.length ? `<section class="stack" aria-labelledby="th"><h2 id="th">Suggested changes</h2><p class="tiny muted">A to-do list. Make a change on the piece yourself if you agree, then tick it off.</p><div class="panel list">${todo.map(x => `<div class="finding">
-        <span class="small">${idLink(x.target)} · ${esc(x.operation.replace(/_/g, ' '))}${x.value ? ` · ${esc(JSON.stringify(x.value).slice(0, 120))}` : ''}</span>${x.evidence ? `<span class="tiny muted">${esc(x.evidence)}</span>` : ''}
+        <span class="small">${idLink(x.target)} · ${esc(describeSuggestion(x))}</span>${x.evidence ? `<span class="tiny muted">${esc(x.evidence)}</span>` : ''}
         <div class="row gap8">${x.state === 'open' ? `<button type="button" class="btn small" data-action="todo" data-id="${x.id}" data-v="applied">I did this</button><button type="button" class="btn small" data-action="todo" data-id="${x.id}" data-v="dismissed">Dismiss</button>` : `<span class="pill">${x.state === 'applied' ? 'Done' : 'Dismissed'}</span><button type="button" class="link small" data-action="todo" data-id="${x.id}" data-v="open">Reopen</button>`}</div>
       </div>`).join('')}</div></section>` : ''}
     ${!handoffs.length ? '<section class="panel empty"><p class="muted">No reply yet. Copy the brief into ChatGPT with the images, then paste its reply here.</p></section>' : ''}`;
@@ -309,3 +372,47 @@ actions.todo = el => {
   render();
 };
 export { DEFAULT_QUESTION, finishSheet };
+
+/** A suggested change in plain words: "Set a target: body length 61 cm / 24″, from the high point of the shoulder". */
+function describeSuggestion(x) {
+  const v = x.value && typeof x.value === 'object' ? x.value : {};
+  const mm = Number.isInteger(v.length_mm ?? v.value_mm) ? (v.length_mm ?? v.value_mm) : null;
+  const len = mm ? `${Number((mm / 10).toFixed(1))} cm / ${Number((mm / 25.4).toFixed(1))}″` : '';
+  const dim = DIMENSIONS[v.dimension] ? DIMENSIONS[v.dimension].toLowerCase() : '';
+  const how = METHODS[v.method] ? `, ${METHODS[v.method].toLowerCase()}` : '';
+  const words = { set_alteration_target: 'Set a target', add_measurement: 'Add a measurement', update_note: 'Update the note' }[x.operation] || x.operation.replace(/_/g, ' ');
+  if (len) return `${words}: ${[dim, len].filter(Boolean).join(' ')}${how}`;
+  const rest = Object.entries(v).map(([k, val]) => `${k.replace(/_/g, ' ')} ${typeof val === 'object' ? JSON.stringify(val) : val}`).join(', ');
+  return rest ? `${words}: ${rest.slice(0, 160)}` : words;
+}
+
+/* ---------- Variants: renders and three separate judgements ---------- */
+const SCORES = [['aesthetic', 'How it looks'], ['render_fidelity', 'How true the render is'], ['physical_fit', 'How it really fits']];
+function variantsBlock(s) {
+  const d = A.repo.data;
+  const vs = d.study_variants.filter(v => v.study_id === s.id && !v.deleted).sort((a, b) => String(a.label).localeCompare(String(b.label)));
+  if (!vs.length) return '';
+  return `<section class="stack" aria-labelledby="vh"><h2 id="vh">Variants</h2>${vs.map(v => {
+    const renders = d.asset_links.filter(l => l.variant_id === v.id && !l.deleted).map(l => d.assets.find(a => a.id === l.asset_id)).filter(a => a && !a.deleted && a.ingestion_state === 'ready');
+    const ev = d.evaluations.find(e => e.variant_id === v.id && !e.deleted) || {};
+    return `<div class="panel pad stack" data-testid="variant"><div class="row between"><b>Variant ${esc(v.label)}</b>
+        <label class="row gap6 small">Rank <select id="rank-${v.id}" data-change="variant-rank" data-id="${v.id}" aria-label="Rank of variant ${esc(v.label)}"><option value="">–</option>${vs.map((_, i) => `<option value="${i + 1}" ${v.user_rank === i + 1 ? 'selected' : ''}>${i + 1}</option>`).join('')}</select></label></div>
+      ${renders.length ? `<div class="thumbs">${renders.map(a => `<button type="button" class="thumb" data-action="open-photo" data-id="${a.id}">${photoImg(a.thumb_key, `${a.ref_id} render`)}<span class="thumb-cap">${esc(a.ref_id)}</span></button>`).join('')}</div>` : '<span class="tiny muted">No render attached.</span>'}
+      <button type="button" class="btn small" data-action="variant-renders" data-id="${v.id}">Add renders</button>
+      ${v.limitations ? `<p class="tiny muted">It says: ${esc(v.limitations)}</p>` : ''}
+      <div class="scores">${SCORES.map(([k, label]) => `<label class="f"><span>${label}</span><select id="sc-${k}-${v.id}" data-change="variant-score" data-id="${v.id}" data-k="${k}"><option value="">–</option>${Array.from({ length: 10 }, (_, i) => `<option value="${i + 1}" ${ev[k] === i + 1 ? 'selected' : ''}>${i + 1}</option>`).join('')}</select></label>`).join('')}</div>
+      <span class="tiny muted">Three separate judgements. “How it really fits” only after trying it on; a render never counts.</span>
+      <label class="f"><span>Your comment</span><textarea id="cm-${v.id}" rows="2" maxlength="2000" data-change="variant-comment" data-id="${v.id}">${esc(v.user_comment || '')}</textarea></label>
+    </div>`;
+  }).join('')}</section>`;
+}
+const variant = id => A.repo.data.study_variants.find(v => v.id === id);
+changes['variant-rank'] = el => { const v = variant(el.dataset.id); send(A.repo.apply({ update: [{ table: 'study_variants', id: v.id, revision: v.revision, fields: { user_rank: el.value ? Number(el.value) : null } }] })); };
+changes['variant-comment'] = el => { const v = variant(el.dataset.id); send(A.repo.apply({ update: [{ table: 'study_variants', id: v.id, revision: v.revision, fields: { user_comment: el.value.trim() || null } }] })); };
+changes['variant-score'] = el => {
+  const v = variant(el.dataset.id), value = el.value ? Number(el.value) : null;
+  const ev = A.repo.data.evaluations.find(e => e.variant_id === v.id && !e.deleted);
+  send(ev ? A.repo.apply({ update: [{ table: 'evaluations', id: ev.id, revision: ev.revision, fields: { [el.dataset.k]: value, rated_on: today() } }] })
+    : A.repo.apply({ insert: { evaluations: [{ id: uuid(), variant_id: v.id, [el.dataset.k]: value, rated_on: today() }] } }));
+};
+actions['variant-renders'] = el => { A.pickVariant = el.dataset.id; const input = document.getElementById('renderInput'); input.value = ''; input.click(); };
