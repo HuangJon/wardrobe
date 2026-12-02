@@ -3,9 +3,10 @@
 // CHROME_PATH can point at an installed Chrome when Playwright's own browser isn't available.
 import { chromium } from 'playwright';
 import { execFileSync } from 'node:child_process';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync, mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { pathToFileURL } from 'node:url';
-import { resolve } from 'node:path';
+import { resolve, join } from 'node:path';
 
 execFileSync('node', ['tools/build-preview.mjs', '.', 'preview.html']);
 writeFileSync('preview-test.html', `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">\n${readFileSync('preview.html', 'utf8')}`);
@@ -440,9 +441,9 @@ await shot('closet-after');
 
 /* ---------- Vibes, where it's from, and the Has a photo filter ---------- */
 await page.goto(`${url}#closet`);
-await page.locator('[data-action=closet-photo]').click();
+await page.locator('[data-action=closet-photo][data-key=any]').click();
 await eventually(async () => { const ids = await page.locator('[data-testid=card] .card-id').allInnerTexts(); return ids.length > 0 && !ids.includes('CT-02'); }, 'Has a photo shows only pieces with photos');
-await page.locator('[data-action=closet-photo]').click();
+await page.locator('[data-action=closet-photo][data-key=any]').click();
 await page.goto(`${url}#g-TE-01`);
 await page.locator('[data-action=edit-garment]').click();
 await page.locator('#gf-tags').fill('Rockstar, fitted');
@@ -458,6 +459,50 @@ await eventually(async () => (await page.locator('[data-testid=card] .card-id').
 await page.locator('#closetSearch').fill('xy-42');
 await eventually(async () => (await page.locator('[data-testid=card]').count()) === 1, 'Search finds the product code');
 await page.locator('#closetSearch').fill('');
+await page.locator('[data-action=closet-tag][data-key=rockstar]').click();
+
+/* ---------- Product photos: a batch named by ID, and fetching from a link ---------- */
+{
+  const dir = mkdtempSync(join(tmpdir(), 'form-named-'));
+  const named = [join(dir, 'TE-03_product_front.png'), join(dir, 'KN-02 on me.png'), join(dir, 'mystery.png')];
+  // Same picture, different bytes (a tail after the image end), so none is taken for a copy of a stored photo.
+  named.forEach((f, i) => writeFileSync(f, Buffer.concat([readFileSync(TEE), Buffer.from(`made-up-${i}`)])));
+  await page.goto(`${url}#closet`);
+  await page.locator('nav [data-action=add-garment]').click();
+  await choose(dialog.locator('[data-action=pick-photos][data-byname="1"]'), named);
+  await eventually(async () => (await dialog.locator('[data-testid=from-name]').count()) === 3, 'Each file says what its name matched', 20);
+  const said = (await dialog.locator('[data-testid=from-name]').allInnerTexts()).join(' | ');
+  if (!/From the name: TE-03 · Front/.test(said) || !/From the name: KN-02 · On me/.test(said) || !/No ID in the name/.test(said)) await fail(`Names are read: ${said}`);
+  if (await dialog.locator('#np-type-0').inputValue() !== 'product') await fail('“product” in the name makes it a product photo');
+  await shot('named-batch');
+  // The file with no ID gets a piece chosen by hand.
+  await dialog.locator('#np-add-2').selectOption({ label: 'SH-01 Open-collar short-sleeve' }).catch(async () => { await dialog.locator('#np-add-2').selectOption({ index: 1 }); });
+  await save();
+  await page.goto(`${url}#g-TE-03`);
+  await page.locator('[data-testid=photos-product]').waitFor({ timeout: 20000 });
+  if (await page.locator('[data-testid=photos-mine]').count()) await fail('A product photo isn’t listed under My photos');
+  await page.goto(`${url}#closet`);
+  await page.locator('[data-action=closet-photo][data-key=product]').click();
+  await eventually(async () => (await page.locator('[data-testid=card] .card-id').allInnerTexts()).includes('TE-03'), 'The Product photo filter finds TE-03');
+  await page.locator('[data-action=closet-photo][data-key=product]').click();
+  // A link from a Shopify shop: the app fetches it itself.
+  await page.route('https://cdn.shopify.com/**', route => route.fulfill({ status: 200, contentType: 'image/png', headers: { 'access-control-allow-origin': '*' }, body: Buffer.concat([readFileSync(TEE), Buffer.from('made-up-shop')]) }));
+  await page.goto(`${url}#settings`);
+  await page.locator('[data-action=open-import][data-kind=references]').click();
+  await page.locator('#importFile').setInputFiles({ name: 'links.csv', mimeType: 'text/csv', buffer: Buffer.from('Reference ID,Garment IDs,Type,Path or URL,View\nREF-0090,DN-01,Product photo,https://cdn.shopify.com/s/files/made-up/jeans.png,Front\nREF-0091,DN-01,Product photo,https://example.com/not-shopify.jpg,Back\n') });
+  await dialog.locator('[data-testid=dry-run]').waitFor();
+  await save();
+  await page.goto(`${url}#settings`);
+  await eventually(async () => /1 photo link waiting/.test(await page.locator('[data-testid=fetch-count]').innerText()), 'Settings counts the link it can fetch');
+  if (!(await page.locator('main, #app').first().innerText()).includes('1 other link')) await fail('Settings says one link has to be saved by hand');
+  await page.locator('[data-action=fetch-all-photos]').click();
+  await eventually(async () => /1 product photo added/.test(await page.locator('#toast').innerText()), 'The Shopify one is fetched', 20);
+  await page.goto(`${url}#g-DN-01`);
+  await eventually(async () => (await page.locator('[data-testid=photos-product] .thumb').count()) === 1, 'The fetched photo is on DN-01 as a product photo', 20);
+  const manualRow = page.locator('.ref-row', { hasText: 'REF-0091' });
+  if (!(await manualRow.count()) || (await manualRow.locator('[data-action=fetch-photo]').count()) || !(await manualRow.innerText()).includes('Open the photo')) await fail('The other link waits with Open the photo, and no fetch button');
+  await shot('product-photos');
+}
 
 /* ---------- Importing measurements: one reading per row, with how it was measured ---------- */
 await page.goto(`${url}#settings`);

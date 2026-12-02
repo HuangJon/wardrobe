@@ -12,7 +12,7 @@ import { unit, setUnit } from './prefs.js';
 import { openMeasureForm } from './measure-form.js';
 import { openAlterationForm } from './alteration-form.js';
 import { openGarmentForm } from './garment-form.js';
-import { pickPhotos } from './photos.js';
+import { pickPhotos, PRODUCT, fetchable } from './photos.js';
 import { photoImg } from './images.js';
 import { mainPhoto, PHOTO_TYPES, VIEWS } from '../core/photos.js';
 
@@ -26,12 +26,14 @@ function photos(g) {
     .map(l => A.repo.data.garments.find(x => x.id === l.garment_id)?.catalogue_id).filter(Boolean);
   return `${main ? `<button type="button" class="pic-hero has-photo" data-action="open-photo" data-id="${main.id}" aria-label="Open ${esc(main.ref_id)}">${photoImg(main.object_key, `${g.catalogue_id} ${g.name}`)}</button>`
       : `<div class="pic-hero tone-${esc(groupOf(g.category))}">${svg(SHAPE[groupOf(g.category)])}<span class="tiny">No photo yet</span></div>`}
-    ${ready.length ? `<div class="thumbs" role="list" aria-label="Photos">${ready.map(({ l, a }) => `<button type="button" class="thumb" role="listitem" data-action="open-photo" data-id="${a.id}">
-        ${photoImg(a.thumb_key, `${a.ref_id}: ${PHOTO_TYPES[a.type] || a.type}`)}<span class="thumb-cap">${esc(a.ref_id)}${l.view ? ` · ${esc(VIEWS[l.view] || l.view)}` : ''}${others(a).length ? ` · +${others(a).length}` : ''}</span></button>`).join('')}</div>` : ''}
+    ${[['My photos', ready.filter(x => !PRODUCT(x.a.type)), 'mine'], ['Product photos', ready.filter(x => PRODUCT(x.a.type)), 'product']].filter(([, list]) => list.length).map(([title, list, key]) => `<div class="stack tight" data-testid="photos-${key}"><span class="flabel">${title} <span class="tiny muted">${list.length}</span></span>
+      <div class="thumbs" role="list" aria-label="${title}">${list.map(({ l, a }) => `<button type="button" class="thumb" role="listitem" data-action="open-photo" data-id="${a.id}">
+        ${photoImg(a.thumb_key, `${a.ref_id}: ${PHOTO_TYPES[a.type] || a.type}`)}<span class="thumb-cap">${esc(a.ref_id)}${l.view ? ` · ${esc(VIEWS[l.view] || l.view)}` : ''}${others(a).length ? ` · +${others(a).length}` : ''}</span></button>`).join('')}</div></div>`).join('')}
     ${waiting.length ? `<div class="stack tight refs">${waiting.map(({ a }) => `<div class="ref-row"><span class="tag">${esc(a.ref_id || 'Photo')}</span>
         <span class="grow small">${esc(PHOTO_TYPES[a.type] || a.type)}${others(a).length ? ` · also shows ${others(a).map(id => `<a href="#g-${esc(id)}">${esc(id)}</a>`).join(', ')}` : ''}
         <span class="tiny muted block">${a.ingestion_state === 'failed' ? 'Upload didn’t finish' : a.ingestion_state === 'uploading' ? 'Uploading…' : 'File not added yet'}${a.source_url && !/^https?:\/\//i.test(a.source_url) ? ` · ${esc(a.source_url)}` : ''}</span>
-        ${a.source_url && /^https?:\/\//i.test(a.source_url) && a.ingestion_state === 'placeholder' ? `<span class="tiny block"><a href="${esc(a.source_url)}" target="_blank" rel="noopener noreferrer">Open the photo</a>, save it, then “Add the file”.</span>` : ''}</span>
+        ${a.source_url && /^https?:\/\//i.test(a.source_url) && a.ingestion_state === 'placeholder' ? `<span class="tiny block"><a href="${esc(a.source_url)}" target="_blank" rel="noopener noreferrer">Open the photo</a>${fetchable(a) ? ', or let the app fetch it.' : ', save it, then “Add the file”.'}</span>` : ''}</span>
+        ${fetchable(a) ? `<button type="button" class="btn small" data-action="fetch-photo" data-id="${a.id}">Fetch the photo</button>` : ''}
         ${a.ingestion_state === 'uploading' ? '' : pickPhotos({ assetId: a.id, multiple: false, label: 'Add the file', cls: 'btn small' })}</div>`).join('')}</div>` : ''}
     ${viewSlots(g, items)}
     ${pickPhotos({ garmentId: g.id, label: ready.length ? 'Add more photos' : 'Add photos' })}`;

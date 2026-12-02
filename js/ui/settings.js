@@ -6,7 +6,7 @@ import { openImport } from './import.js';
 import { APP_VERSION, SCHEMA_VERSION } from '../config/app.js';
 import { exampleData } from '../data/example.js';
 import { buildBackup, lastBackup, markBackedUp } from './backup.js';
-import { pickPhotos } from './photos.js';
+import { pickPhotos, fetchable, byHand } from './photos.js';
 import { photoImg } from './images.js';
 import { PHOTO, storageUsed, storageLevel, fmtBytes } from '../core/photos.js';
 
@@ -28,6 +28,7 @@ export function settingsScreen() {
       ${d.garments.length ? '' : '<p class="tiny muted">The reference index links photos to pieces, so it needs the catalogue first.</p>'}
     </section>
     ${body()}
+    ${productPhotos()}
     ${storage()}
     <section class="panel pad stack" aria-labelledby="bk">
       <h2 id="bk">Back up everything</h2>
@@ -70,6 +71,18 @@ function body() {
     ${shots.length ? `<div class="thumbs">${shots.map(a => `<button type="button" class="thumb" data-action="open-photo" data-id="${a.id}">${photoImg(a.thumb_key, `${a.ref_id} body reference`)}<span class="thumb-cap">${esc(a.ref_id)}</span></button>`).join('')}</div>` : ''}
     ${pickPhotos({ label: 'Add body photos' })}
     <p class="tiny muted">Choose “Body reference” as the kind of photo.</p>
+  </section>`;
+}
+/** Product photos imported as links: fetch them all at once, or add a batch named by ID. */
+function productPhotos() {
+  const waiting = A.repo.data.assets.filter(fetchable), manual = A.repo.data.assets.filter(byHand).length;
+  return `<section class="panel pad stack" aria-labelledby="pp">
+    <h2 id="pp">Product photos</h2>
+    ${waiting.length ? `<p class="small" data-testid="fetch-count">${waiting.length} photo link${waiting.length === 1 ? '' : 's'} waiting. The app fetches them from the shop and stores them like your own photos.</p>
+      <button type="button" class="btn" data-action="fetch-all-photos">Fetch ${waiting.length} photo${waiting.length === 1 ? '' : 's'}</button>` : '<p class="small muted">No photo links the app can fetch. Import a reference index with links, or ask Claude to find product photos.</p>'}
+    ${manual ? `<p class="tiny muted">${manual} other link${manual === 1 ? '' : 's'} from shops that don’t allow it: open each from its piece, save the photo, then add the file.</p>` : ''}
+    ${pickPhotos({ label: 'Add photos named by ID', byName: true })}
+    <p class="tiny muted">Name each file with its piece’s ID (TR-05_front.jpg) or its reference (REF-0011.jpg).</p>
   </section>`;
 }
 function storage() {

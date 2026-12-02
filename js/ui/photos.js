@@ -8,22 +8,25 @@ import { preparePhoto, photoImg, showPhotos, rememberPhoto } from './images.js';
 import { PHOTO, PHOTO_TYPES, VIEWS, nextRefId, sameFile, storageUsed, storageLevel, photoKeys, fmtBytes } from '../core/photos.js';
 import { compareIds, uuid } from '../core/ids.js';
 import { lastPhotoType, rememberPhotoType } from './prefs.js';
+import { parsePhotoName } from '../core/photo-names.js';
 
 const garments = () => A.repo.data.garments.filter(g => !g.deleted).sort((a, b) => compareIds(a.catalogue_id, b.catalogue_id));
 const gById = id => A.repo.data.garments.find(g => g.id === id);
 const liveLinks = () => A.repo.data.garment_assets.filter(l => !l.deleted);
 const NEEDS_PIECE = t => t !== 'body' && t !== 'inspiration';
+/** Photos from a shop, as opposed to photos you took. */
+export const PRODUCT = t => t === 'product' || t === 'retailer';
 
 /**
  * A button that opens the photo picker. The picker itself is one file input outside the page's
  * redrawn area (index.html), so new data arriving while the picker is open can't lose the choice.
  * It never lists image/heic: that makes Safari turn JPEGs into HEIC.
  */
-export const pickPhotos = ({ garmentId = '', assetId = '', multiple = true, label = 'Add photos', cls = 'btn', view = '', icon = ICON.photo } = {}) =>
-  `<button type="button" class="${cls}" data-action="pick-photos" data-garment="${esc(garmentId)}" data-asset="${esc(assetId)}" data-view="${esc(view)}" data-multiple="${multiple ? 1 : 0}">${svg(icon)}<span>${esc(label)}</span></button>`;
+export const pickPhotos = ({ garmentId = '', assetId = '', multiple = true, label = 'Add photos', cls = 'btn', view = '', icon = ICON.photo, byName = false } = {}) =>
+  `<button type="button" class="${cls}" data-action="pick-photos" data-garment="${esc(garmentId)}" data-asset="${esc(assetId)}" data-view="${esc(view)}" data-byname="${byName ? 1 : 0}" data-multiple="${multiple ? 1 : 0}">${svg(icon)}<span>${esc(label)}</span></button>`;
 actions['pick-photos'] = el => {
   const input = document.getElementById('photoInput');
-  A.pick = { garmentId: el.dataset.garment || null, assetId: el.dataset.asset || null, view: el.dataset.view || null };
+  A.pick = { garmentId: el.dataset.garment || null, assetId: el.dataset.asset || null, view: el.dataset.view || null, byName: el.dataset.byname === '1' };
   input.multiple = el.dataset.multiple === '1';
   input.value = '';
   input.click();
@@ -34,19 +37,20 @@ changes['photos-picked'] = async el => {
   const files = [...(el.files || [])];
   el.value = '';
   if (!files.length || !A.pick) return;
-  const { garmentId, assetId, view: wantView } = A.pick;
+  const { garmentId, assetId, view: wantView, byName } = A.pick;
   A.pick = null;
   if (storageLevel(storageUsed(A.repo.data.assets)) === 'full') { failed('Photo storage is nearly full (900 MB). Archive older photos in Settings before adding more.'); return; }
   if (A.sheet?.kind === 'add-menu' || A.sheet?.kind === 'photo') closeSheet();
   const target = assetId ? A.repo.data.assets.find(a => a.id === assetId) : null;
   // Open on top first, so the popup underneath (a study, say) keeps its own state for Back.
-  openChild({ kind: 'add-photos' }, drawAdd, { busy: true, items: [], garmentId, assetId, problems: [] });
+  openChild({ kind: 'add-photos' }, drawAdd, { busy: true, items: [], garmentId, assetId, problems: [], byName, kind: 'mine' });
   for (const file of files) {
     try {
       const prep = await preparePhoto(file);
       const dup = target ? null : sameFile(A.repo.data.assets, prep.sha);
       const remembered = lastPhotoType() || 'fit';
       const type = target?.type || (wantView === 'fit' ? 'fit' : wantView && remembered === 'fit' ? 'flat_lay' : remembered);
+      if (byName) { A.form.items.push(fromName(file.name, prep, dup)); continue; }
       A.form.items.push({
         prep, dup, type, view: wantView && !A.form.items.length ? wantView : A.form.items.length ? 'detail' : (type === 'fit' ? 'fit' : 'front'), captured_on: prep.capturedOn || '',
         shows: target ? liveLinks().filter(l => l.asset_id === target.id).map(l => l.garment_id) : garmentId ? [garmentId] : [],
@@ -57,12 +61,29 @@ changes['photos-picked'] = async el => {
   if (A.sheet?.kind === 'add-photos') drawAdd();
 };
 
+/** A photo whose file name says where it goes: "TR-05_front.jpg", or "REF-0011.jpg" to fill that reference. */
+function fromName(name, prep, dup) {
+  const n = parsePhotoName(name);
+  const byCat = new Map(A.repo.data.garments.filter(g => !g.deleted).map(g => [g.catalogue_id, g]));
+  const fill = n.refId ? A.repo.data.assets.find(a => a.ref_id === n.refId && !a.deleted && a.ingestion_state !== 'ready') : null;
+  const shows = fill ? liveLinks().filter(l => l.asset_id === fill.id).map(l => l.garment_id) : n.garmentIds.map(id => byCat.get(id)?.id).filter(Boolean);
+  const unknown = n.garmentIds.filter(id => !byCat.has(id));
+  return { prep, dup, fill: fill?.id || null, named: Boolean(n.type), type: fill?.type || n.type || kindType('mine', n.view), view: n.view, captured_on: prep.capturedOn || '', shows, fromName: { ...n, unknown } };
+}
+/** My photos are on me or laid flat; product photos come from the shop. */
+const kindType = (kind, view) => (kind === 'product' ? 'product' : view === 'fit' || !view ? 'fit' : 'flat_lay');
+actions['np-kind'] = el => {
+  A.form.kind = el.dataset.v;
+  for (const it of A.form.items) if (!it.named && !it.fill && !it.dup) { it.type = kindType(A.form.kind, it.view); if (it.type !== 'fit' && it.view === 'fit') it.view = 'front'; }
+  drawAdd();
+};
+
 function addProblems() {
   const f = A.form;
   if (f.busy) return ['Getting the photos ready…'];
   if (!f.items.length) return ['No photos to add.'];
   const out = [];
-  if (f.items.some(i => !i.dup && NEEDS_PIECE(i.type) && !i.shows.length)) out.push('Say which piece each photo shows.');
+  if (f.items.some(i => !i.dup && !i.fill && NEEDS_PIECE(i.type) && !i.shows.length)) out.push('Say which piece each photo shows.');
   return out;
 }
 function addLabel() {
@@ -83,13 +104,14 @@ function drawAdd() {
     return `<div class="panel pad stack new-photo" data-testid="new-photo">
       <div class="row new-photo-top"><img class="new-photo-pic" src="${it.prep.previewUrl}" alt="New photo ${i + 1}">
         <div class="stack tight grow"><b class="small">${esc(it.prep.name)}</b><span class="tiny muted">${esc(fmtBytes(it.prep.view.bytes))} · ${it.prep.view.width}×${it.prep.view.height}</span>
-          ${it.dup ? `<span class="tiny nudge">Already stored as ${esc(it.dup.ref_id)}. Saving links that photo instead of storing it twice.</span>` : ''}</div></div>
-      ${it.dup || target ? '' : `<div class="grid2">
+          ${it.dup ? `<span class="tiny nudge">Already stored as ${esc(it.dup.ref_id)}. Saving links that photo instead of storing it twice.</span>` : ''}
+          ${it.fromName ? `<span class="tiny ${it.shows.length || it.fill ? 'muted' : 'nudge'}" data-testid="from-name">${it.fill ? `Fills ${esc(A.repo.data.assets.find(a => a.id === it.fill)?.ref_id || '')}` : it.shows.length ? `From the name: ${esc(it.shows.map(id => gById(id)?.catalogue_id).join(' + '))}${it.view ? ` · ${esc(VIEWS[it.view])}` : ''}` : 'No ID in the name: choose the piece below'}${it.fromName.unknown.length ? ` · ${esc(it.fromName.unknown.join(', '))} not in your closet` : ''}</span>` : ''}</div></div>
+      ${it.dup || target || it.fill ? '' : `<div class="grid2">
         <label class="f"><span>Kind of photo</span><select id="np-type-${i}" data-change="np-type" data-i="${i}">${Object.entries(PHOTO_TYPES).map(([k, v]) => `<option value="${k}" ${k === it.type ? 'selected' : ''}>${esc(v)}</option>`).join('')}</select></label>
         <label class="f"><span>View</span><select id="np-view-${i}" data-change="np-view" data-i="${i}"><option value="">None</option>${Object.entries(VIEWS).map(([k, v]) => `<option value="${k}" ${k === it.view ? 'selected' : ''}>${esc(v)}</option>`).join('')}</select></label>
       </div>
       <label class="f"><span>Taken on</span><input id="np-date-${i}" type="date" value="${esc(it.captured_on)}" data-input="np-date" data-i="${i}"></label>`}
-      ${target ? '' : `<div class="stack tight"><span class="flabel">Shows ${NEEDS_PIECE(it.type) && !it.dup ? '' : '<span class="optional">(optional)</span>'}</span>
+      ${target || it.fill ? '' : `<div class="stack tight"><span class="flabel">Shows ${NEEDS_PIECE(it.type) && !it.dup ? '' : '<span class="optional">(optional)</span>'}</span>
         <div class="chips">${shows.map(g => `<span class="chip on">${esc(g.catalogue_id)} ${esc(g.name)}<button type="button" class="x" data-action="np-unshow" data-i="${i}" data-id="${g.id}" aria-label="Remove ${esc(g.catalogue_id)}">×</button></span>`).join('') || '<span class="tiny muted">No piece yet</span>'}</div>
         <select id="np-add-${i}" data-change="np-show" data-i="${i}" aria-label="Add a piece this photo shows"><option value="">Add a piece it shows…</option>${options.filter(g => !it.shows.includes(g.id)).map(g => `<option value="${g.id}">${esc(g.catalogue_id)} ${esc(g.name)}</option>`).join('')}</select></div>`}
     </div>`;
@@ -97,6 +119,8 @@ function drawAdd() {
   openSheet(`<div class="sheet">${sheetHead(target ? `File for ${target.ref_id}` : 'New photos')}
     <div class="sheet-body">
       ${f.busy ? '<p class="small" role="status">Getting the photos ready on this device…</p>' : ''}
+      ${f.byName ? `<div class="stack tight"><span class="flabel">These are</span><div class="seg" role="group"><button type="button" data-action="np-kind" data-v="mine" aria-pressed="${f.kind === 'mine'}">My photos</button><button type="button" data-action="np-kind" data-v="product" aria-pressed="${f.kind === 'product'}">Product photos</button></div>
+        <span class="tiny muted">Each file is matched to its piece by the ID in its name, like TR-05_front.jpg or REF-0011.jpg. A word in the name (product, on me, flat, front, back, label) sets the kind or view.</span></div>` : ''}
       ${f.problems.length ? `<div class="notice">${f.problems.map(esc).join('<br>')}</div>` : ''}
       ${f.items.map(row).join('')}
       <p class="tiny muted">Each photo is resized on this device to about ${esc(fmtBytes(250 * 1024))}, whole, with its location removed. Your original stays where it is.</p>
@@ -144,7 +168,7 @@ actions['np-save'] = async () => {
         done += 1;
         continue;
       }
-      const existing = assetId && A.repo.data.assets.find(a => a.id === assetId);
+      const existing = (it.fill || assetId) && A.repo.data.assets.find(a => a.id === (it.fill || assetId));
       const id = existing ? existing.id : uuid();
       const keys = photoKeys(uid, id);
       const facts = {
@@ -156,7 +180,7 @@ actions['np-save'] = async () => {
       if (existing) await A.repo.apply({ update: [{ table: 'assets', id, revision: existing.revision, fields: facts }] });
       else {
         const w = linkWrites(id, it.shows, it.view || null);
-        await A.repo.apply({ insert: { assets: [{ id, ref_id: nextRefId(A.repo.data.assets), type: it.type, source: 'My photo', ...facts }], garment_assets: w.insert } });
+        await A.repo.apply({ insert: { assets: [{ id, ref_id: nextRefId(A.repo.data.assets), type: it.type, source: PRODUCT(it.type) ? 'Product photo' : 'My photo', ...facts }], garment_assets: w.insert } });
       }
       toast(`Uploading ${done + broke + 1} of ${items.length}…`);
       await A.repo.uploadImage(keys.object_key, it.prep.view.blob);
@@ -244,6 +268,8 @@ export function openAddMenu() {
       <button type="button" class="btn big-choice primary-choice" data-action="outfit-photo">${svg(ICON.camera)}<span>Today’s outfit</span></button>
       <p class="tiny muted">One photo of what you’re wearing, then tap the pieces. That’s your wear log. <button type="button" class="linkish" data-action="worn-today">No photo today</button></p>
       ${pickPhotos({ cls: 'btn big-choice', label: 'Photos of pieces' })}
+      ${pickPhotos({ cls: 'btn big-choice', label: 'Photos named by ID', byName: true })}
+      <p class="tiny muted">For a batch saved from shops or your computer: name each file with its ID, like TR-05_front.jpg, and they find their pieces.</p>
       <p class="tiny muted">Pick one or several; then say which pieces each shows. Body photos need no piece.</p>
       <button type="button" class="btn big-choice" data-action="add-garment-form">${svg(ICON.plus)}<span>New piece</span></button>
     </div></div>`));
@@ -281,3 +307,68 @@ export async function storeNewPhoto(prep, { type, source = 'My photo', captured_
   await A.repo.apply({ update: [{ table: 'assets', id, revision: now.revision, fields: { ingestion_state: 'ready' } }] });
   return A.repo.data.assets.find(a => a.id === id);
 }
+
+/** Stores a prepared photo as the file of a reference that was waiting for one. */
+export async function fillPhoto(asset, prep) {
+  const keys = photoKeys(A.repo.uid(), asset.id);
+  const facts = {
+    ...keys, ingestion_state: 'uploading', original_filename: prep.name, original_sha256: prep.sha, viewing_sha256: prep.view.sha,
+    thumb_sha256: prep.thumb.sha, mime: 'image/jpeg', viewing_bytes: prep.view.bytes, thumb_bytes: prep.thumb.bytes, width: prep.view.width, height: prep.view.height,
+  };
+  await A.repo.apply({ update: [{ table: 'assets', id: asset.id, revision: asset.revision, fields: facts }] });
+  try {
+    await A.repo.uploadImage(keys.object_key, prep.view.blob);
+    await A.repo.uploadImage(keys.thumb_key, prep.thumb.blob);
+  } catch (e) {
+    const now = A.repo.data.assets.find(a => a.id === asset.id);
+    send(A.repo.apply({ update: [{ table: 'assets', id: now.id, revision: now.revision, fields: { ingestion_state: 'failed' } }] }));
+    throw e;
+  }
+  rememberPhoto(keys.object_key, prep.view.blob);
+  rememberPhoto(keys.thumb_key, prep.thumb.blob);
+  const now = A.repo.data.assets.find(a => a.id === asset.id);
+  await A.repo.apply({ update: [{ table: 'assets', id: now.id, revision: now.revision, fields: { ingestion_state: 'ready' } }] });
+}
+
+/* ---------- Product photos from their links ---------- */
+const FETCH_HOSTS = /^https:\/\/([a-z0-9-]+\.)*(shopify\.com|shopifycdn\.com)\//i;
+/** A waiting reference whose link the app can fetch by itself. */
+export const fetchable = a => !a.deleted && a.ingestion_state !== 'ready' && a.ingestion_state !== 'uploading' && FETCH_HOSTS.test(a.source_url || '');
+/** A waiting reference with a link the app can't fetch: open it and save it by hand. */
+export const byHand = a => !a.deleted && a.ingestion_state === 'placeholder' && /^https?:\/\//i.test(a.source_url || '') && !FETCH_HOSTS.test(a.source_url);
+/**
+ * Downloads a reference's photo from its link and stores it. Works where the shop's image server
+ * allows it (Shopify shops do); otherwise says to open the link and save it by hand.
+ */
+export async function fetchFromLink(asset) {
+  if (!FETCH_HOSTS.test(asset.source_url)) throw Object.assign(new Error('host'), { reason: 'This shop’s photos can’t be fetched by the app yet. Open the photo, save it, then add the file.' });
+  let blob;
+  try {
+    const res = await fetch(asset.source_url, { mode: 'cors', credentials: 'omit', referrerPolicy: 'no-referrer', cache: 'no-store' });
+    if (!res.ok) throw new Error(String(res.status));
+    blob = await res.blob();
+  } catch { throw Object.assign(new Error('fetch'), { reason: 'The shop didn’t send the photo. Open the photo, save it, then add the file.' }); }
+  if (!/^image\//.test(blob.type)) throw Object.assign(new Error('type'), { reason: 'That link isn’t a photo.' });
+  if (blob.size > 25 * 1024 * 1024) throw Object.assign(new Error('size'), { reason: 'That photo is too large.' });
+  const ext = (blob.type.split('/')[1] || 'jpg').replace('jpeg', 'jpg');
+  const prep = await preparePhoto(new File([blob], `${asset.ref_id || 'photo'}.${ext}`, { type: blob.type }));
+  await fillPhoto(A.repo.data.assets.find(a => a.id === asset.id), prep);
+}
+actions['fetch-photo'] = async el => {
+  const a = A.repo.data.assets.find(x => x.id === el.dataset.id);
+  if (!a) return;
+  el.disabled = true; el.textContent = 'Fetching…';
+  try { await fetchFromLink(a); render(); toast(`${a.ref_id} added`); } catch (e) { el.disabled = false; el.textContent = 'Fetch the photo'; failed(e.reason || 'The photo couldn’t be fetched.'); }
+};
+actions['fetch-all-photos'] = async el => {
+  const list = A.repo.data.assets.filter(fetchable);
+  el.disabled = true;
+  let done = 0; const left = [];
+  for (const [i, a] of list.entries()) {
+    el.textContent = `Fetching ${i + 1} of ${list.length}…`;
+    try { await fetchFromLink(a); done += 1; } catch { left.push(a.ref_id); }
+  }
+  render();
+  if (left.length) failed(`${done} added. ${left.length} couldn’t be fetched (${left.slice(0, 6).join(', ')}${left.length > 6 ? '…' : ''}): open each one’s link from its piece and add the file.`);
+  else toast(`${done} product photo${done === 1 ? '' : 's'} added`);
+};

@@ -15,6 +15,15 @@ const live = () => A.repo.data.garments.filter(g => !g.deleted);
 export const ctx = () => ({ measurements: A.repo.data.measurements, links: A.repo.data.garment_assets.filter(l => !l.deleted), assets: A.repo.data.assets, requirePhoto: FEATURES.photos });
 
 const matches = (g, q) => matchesQuery(g, q);
+/** Which photos a piece has: any, mine (taken by me), product (from a shop), or none. */
+function photoFilter(g, kind) {
+  const ids = new Set(A.repo.data.garment_assets.filter(l => l.garment_id === g.id && !l.deleted).map(l => l.asset_id));
+  const ready = A.repo.data.assets.filter(a => ids.has(a.id) && !a.deleted && a.ingestion_state === 'ready');
+  if (kind === 'mine') return ready.some(a => a.type !== 'product' && a.type !== 'retailer');
+  if (kind === 'product') return ready.some(a => a.type === 'product' || a.type === 'retailer');
+  if (kind === 'none') return !ready.length;
+  return ready.length > 0;
+}
 
 /** The next piece that still needs something, in catalogue order. */
 export function nextToDo(data = ctx()) {
@@ -64,7 +73,7 @@ export function closetScreen() {
     .filter(({ g }) => f.group === 'all' || groupOf(g.category) === f.group)
     .filter(({ gaps }) => f.gap === 'all' || gaps.includes(f.gap))
     .filter(({ g }) => matches(g, f.q))
-    .filter(({ g }) => !f.photo || mainPhoto(g.id, A.repo.data.garment_assets, A.repo.data.assets))
+    .filter(({ g }) => !f.photo || photoFilter(g, f.photo))
     .filter(({ g }) => !f.tag || (g.tags || []).includes(f.tag))
     .sort((a, b) => compareIds(a.g.catalogue_id, b.g.catalogue_id));
   const gapCounts = Object.fromEntries(Object.keys(GAPS).map(k => [k, withGaps.filter(x => x.gaps.includes(k)).length]));
@@ -85,7 +94,7 @@ export function closetScreen() {
       ${GROUPS.map(g => `<button type="button" class="chip" data-action="closet-group" data-key="${g.key}" aria-pressed="${f.group === g.key}">${g.label}</button>`).join('')}
     </div>
     <div class="chips scroll" role="group" aria-label="More filters">
-      <button type="button" class="chip small-chip" data-action="closet-photo" aria-pressed="${f.photo}">Has a photo <span class="count">${inTab.filter(g => mainPhoto(g.id, A.repo.data.garment_assets, A.repo.data.assets)).length}</span></button>
+      ${[['any', 'Has a photo'], ['mine', 'My photo'], ['product', 'Product photo'], ['none', 'No photo']].map(([k, label]) => `<button type="button" class="chip small-chip" data-action="closet-photo" data-key="${k}" aria-pressed="${f.photo === k}">${label} <span class="count">${inTab.filter(g => photoFilter(g, k)).length}</span></button>`).join('')}
       ${allTags(A.repo.data).slice(0, 24).map(({ tag, count }) => `<button type="button" class="chip small-chip vibe" data-action="closet-tag" data-key="${esc(tag)}" aria-pressed="${f.tag === tag}">${esc(tag)} <span class="count">${count}</span></button>`).join('')}
     </div>
     ${tab.key === 'owned' || tab.key === 'arriving' ? `<div class="chips" role="group" aria-label="What it needs">
@@ -100,9 +109,9 @@ export function closetScreen() {
 actions['closet-tab'] = el => { A.closet = { ...A.closet, tab: el.dataset.key, gap: 'all' }; render(); };
 actions['closet-group'] = el => { A.closet.group = el.dataset.key; render(); };
 actions['closet-gap'] = el => { A.closet.gap = A.closet.gap === el.dataset.key ? 'all' : el.dataset.key; render(); };
-actions['closet-clear'] = () => { A.closet = { ...A.closet, group: 'all', gap: 'all', q: '', photo: false, tag: '' }; render(); };
-actions['closet-photo'] = () => { A.closet.photo = !A.closet.photo; render(); };
+actions['closet-clear'] = () => { A.closet = { ...A.closet, group: 'all', gap: 'all', q: '', photo: '', tag: '' }; render(); };
+actions['closet-photo'] = el => { A.closet.photo = A.closet.photo === el.dataset.key ? '' : el.dataset.key; render(); };
 actions['closet-tag'] = el => { A.closet.tag = A.closet.tag === el.dataset.key ? '' : el.dataset.key; render(); };
-actions['closet-by-tag'] = el => { A.closet = { ...A.closet, tab: 'owned', group: 'all', gap: 'all', q: '', photo: false, tag: el.dataset.tag }; location.hash = '#closet'; };
+actions['closet-by-tag'] = el => { A.closet = { ...A.closet, tab: 'owned', group: 'all', gap: 'all', q: '', photo: '', tag: el.dataset.tag }; location.hash = '#closet'; };
 actions['open-next'] = () => { const n = nextToDo(); if (n) location.hash = `#g-${n.g.catalogue_id}`; };
 inputs['closet-q'] = el => { A.closet.q = el.value; render(); };

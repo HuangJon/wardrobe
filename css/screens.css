@@ -173,3 +173,4 @@ details > summary.flabel { cursor:pointer; list-style-position:inside }
 .sheet-foot > .row { flex:1 0 100% } .sheet-foot > .row > .btn { flex:1 1 0; min-width:0 }
 .sheet-body { grid-auto-rows:max-content }
 .chip.vibe { border-style:dashed }
+.chip { max-width:100%; overflow-wrap:anywhere }
