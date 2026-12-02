@@ -14,17 +14,29 @@ const gById = id => A.repo.data.garments.find(g => g.id === id);
 const liveLinks = () => A.repo.data.garment_assets.filter(l => !l.deleted);
 const NEEDS_PIECE = t => t !== 'body' && t !== 'inspiration';
 
-/** The file picker for photos. Never lists image/heic: that makes Safari turn JPEGs into HEIC. */
+/**
+ * A button that opens the photo picker. The picker itself is one file input outside the page's
+ * redrawn area (index.html), so new data arriving while the picker is open can't lose the choice.
+ * It never lists image/heic: that makes Safari turn JPEGs into HEIC.
+ */
 export const pickPhotos = ({ garmentId = '', assetId = '', multiple = true, label = 'Add photos', cls = 'btn' } = {}) =>
-  `<label class="${cls} file-btn">${svg(ICON.photo)}<span>${esc(label)}</span><input type="file" accept="image/*" ${multiple ? 'multiple' : ''} data-change="photos-picked" data-garment="${esc(garmentId)}" data-asset="${esc(assetId)}"></label>`;
+  `<button type="button" class="${cls}" data-action="pick-photos" data-garment="${esc(garmentId)}" data-asset="${esc(assetId)}" data-multiple="${multiple ? 1 : 0}">${svg(ICON.photo)}<span>${esc(label)}</span></button>`;
+actions['pick-photos'] = el => {
+  const input = document.getElementById('photoInput');
+  A.pick = { garmentId: el.dataset.garment || null, assetId: el.dataset.asset || null };
+  input.multiple = el.dataset.multiple === '1';
+  input.value = '';
+  input.click();
+};
 
 /* ---------- Choosing and describing new photos ---------- */
 changes['photos-picked'] = async el => {
   const files = [...(el.files || [])];
   el.value = '';
-  if (!files.length) return;
+  if (!files.length || !A.pick) return;
+  const { garmentId, assetId } = A.pick;
+  A.pick = null;
   if (storageLevel(storageUsed(A.repo.data.assets)) === 'full') { failed('Photo storage is nearly full (900 MB). Archive older photos in Settings before adding more.'); return; }
-  const garmentId = el.dataset.garment || null, assetId = el.dataset.asset || null;
   if (A.sheet?.kind === 'add-menu' || A.sheet?.kind === 'photo') closeSheet();
   const target = assetId ? A.repo.data.assets.find(a => a.id === assetId) : null;
   A.form = { busy: true, items: [], garmentId, assetId, problems: [] };

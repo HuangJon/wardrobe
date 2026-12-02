@@ -42,6 +42,8 @@ const noSideways = async where => {
 const dialog = page.locator('dialog[open]');
 /** The open popup's text, or '' when none is open (never waits). */
 const dialogText = () => dialog.textContent({ timeout: 200 }).catch(() => '');
+/** Taps a button that opens the photo picker and chooses files in it, as a person would. */
+const choose = async (button, files) => { const [fc] = await Promise.all([page.waitForEvent('filechooser'), button.click()]); await fc.setFiles(files); };
 const save = () => dialog.locator('.sheet-foot .btn.primary').click();
 
 /* ---------- Closet ---------- */
@@ -169,7 +171,13 @@ await page.getByRole('heading', { name: 'Test cardigan' }).waitFor();
 const TROUSERS = 'tests/fixtures/made-up-trousers.jpg', TEE = 'tests/fixtures/made-up-tee.png';
 await page.goto(`${url}#g-TR-01`);
 await page.getByRole('heading', { name: 'Wide pleated trousers' }).waitFor();
-await page.locator('.file-btn input').last().setInputFiles([TROUSERS, TEE]);
+{
+  // New data arriving while the picker is open redraws the page; the choice must survive it.
+  const [fc] = await Promise.all([page.waitForEvent('filechooser'), page.locator('[data-action=pick-photos]').last().click()]);
+  await page.evaluate(() => window.dispatchEvent(new HashChangeEvent('hashchange')));
+  await page.getByRole('heading', { name: 'Wide pleated trousers' }).waitFor();
+  await fc.setFiles([TROUSERS, TEE]);
+}
 await dialog.waitFor();
 const newPhotos = dialog.locator('[data-testid=new-photo]');
 await eventually(async () => (await newPhotos.count()) === 2, 'Both chosen photos are ready to describe');
@@ -203,19 +211,19 @@ await page.keyboard.press('Escape');
 await dialog.waitFor({ state: 'detached' });
 await page.goto(`${url}#g-TR-02`);
 await page.getByRole('heading', { name: 'Extra-wide gabardine trousers' }).waitFor();
-await page.locator('.file-btn input').last().setInputFiles(TROUSERS);
+await choose(page.locator('[data-action=pick-photos]').last(), TROUSERS);
 await dialog.waitFor();
 await eventually(async () => (await dialogText()).includes('Already stored as REF-0003'), 'The same file is recognised');
 await save();
 await eventually(async () => (await thumbs.count()) === 1 && (await thumbs.first().innerText()).includes('REF-0003'), 'TR-02 now shows REF-0003 without a second copy');
-await page.locator('.ref-row .file-btn input').setInputFiles(TEE);
+await choose(page.locator('.ref-row [data-action=pick-photos]'), TEE);
 await dialog.waitFor();
 await eventually(async () => (await dialog.locator('.sheet-foot .btn.primary').innerText()) === 'Add the file for REF-0002', 'Filling the placeholder REF-0002');
 await save();
 await eventually(async () => (await thumbs.count()) === 2 && !(await page.locator('.ref-row').count()), 'REF-0002 now has its file');
 
 // A file this browser can't open is explained, not stored.
-await page.locator('.file-btn input').last().setInputFiles({ name: 'IMG_0001.HEIC', mimeType: 'image/heic', buffer: Buffer.from('not really a photo') });
+await choose(page.locator('[data-action=pick-photos]').last(), { name: 'IMG_0001.HEIC', mimeType: 'image/heic', buffer: Buffer.from('not really a photo') });
 await eventually(async () => (await dialogText()).includes('HEIC'), 'A HEIC the browser can’t open is explained');
 await page.keyboard.press('Escape');
 
