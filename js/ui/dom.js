@@ -100,7 +100,7 @@ export function redrawKeeping(box, draw) {
   }
 }
 /** Redraws the open popup with the latest data. */
-const LIVE = ['import', 'photo', 'overview', 'to-tag', 'restore'];
+const LIVE = ['import', 'photo', 'overview', 'to-tag', 'restore', 'focused'];
 export function refreshOpenSheet() {
   const d = sheet();
   if (!d.open || !A.sheet || !LIVE.includes(A.sheet.kind) || !drawers[A.sheet.kind]) return;
@@ -124,8 +124,10 @@ export function closeSheet() {
 const drawers = {};
 export const registerSheet = (kind, draw) => { drawers[kind] = draw; };
 /** Opens a popup on top of the one showing now, if any, so Back returns to it. */
-export function openChild(next, draw) {
+export function openChild(next, draw, form) {
   if (A.sheet && sheet().open) A.sheetStack = [...(A.sheetStack || []), { sheet: A.sheet, form: A.form }];
+  // The new popup's state is set only after the one underneath has been put aside, so Back finds it intact.
+  if (form !== undefined) A.form = form;
   A.sheet = next;
   draw();
 }

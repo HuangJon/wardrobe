@@ -17,10 +17,10 @@ export function openAlterationForm({ id = null, garmentId = null }) {
   if (!g) return;
   const u = unit();
   const toText = mm => (mm ? String(Number((mm / (u === 'in' ? 25.4 : 10)).toFixed(1))) : '');
-  A.form = a
+  const form = a
     ? { description: a.description, dimension: a.dimension || '', target: toText(a.target_mm), unit: u, method: a.method || '', status: a.status, cost: a.cost_cents != null ? String(a.cost_cents / 100) : '', done_by: a.done_by || '', done_on: a.done_on || '' }
     : { description: '', dimension: '', target: '', unit: u, method: '', status: 'proposed', cost: '', done_by: '', done_on: '' };
-  openChild({ kind: 'alteration', id: a?.id || null, garmentId: g.id }, draw);
+  openChild({ kind: 'alteration', id: a?.id || null, garmentId: g.id }, draw, form);
 }
 
 function problems() {

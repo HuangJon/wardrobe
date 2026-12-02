@@ -14,8 +14,7 @@ const KINDS = {
 const FIELD_LABEL = { catalogue_id: 'ID', name: 'Name', brand: 'Brand', size_label: 'Size', colour: 'Colour', status: 'Status', qty: 'Quantity', price: 'Price', year: 'Year', raw_measurements_text: 'Measurement notes', alteration_target: 'Alteration target', alteration_status: 'Alteration status', product_url: 'Product link', notes: 'Notes', season: 'Season', measurement_source: 'Measurement source', verification: 'Verification', category: 'Category (the ID decides)', ref_id: 'Reference ID', garment_ids: 'Garment IDs', type: 'Type', source_url: 'Path or link', view: 'View', source: 'Source', captured_on: 'Date' };
 
 export function openImport(kind) {
-  A.form = { kind, file: null, text: null, plan: null };
-  openChild({ kind: 'import' }, draw);
+  openChild({ kind: 'import' }, draw, { kind, file: null, text: null, plan: null });
 }
 
 function planNow() {

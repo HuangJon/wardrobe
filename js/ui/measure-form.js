@@ -13,15 +13,16 @@ export function openMeasureForm({ id = null, garmentId = null, dimension = null,
   const m = id ? A.repo.data.measurements.find(x => x.id === id) : null;
   const g = garmentOf(m?.garment_id || garmentId);
   if (!g) return;
+  let form;
   if (m) {
     const u = m.original_unit || unit();
-    A.form = { dimension: m.dimension, value: m.original_value != null && m.original_unit === u ? String(m.original_value) : String(Number((m.value_mm / (u === 'in' ? 25.4 : 10)).toFixed(1))), unit: u, method: m.method || '', evidence: m.evidence, source: m.source || '', measured_on: m.measured_on || '', note: m.note || '' };
+    form = { dimension: m.dimension, value: m.original_value != null && m.original_unit === u ? String(m.original_value) : String(Number((m.value_mm / (u === 'in' ? 25.4 : 10)).toFixed(1))), unit: u, method: m.method || '', evidence: m.evidence, source: m.source || '', measured_on: m.measured_on || '', note: m.note || '' };
   } else {
     const r = readings(A.repo.data.measurements, g.id);
     const dim = dimension || keyDimsFor(g.catalogue_id).find(d => !r[d]) || dimsFor(g.catalogue_id)[0] || 'length';
-    A.form = { dimension: dim, value: '', unit: unit(), method: startMethod(dim), evidence: evidence || 'physical', source: '', measured_on: today(), note: '' };
+    form = { dimension: dim, value: '', unit: unit(), method: startMethod(dim), evidence: evidence || 'physical', source: '', measured_on: today(), note: '' };
   }
-  openChild({ kind: 'measure', id: m?.id || null, garmentId: g.id }, draw);
+  openChild({ kind: 'measure', id: m?.id || null, garmentId: g.id }, draw, form);
 }
 
 function problems() {

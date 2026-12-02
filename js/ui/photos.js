@@ -19,11 +19,11 @@ const NEEDS_PIECE = t => t !== 'body' && t !== 'inspiration';
  * redrawn area (index.html), so new data arriving while the picker is open can't lose the choice.
  * It never lists image/heic: that makes Safari turn JPEGs into HEIC.
  */
-export const pickPhotos = ({ garmentId = '', assetId = '', multiple = true, label = 'Add photos', cls = 'btn' } = {}) =>
-  `<button type="button" class="${cls}" data-action="pick-photos" data-garment="${esc(garmentId)}" data-asset="${esc(assetId)}" data-multiple="${multiple ? 1 : 0}">${svg(ICON.photo)}<span>${esc(label)}</span></button>`;
+export const pickPhotos = ({ garmentId = '', assetId = '', multiple = true, label = 'Add photos', cls = 'btn', view = '', icon = ICON.photo } = {}) =>
+  `<button type="button" class="${cls}" data-action="pick-photos" data-garment="${esc(garmentId)}" data-asset="${esc(assetId)}" data-view="${esc(view)}" data-multiple="${multiple ? 1 : 0}">${svg(icon)}<span>${esc(label)}</span></button>`;
 actions['pick-photos'] = el => {
   const input = document.getElementById('photoInput');
-  A.pick = { garmentId: el.dataset.garment || null, assetId: el.dataset.asset || null };
+  A.pick = { garmentId: el.dataset.garment || null, assetId: el.dataset.asset || null, view: el.dataset.view || null };
   input.multiple = el.dataset.multiple === '1';
   input.value = '';
   input.click();
@@ -34,20 +34,21 @@ changes['photos-picked'] = async el => {
   const files = [...(el.files || [])];
   el.value = '';
   if (!files.length || !A.pick) return;
-  const { garmentId, assetId } = A.pick;
+  const { garmentId, assetId, view: wantView } = A.pick;
   A.pick = null;
   if (storageLevel(storageUsed(A.repo.data.assets)) === 'full') { failed('Photo storage is nearly full (900 MB). Archive older photos in Settings before adding more.'); return; }
   if (A.sheet?.kind === 'add-menu' || A.sheet?.kind === 'photo') closeSheet();
   const target = assetId ? A.repo.data.assets.find(a => a.id === assetId) : null;
-  A.form = { busy: true, items: [], garmentId, assetId, problems: [] };
-  openChild({ kind: 'add-photos' }, drawAdd);
+  // Open on top first, so the popup underneath (a study, say) keeps its own state for Back.
+  openChild({ kind: 'add-photos' }, drawAdd, { busy: true, items: [], garmentId, assetId, problems: [] });
   for (const file of files) {
     try {
       const prep = await preparePhoto(file);
       const dup = target ? null : sameFile(A.repo.data.assets, prep.sha);
-      const type = target?.type || lastPhotoType() || 'fit';
+      const remembered = lastPhotoType() || 'fit';
+      const type = target?.type || (wantView === 'fit' ? 'fit' : wantView && remembered === 'fit' ? 'flat_lay' : remembered);
       A.form.items.push({
-        prep, dup, type, view: A.form.items.length ? 'detail' : (type === 'fit' ? 'fit' : 'front'), captured_on: prep.capturedOn || '',
+        prep, dup, type, view: wantView && !A.form.items.length ? wantView : A.form.items.length ? 'detail' : (type === 'fit' ? 'fit' : 'front'), captured_on: prep.capturedOn || '',
         shows: target ? liveLinks().filter(l => l.asset_id === target.id).map(l => l.garment_id) : garmentId ? [garmentId] : [],
       });
     } catch (e) { A.form.problems.push(`${file.name}: ${e.reason || 'couldn’t be read.'}`); }

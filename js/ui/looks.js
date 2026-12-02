@@ -1,15 +1,16 @@
 /** The lookbook: outfits as cards; each look's pieces by layer, how they're worn, scores and wears. */
 import { A, actions, changes, inputs, render } from './state.js';
-import { esc, svg, ICON, SHAPE, openSheet, openChild, sheetHead, closeSheet, failed, toast, today, fmtDate, send } from './dom.js';
+import { esc, svg, ICON, SHAPE, openSheet, openChild, sheetHead, closeSheet, failed, toast, today, fmtDate, send, registerSheet } from './dom.js';
+import { openPicker } from './picker.js';
+import { openStudyOfLook } from './focused.js';
 import { compareIds, uuid, groupOf } from '../core/ids.js';
 import { mainPhoto } from '../core/photos.js';
 import { fmtLength } from '../core/units.js';
 import { nextLookId } from '../core/handoff.js';
-import { LOOK_STATUS, ROLE_NAMES, ROLE_ORDER, lookPieces, lookReadiness, howWorn, newLookWrites } from '../core/looks.js';
+import { LOOK_STATUS, ROLE_NAMES, ROLE_ORDER, lookPieces, lookReadiness, howWorn, newLookWrites, roleFor } from '../core/looks.js';
 import { wearWrites } from '../core/wear.js';
 import { unit } from './prefs.js';
-import { matchesQuery } from '../core/search.js';
-import { photoImg } from './images.js';
+import { photoImg, showPhotos } from './images.js';
 
 const d = () => A.repo.data;
 const live = () => d().outfits.filter(o => !o.deleted);
@@ -71,7 +72,7 @@ export function lookScreen(lookId) {
       <p class="small" data-testid="look-wears">${wears.length ? `Worn ${wears.length} time${wears.length === 1 ? '' : 's'} · last ${esc(fmtDate(wears[0].worn_on))}` : 'Not worn yet.'}</p></div>
     <div class="row wrap gap8">
       ${r.wearable ? `<button type="button" class="btn primary" data-action="look-worn" data-id="${o.id}" ${wornToday ? 'disabled' : ''}>${wornToday ? 'Logged as worn today' : 'I’m wearing this today'}</button>` : `<p class="small nudge">Can’t wear it as is yet: ${esc(r.blockers.join(', '))}.</p>`}
-      <button type="button" class="btn" data-action="study-from-outfit" data-id="${o.id}">Make a focused study</button>
+      <button type="button" class="btn" data-action="study-from-outfit" data-id="${o.id}">Study this look</button>
     </div>
     <section class="stack" aria-labelledby="lp"><h2 id="lp">Pieces</h2>
       <ol class="look-pieces" data-testid="look-pieces">${pieces.map(x => {
@@ -107,77 +108,93 @@ actions['look-worn'] = async el => {
   toast(`Logged ${ids.length} pieces as worn today`);
 };
 
-/* ---------- Making and editing a look ---------- */
+/* ---------- Making and editing a look: one slot per layer ---------- */
+const SLOT_GROUP = { headwear: 'acc', base: 'tops', mid: 'tops', outer: 'outer', trousers: 'bottoms', footwear: 'shoes', bag: 'bags', accessory: 'acc' };
+const SLOT_LABEL = { headwear: 'Hat', base: 'Base layer', mid: 'Mid layer', outer: 'Outer layer', trousers: 'Bottoms', footwear: 'Shoes', bag: 'Bag', accessory: 'Accessories' };
+const ESSENTIAL = ['base', 'trousers', 'footwear'];
+
 actions['new-look'] = () => openLookForm(null);
 actions['edit-look'] = el => openLookForm(d().outfits.find(o => o.id === el.dataset.id));
 
-function openLookForm(o) {
-  const items = o ? lookPieces(o, d()).map(x => ({ itemId: x.item.id, garment: x.g, aspirational: x.item.aspirational, role: x.item.role, styling: x.item.styling || '' })) : [];
-  A.form = { o, name: o?.name || '', occasion: o?.occasion || '', status: o?.status || 'concept', items, q: '', newText: '' };
-  openChild({ kind: 'look-form' }, drawLookForm);
+/** Opens the builder for a look (or a new one). then: 'study' opens a study of it after saving. */
+export function openLookForm(o, { pieces = [], then = null } = {}) {
+  const items = o ? lookPieces(o, d()).map(x => ({ itemId: x.item.id, garment: x.g, aspirational: x.item.aspirational, role: x.item.role, styling: x.item.styling || '' }))
+    : pieces.map(g => ({ garment: g, role: roleFor(g.catalogue_id), styling: '' }));
+  openChild({ kind: 'look-form' }, drawLookForm, { o, name: o?.name || '', occasion: o?.occasion || '', status: o?.status || 'concept', items, then });
+}
+registerSheet('look-form', () => drawLookForm());
+
+function slotPiece(it, i) {
+  const g = it.garment, m = g && mainPhoto(g.id, d().garment_assets, d().assets);
+  return `<div class="slot-piece" data-testid="look-form-piece">
+    <span class="lp-pic tone-${g ? esc(groupOf(g.category)) : 'acc'}">${m ? photoImg(m.thumb_key, '') : g ? svg(SHAPE[groupOf(g.category)]) : ''}</span>
+    <div class="stack tight grow"><span class="small">${g ? `<b>${esc(g.catalogue_id)}</b> ${esc(g.name)}${g.status === 'arriving' ? ' <span class="pill">Arriving</span>' : ''}` : `<b>${esc(it.aspirational)}</b> <span class="pill accent">Not owned</span>`}</span>
+      <input id="sty-${i}" maxlength="60" value="${esc(it.styling)}" data-input="look-styling" data-i="${i}" placeholder="How: tucked, open, cuffed" aria-label="How it’s worn"></div>
+    <button type="button" class="x" data-action="look-remove" data-i="${i}" aria-label="Remove ${esc(g?.catalogue_id || it.aspirational)}">×</button></div>`;
 }
 
 function drawLookForm() {
-  const f = A.form, q = f.q.trim().toLowerCase();
-  const taken = new Set(f.items.filter(i => i.garment).map(i => i.garment.id));
-  const found = q ? d().garments.filter(g => !g.deleted && !taken.has(g.id) && ['owned', 'arriving'].includes(g.status) && matchesQuery(g, q)).sort((a, b) => compareIds(a.catalogue_id, b.catalogue_id)).slice(0, 12) : [];
+  const f = A.form;
   const problem = !f.name.trim() ? 'Give the look a name.' : !f.items.length ? 'Add at least one piece.' : '';
+  const missing = ESSENTIAL.filter(r => !f.items.some(it => it.role === r)).map(r => SLOT_LABEL[r].toLowerCase());
+  const saveLabel = f.o ? 'Save the look' : `Add ${nextLookId(d().outfits)}`;
   openSheet(`<div class="sheet">${sheetHead(f.o ? `Edit ${f.o.look_id}` : 'New look')}
     <div class="sheet-body">
       <label class="f"><span>Name</span><input id="lookName" maxlength="80" value="${esc(f.name)}" data-input="look-field" data-field="name" placeholder="Quiet tonal, weekend"></label>
-      <label class="f"><span>Occasion (optional)</span><input id="lookOccasion" maxlength="60" value="${esc(f.occasion)}" data-input="look-field" data-field="occasion" placeholder="Office, dinner"></label>
       <div class="stack tight"><span class="flabel">Kind</span><div class="seg" role="group">${Object.entries(LOOK_STATUS).map(([k, v]) => `<button type="button" data-action="look-status" data-v="${k}" aria-pressed="${f.status === k}">${v}</button>`).join('')}</div></div>
-      <div class="stack tight"><span class="flabel">Pieces</span>
-        ${f.items.map((it, i) => `<div class="panel pad stack tight" data-testid="look-form-piece"><div class="row between"><b>${it.garment ? `${esc(it.garment.catalogue_id)} ${esc(it.garment.name)}` : esc(it.aspirational)}</b><button type="button" class="x" data-action="look-remove" data-i="${i}" aria-label="Remove">×</button></div>
-          <div class="row gap8"><select id="role-${i}" data-change="look-role" data-i="${i}" aria-label="Layer">${ROLE_ORDER.map(r => `<option value="${r}" ${it.role === r ? 'selected' : ''}>${ROLE_NAMES[r]}</option>`).join('')}</select>
-          <input id="sty-${i}" class="grow" maxlength="60" value="${esc(it.styling)}" data-input="look-styling" data-i="${i}" placeholder="How: tucked, open, cuffed" aria-label="How it’s worn"></div></div>`).join('')}
-        <label class="search">${svg(ICON.search)}<input id="lookSearch" type="search" placeholder="Add a piece by ID, name or colour" value="${esc(f.q)}" data-input="look-q" aria-label="Find a piece"></label>
-        ${found.length ? `<div class="chips wrap" data-testid="look-found">${found.map(g => `<button type="button" class="chip" data-action="look-add" data-id="${g.id}">${esc(g.catalogue_id)} <span class="muted">${esc(g.name)}</span></button>`).join('')}</div>` : ''}
-        <div class="row gap8"><input id="lookNew" class="grow" maxlength="100" value="${esc(f.newText)}" data-input="look-field" data-field="newText" placeholder="A piece you don’t own yet" aria-label="A piece you don’t own yet"><button type="button" class="btn small" data-action="look-add-new">Add</button></div>
-      </div>
+      <div class="slots" data-testid="look-slots">${ROLE_ORDER.map(role => {
+        const here = f.items.map((it, i) => ({ it, i })).filter(x => x.it.role === role);
+        return `<div class="slot ${here.length ? 'filled' : ''}" data-role="${role}">
+          <div class="row between"><span class="flabel">${SLOT_LABEL[role]}${!here.length && ESSENTIAL.includes(role) ? ' <span class="tiny nudge">· none yet</span>' : ''}</span>
+            <button type="button" class="btn small" data-action="look-slot" data-role="${role}">${svg(ICON.plus)} ${here.length ? 'Add' : 'Choose'}</button></div>
+          ${here.map(x => slotPiece(x.it, x.i)).join('')}</div>`;
+      }).join('')}</div>
+      <label class="f"><span>Occasion (optional)</span><input id="lookOccasion" maxlength="60" value="${esc(f.occasion)}" data-input="look-field" data-field="occasion" placeholder="Office, dinner"></label>
+      ${missing.length && f.items.length ? `<p class="tiny muted">No ${esc(missing.join(' or '))} yet. Fine for an idea; a study will ask for it.</p>` : ''}
     </div>
-    <div class="sheet-foot"><p class="why tiny">${esc(problem)}</p><button type="button" class="btn primary" data-action="look-save" ${problem ? 'disabled' : ''}>${f.o ? 'Save the look' : `Add ${nextLookId(d().outfits)} with ${f.items.length} piece${f.items.length === 1 ? '' : 's'}`}</button></div>
+    <div class="sheet-foot"><p class="why tiny">${esc(problem)}</p>
+      <div class="row gap8"><button type="button" class="btn grow" data-action="look-save-study" ${problem ? 'disabled' : ''}>Save and study</button>
+      <button type="button" class="btn primary grow" data-action="look-save" ${problem ? 'disabled' : ''}>${esc(saveLabel)}</button></div></div>
   </div>`);
+  showPhotos(document.getElementById('dlg'));
 }
 const keepFocus = id => { const b = document.getElementById(id); if (b) { b.focus(); b.setSelectionRange?.(b.value.length, b.value.length); } };
 inputs['look-field'] = el => {
   A.form[el.dataset.field] = el.value;
-  if (el.dataset.field === 'name') { drawLookForm(); keepFocus('lookName'); }
+  if (el.dataset.field === 'name') {
+    const p = !A.form.name.trim() ? 'Give the look a name.' : !A.form.items.length ? 'Add at least one piece.' : '';
+    document.querySelectorAll('[data-action=look-save],[data-action=look-save-study],.head-save').forEach(b => { b.disabled = Boolean(p); });
+    const why = document.querySelector('.sheet-foot .why'); if (why) why.textContent = p;
+  }
 };
-inputs['look-q'] = el => { A.form.q = el.value; drawLookForm(); keepFocus('lookSearch'); };
 inputs['look-styling'] = el => { A.form.items[Number(el.dataset.i)].styling = el.value; };
-changes['look-role'] = el => { A.form.items[Number(el.dataset.i)].role = el.value; };
 actions['look-status'] = el => { A.form.status = el.dataset.v; drawLookForm(); };
 actions['look-remove'] = el => { A.form.items.splice(Number(el.dataset.i), 1); drawLookForm(); };
-actions['look-add'] = el => {
-  const g = d().garments.find(x => x.id === el.dataset.id);
-  const w = newLookWrites({ id: 'x', look_id: 'x', name: 'x', pieces: [{ garment: g }], uid: () => 'x' });
-  A.form.items.push({ garment: g, role: w.insert.outfit_items[0].role, styling: '' });
-  A.form.q = '';
-  drawLookForm();
-};
-actions['look-add-new'] = () => {
-  const t = A.form.newText.trim();
-  if (!t) return;
-  A.form.items.push({ aspirational: `NEW: ${t.replace(/^NEW:\s*/i, '')}`.slice(0, 120), role: 'accessory', styling: '' });
-  A.form.newText = '';
-  drawLookForm();
+actions['look-slot'] = el => {
+  const role = el.dataset.role, f = A.form;
+  openPicker({
+    title: `Choose ${SLOT_LABEL[role].toLowerCase()}`, group: SLOT_GROUP[role], multi: true, allowNew: true,
+    exclude: f.items.filter(it => it.garment).map(it => it.garment.id),
+    done: (ids, newText) => {
+      // The picker has handed back to the builder, whose form is current again.
+      if (newText) A.form.items.push({ aspirational: `NEW: ${newText.replace(/^NEW:\s*/i, '')}`.slice(0, 120), role, styling: '' });
+      for (const id of ids) A.form.items.push({ garment: d().garments.find(g => g.id === id), role, styling: '' });
+      drawLookForm();
+    },
+  });
 };
 
-actions['look-save'] = async () => {
+async function saveLook() {
   const f = A.form;
   const layers = {};
   const pieces = f.items.map(it => ({ ...it, layer: (layers[it.role] = (layers[it.role] ?? -1) + 1) }));
   if (!f.o) {
     const id = uuid(), look_id = nextLookId(d().outfits);
     const w = newLookWrites({ id, look_id, name: f.name, occasion: f.occasion, status: f.status, pieces: pieces.map(p => (p.garment ? { garment: p.garment, role: p.role } : { aspirational: p.aspirational, role: p.role })), uid: uuid });
-    if (w.error) { failed(w.error); return; }
+    if (w.error) { failed(w.error); return null; }
     w.insert.outfit_items.forEach((row, i) => { row.styling = pieces[i].styling.trim().slice(0, 60) || null; row.layer_order = pieces[i].layer; });
-    closeSheet();
-    try { await A.repo.apply(w); } catch { failed('The look couldn’t be saved. Check your connection and try again.'); return; }
-    location.hash = `#look-${look_id}`;
-    toast(`Added ${look_id}`);
-    return;
+    await A.repo.apply(w);
+    return d().outfits.find(o => o.id === id);
   }
   const o = f.o, existing = d().outfit_items.filter(i => i.outfit_id === o.id && !i.deleted);
   const update = [], insert = [];
@@ -190,8 +207,18 @@ actions['look-save'] = async () => {
     else insert.push({ id: uuid(), outfit_id: o.id, ...(p.garment ? { garment_id: p.garment.id } : { aspirational: p.aspirational }), ...row });
   }
   for (const old of existing) if (!pieces.some(p => p.itemId === old.id)) update.push({ table: 'outfit_items', id: old.id, revision: old.revision, fields: { deleted: true } });
+  if (insert.length || update.length) await A.repo.apply({ insert: { outfit_items: insert }, update });
+  return d().outfits.find(x => x.id === o.id);
+}
+async function save(flag) {
+  const isNew = !A.form.o, study = flag || A.form.then === 'study';
+  let o;
+  try { o = await saveLook(); } catch { failed('The look couldn’t be saved. Check your connection and try again.'); return; }
+  if (!o) return;
   closeSheet();
-  try { await A.repo.apply({ insert: { outfit_items: insert }, update }); } catch { failed('The look couldn’t be saved. Check your connection and try again.'); return; }
-  render();
-  toast('Saved');
-};
+  if (location.hash !== `#look-${o.look_id}`) location.hash = `#look-${o.look_id}`; else render();
+  if (study) setTimeout(() => openStudyOfLook(o.id), 0);
+  else toast(isNew ? `Added ${o.look_id}` : 'Saved');
+}
+actions['look-save'] = () => save(false);
+actions['look-save-study'] = () => save(true);

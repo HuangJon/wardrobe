@@ -13,15 +13,15 @@ export const ROLES = ['headwear', 'base', 'mid', 'outer', 'trousers', 'footwear'
 const ROLE_FOR_GROUP = { tops: 'base', outer: 'outer', bottoms: 'trousers', shoes: 'footwear', bags: 'bag', acc: 'accessory' };
 
 /** The reply format, as written into every brief. */
-export function replyFormat(studyCode, { focused = false } = {}) {
+export function replyFormat(studyCode, { focused = false, author = 'chatgpt' } = {}) {
   const example = {
-    schema_version: SCHEMA_VERSION, handoff_id: 'HO-YYYYMMDD-01', author: 'chatgpt', study_id: studyCode,
+    schema_version: SCHEMA_VERSION, handoff_id: 'HO-YYYYMMDD-01', author, study_id: studyCode,
     observations: [{ text: 'One finding in a sentence or two.', evidence_type: 'hypothesis', garment_ids: ['TE-01'] }],
     outfit_drafts: [{ client_id: 'draft-1', name: 'Short name', why: 'Why it works', items: [{ id: 'TE-01', role: 'base' }, { new: 'NEW: black leather loafer', role: 'footwear' }] }],
     ...(focused ? {
       variants: [{ client_id: 'draft-1', label: 'A', user_rank: null, user_comment: null, limitations: 'What the render can’t show' }],
       proposals: [{ target: 'TE-01', operation: 'set_alteration_target', value: { dimension: 'length', length_mm: 610, method: 'high_point_shoulder' }, evidence: 'Why' }],
-      pending_assets: [{ filename: 'variant-a.png', type: 'render', variant: 'draft-1' }],
+      ...(author === 'claude' ? {} : { pending_assets: [{ filename: 'variant-a.png', type: 'render', variant: 'draft-1' }] }),
     } : {}),
     limitations: ['Anything you couldn’t judge from these photos.'],
   };

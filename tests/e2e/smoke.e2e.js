@@ -12,7 +12,7 @@ writeFileSync('preview-test.html', `<!doctype html><meta charset="utf-8"><meta n
 const shots = process.env.SHOTS;
 const browser = await chromium.launch(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : {});
 const errors = [];
-const fail = async m => { try { await page.screenshot({ path: 'smoke-failure.png', fullPage: true }); } catch { /* no page yet */ } throw new Error(m); };
+const fail = async m => { try { await page.screenshot({ path: 'smoke-failure.png', fullPage: true }); } catch { /* no page yet */ } throw new Error(`${m}\n  at ${page.url()}${errors.length ? `\n  page errors: ${errors.join(' / ')}` : ''}`); };
 /** Waits up to 3 seconds for something to become true; the data answers a moment after each change. */
 async function eventually(check, message, seconds = 3) {
   for (let i = 0; i < seconds * 20; i += 1) { if (await check()) return; await new Promise(r => setTimeout(r, 50)); }
@@ -278,19 +278,34 @@ await page.keyboard.press('Escape');
 /* ---------- A focused study from the outfit idea, with a render back ---------- */
 await page.locator('.finding', { hasText: 'Quiet tonal' }).locator('[data-action=study-from-outfit]').click();
 await dialog.waitFor();
-await eventually(async () => (await dialog.locator('[data-testid=fs-piece]').count()) === 3, 'The idea’s three pieces are in the study');
-if (!(await dialogText()).includes('NEW: black leather loafer')) await fail('The piece not owned comes along, labelled');
-if (await dialog.locator('[data-action=fs-type][data-v=C]').getAttribute('aria-pressed') !== 'true') await fail('A NEW piece makes it a creative study');
-await eventually(async () => /2 photos → one by one = 2 attachments/.test(await page.locator('[data-testid=fs-summary]').innerText()), 'Two photos go one by one');
+await eventually(async () => (await dialog.locator('.look-strip .strip-pic').count()) === 4, 'The idea’s three pieces and the one not owned are in the study');
+if (!(await dialogText()).includes('NEW black leather loafer')) await fail('The piece not owned comes along, labelled');
+if (await dialog.locator('[data-action=fs-q][data-v=missing]').getAttribute('aria-pressed') !== 'true') await fail('A NEW piece starts on “What’s missing?”');
+if (!/What would complete this look/.test(await page.locator('#fsQuestion').inputValue())) await fail('The question is filled in from the template');
+await dialog.locator('[data-action=fs-q][data-v=ab]').click();
+if (!(await dialog.locator('[data-action=fs-create][data-to=chatgpt]').isDisabled())) await fail('Changing one thing needs the thing to change');
+await page.locator('#fsVariable').fill('Tee tucked vs untucked');
+await page.locator('#fsVariable').blur();
+await eventually(async () => !(await dialog.locator('[data-action=fs-create][data-to=chatgpt]').isDisabled()), 'Then it can be sent');
+await dialog.locator('[data-action=fs-q][data-v=missing]').click();
+const readyText = await dialog.locator('[data-testid=fs-ready]').innerText();
+if (!/FW-01 has no photo/.test(readyText)) await fail(`The checklist flags a piece with no photo: ${readyText}`);
+// Fix it right here: add a photo of FW-01 without leaving the study.
+await choose(dialog.locator('[data-testid=fs-ready] .ready-row', { hasText: 'FW-01 has no photo' }).locator('[data-action=pick-photos]'), TEE);
+await eventually(async () => (await dialogText()).includes('Add photo to FW-01'), 'The photo form opens for FW-01', 15);
+await save();
+await eventually(async () => !/FW-01 has no photo/.test(await dialog.locator('[data-testid=fs-ready]').innerText().catch(() => 'FW-01 has no photo')), 'Back in the study, FW-01 has its photo', 20);
+await dialog.locator('details summary').click();
+await eventually(async () => /3 photos → one by one = 3 attachments/.test(await page.locator('[data-testid=fs-summary]').innerText()), 'Three photos go one by one');
 await dialog.locator('[data-action=fs-send][data-v=sheets]').click();
-await eventually(async () => /2 photos → sheets of up to 6 = 1 attachment/.test(await page.locator('[data-testid=fs-summary]').innerText()), 'Or on one sheet');
+await eventually(async () => /3 photos → sheets of up to 6 = 1 attachment/.test(await page.locator('[data-testid=fs-summary]').innerText()), 'Or on one sheet');
 await dialog.locator('[data-action=fs-send][data-v=auto]').click();
 await shot('focused-setup');
-await dialog.locator('[data-action=fs-create]').click();
-await eventually(async () => (await page.locator('[data-testid=ov-files] img').count()) === 2, 'The two photos are ready to attach', 15);
+await dialog.locator('[data-action=fs-create][data-to=chatgpt]').click();
+await eventually(async () => (await page.locator('[data-testid=ov-files] img').count()) === 3, 'The three photos are ready to attach', 15);
 const fbrief = await page.locator('textarea.brief').inputValue();
 const fcode = /Focused study · (ST-\d{8}-\d{2})/.exec(fbrief)[1];
-for (const want of ['FW-01 · Leather derby', 'NEW: black leather loafer', 'CONCEPT RENDER', 'Photos: NONE']) if (!fbrief.includes(want)) await fail(`The focused brief includes “${want}”`);
+for (const want of ['FW-01 · Leather derby', 'NEW: black leather loafer', 'CONCEPT RENDER', 'Image 1 (01_', 'What would complete this look']) if (!fbrief.includes(want)) await fail(`The focused brief includes “${want}”`);
 const focusedReply = JSON.stringify({ schema_version: 1, handoff_id: fcode.replace('ST', 'HO'), author: 'chatgpt', study_id: fcode,
   observations: [{ text: 'Variant A balances the wide leg.', evidence_type: 'concept_visualisation', garment_ids: ['TR-01'] }],
   outfit_drafts: [{ client_id: 'v-a', name: 'Quiet tonal A', items: [{ id: 'TE-02' }, { id: 'TR-01' }] }],
@@ -320,10 +335,20 @@ await page.locator('nav [data-action=add-garment]').click();
 await dialog.waitFor();
 await choose(dialog.locator('[data-action=outfit-photo]'), TEE);
 await eventually(async () => (await dialogText()).includes('Today’s outfit'), 'The outfit form opens after picking a photo', 15);
-await page.locator('#outfitSearch').fill('te-02');
-await dialog.locator('[data-testid=outfit-found] [data-action=outfit-toggle]').first().click();
-await page.locator('#outfitSearch').fill('wide');
-await dialog.locator('[data-testid=outfit-found] [data-action=outfit-toggle]').first().click();
+// The shared picker: search with an everyday word, filter by kind, tick thumbnails.
+await dialog.locator('[data-action=outfit-pick]').click();
+await page.locator('#pickerSearch').fill('pants');
+await eventually(async () => (await dialog.locator('[data-testid=picker-grid] .pick-cell', { hasText: 'TR-01' }).count()) === 1, '“pants” finds the trousers');
+if (await dialog.locator('[data-testid=picker-grid] .pick-cell', { hasText: 'TE-02' }).count()) await fail('“pants” doesn’t find tees');
+await page.locator('#pickerSearch').blur();
+await dialog.locator('.pick-cell', { hasText: 'TR-01' }).click();
+await page.locator('#pickerSearch').fill('');
+await page.locator('#pickerSearch').blur();
+await dialog.locator('[data-action=picker-group][data-key=tops]').click();
+await dialog.locator('.pick-cell', { hasText: 'TE-02' }).click();
+await shot('picker');
+if ((await dialog.locator('.sheet-foot .btn.primary').innerText()).trim() !== 'Use 2 pieces') await fail('The picker says how many it will use');
+await save();
 await eventually(async () => (await dialog.locator('[data-testid=outfit-chosen] .chip').count()) === 2, 'Two pieces chosen');
 await shot('outfit-form');
 if (!/Log 2 pieces as worn today/.test(await dialog.locator('.sheet-foot .btn.primary').innerText())) await fail('The button says what will happen');
@@ -360,14 +385,24 @@ await shot('looks');
 await page.locator('[data-action=new-look]').click();
 await dialog.waitFor();
 await page.locator('#lookName').fill('Test look');
-for (const q of ['te-01', 'wide']) { await page.locator('#lookSearch').fill(q); await dialog.locator('[data-testid=look-found] [data-action=look-add]').first().click(); }
-await page.locator('#lookNew').fill('grey scarf');
-await dialog.locator('[data-action=look-add-new]').click();
+// Each layer is a slot; its button opens the picker already on that kind.
+await dialog.locator('.slot[data-role=base] [data-action=look-slot]').click();
+if (await dialog.locator('[data-action=picker-group][data-key=tops]').getAttribute('aria-pressed') !== 'true') await fail('The base slot opens the picker on tops');
+await dialog.locator('.pick-cell', { hasText: 'TE-01' }).click();
+await save();
+await dialog.locator('.slot[data-role=trousers] [data-action=look-slot]').click();
+await dialog.locator('.pick-cell', { hasText: 'TR-01' }).click();
+await save();
+if (!(await dialog.locator('.slot[data-role=footwear]').innerText()).includes('none yet')) await fail('An empty shoe slot says so');
+await dialog.locator('.slot[data-role=accessory] [data-action=look-slot]').click();
+await page.locator('#pickerNew').fill('grey scarf');
+await dialog.locator('[data-action=picker-add-new]').click();
 await eventually(async () => (await dialog.locator('[data-testid=look-form-piece]').count()) === 3, 'Three pieces in the new look');
 await dialog.locator('#sty-0').fill('tucked');
-if (!/^Add LOOK-\d{3} with 3 pieces$/.test((await dialog.locator('.sheet-foot .btn.primary').innerText()).trim())) await fail('The button names the new look');
+await shot('look-builder');
+if (!/^Add LOOK-\d{3}$/.test((await dialog.locator('[data-action=look-save]').innerText()).trim())) await fail('The button names the new look');
 await page.locator('#sty-0').blur();
-await save();
+await dialog.locator('[data-action=look-save]').click();
 await page.locator('[data-testid=look-pieces]').waitFor();
 await eventually(async () => (await page.locator('[data-testid=look-pieces] li').count()) === 3, 'The look shows its three pieces');
 if (!(await page.locator('[data-testid=look-pieces]').innerText()).includes('tucked')) await fail('How a piece is worn shows');
@@ -375,12 +410,23 @@ if (!(await page.locator('main, #app').first().innerText()).includes('Can’t we
 await shot('look-detail');
 await page.locator('[data-action=edit-look]').click();
 await dialog.locator('[data-testid=look-form-piece]', { hasText: 'NEW: grey scarf' }).locator('[data-action=look-remove]').click();
-await save();
+await dialog.locator('[data-action=look-save]').click();
 await page.locator('[data-action=look-worn]').click();
 await eventually(async () => (await page.locator('[data-testid=look-wears]').innerText()).startsWith('Worn 1 time'), 'Wearing the look logs a day');
 if (!(await page.locator('[data-action=look-worn]').isDisabled())) await fail('It can’t be logged twice the same day');
 await page.locator('#lsc-aesthetic').selectOption('7');
 await noSideways('Look');
+// Study it with Claude: same look, an analysis brief with no picture rules.
+await page.locator('[data-action=study-from-outfit]').click();
+await dialog.locator('[data-testid=fs-ready]').waitFor();
+if (!/No shoes in the look/.test(await dialog.locator('[data-testid=fs-ready]').innerText())) await fail('The checklist notices there are no shoes');
+await shot('study-setup');
+await dialog.locator('[data-action=fs-create][data-to=claude]').click();
+await page.locator('textarea.brief').waitFor({ state: 'attached' });
+const cbrief = await page.locator('textarea.brief').inputValue();
+if (!/Don't make images/.test(cbrief) || /Rules for renders/.test(cbrief)) await fail('The Claude brief asks for analysis, not renders');
+if (!(await dialogText()).includes('new Claude chat')) await fail('The steps name Claude');
+await page.keyboard.press('Escape');
 
 /* ---------- The data survives a reload ---------- */
 await page.goto(`${url}#g-KN-03`);

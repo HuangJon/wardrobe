@@ -34,8 +34,8 @@ export function studioScreen() {
     </section>
     <section class="panel pad stack">
       <h2>Focused study</h2>
-      <p class="small">A few pieces, their photos at full size, and one question. Usually started from an outfit idea; you can also pick pieces here.</p>
-      <button type="button" class="btn" data-action="new-focused">New focused study</button>
+      <p class="small">Build a look, then ask one clear question about it. Open any look and tap “Study this look”, or start a new one here.</p>
+      <div class="row wrap gap8"><button type="button" class="btn" data-action="new-focused">Build a look to study</button><a class="btn" href="#looks">Pick a saved look</a></div>
     </section>
     <section class="panel pad stack">
       <h2>Bring a reply back</h2>
@@ -156,21 +156,21 @@ export async function makeFiles(f, specs = []) {
 }
 
 export function drawReady() {
-  const f = A.form;
+  const f = A.form, who = f.audience === 'claude' ? 'Claude' : 'ChatGPT';
   const canShare = !A.preview && f.files.length && navigator.canShare?.({ files: f.files.map(x => new File([x.blob], x.name, { type: 'image/jpeg' })) });
   openSheet(`<div class="sheet">${sheetHead(f.code || 'Overview')}
     <div class="sheet-body">
       <ol class="steps">
-        <li><b>Copy the brief</b> and paste it into a new ChatGPT chat.
+        <li><b>Copy the brief</b> and paste it into a new ${who} chat${f.audience === 'claude' ? ' (your Fashion project is best)' : ''}.
           <div class="row wrap gap8"><button type="button" class="btn primary" data-action="copy-brief">Copy the brief</button></div>
           <details><summary class="small">See the brief</summary><textarea class="brief" readonly rows="10" aria-label="The brief">${esc(f.brief)}</textarea></details></li>
-        <li><b>Attach the images</b> to the same message.
+        <li><b>Attach the images</b> to the same message, in their numbered order.
           ${f.progress ? `<p class="small" role="status">${esc(f.progress)}</p>` : ''}
           ${f.files.length ? `<div class="sheet-files" data-testid="ov-files">${f.files.map(x => `<a class="sheet-file" href="${x.url}" download="${esc(x.name)}" target="_blank" rel="noopener"><img src="${x.url}" alt="${esc(x.name)}"><span class="tiny">${esc(x.name)}</span></a>`).join('')}</div>` : ''}
-          <div class="row wrap gap8">${canShare ? '<button type="button" class="btn" data-action="share-files">Share to ChatGPT…</button>' : ''}
+          <div class="row wrap gap8">${canShare ? '<button type="button" class="btn" data-action="share-files">Share to ${who}…</button>' : ''}
             <button type="button" class="btn" data-action="download-files" ${f.files.length ? '' : 'disabled'}>Download all (.zip)</button></div>
           <p class="tiny muted">Tap an image to save it on its own.</p></li>
-        <li><b>When ChatGPT replies,</b> paste the whole reply back here.
+        <li><b>When ${who} replies,</b> paste the whole reply back here.
           <button type="button" class="btn" data-action="open-import-reply" data-study="${esc(f.code || '')}">Paste the reply</button></li>
       </ol>
     </div></div>`);
@@ -178,7 +178,7 @@ export function drawReady() {
 registerSheet('overview', () => drawOverview());
 
 actions['copy-brief'] = async () => {
-  try { await navigator.clipboard.writeText(A.form.brief); toast('Brief copied. Paste it into ChatGPT.'); } catch {
+  try { await navigator.clipboard.writeText(A.form.brief); toast(`Brief copied. Paste it into ${A.form.audience === 'claude' ? 'Claude' : 'ChatGPT'}.`); } catch {
     const t = document.querySelector('textarea.brief');
     t?.closest('details')?.setAttribute('open', '');
     t?.select();
@@ -204,15 +204,14 @@ actions['download-files'] = async () => {
 export function reopenStudyFiles(code) {
   const s = studyByCode(code);
   if (!s) return;
-  A.form = { stage: 'making', code, brief: s.brief, files: [], progress: 'Making the images…' };
+  A.form = { stage: 'making', code, brief: s.brief, files: [], progress: 'Making the images…', audience: s.snapshot?.audience };
   openChild({ kind: 'overview' }, drawReady);
   makeFiles(A.form, s.snapshot?.files || []);
 }
 
 /* ---------- Bringing a reply back ---------- */
 export function openImportReply(studyCode = '') {
-  A.form = { text: '', parsed: null, plan: null, error: '', studyCode, renders: [] };
-  openChild({ kind: 'reply' }, drawReply);
+  openChild({ kind: 'reply' }, drawReply, { text: '', parsed: null, plan: null, error: '', studyCode, renders: [] });
 }
 async function check() {
   const f = A.form;

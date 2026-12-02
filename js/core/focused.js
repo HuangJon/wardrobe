@@ -10,6 +10,15 @@ import { describeReading } from './overview.js';
 
 export const FOCUSED_PER_SHEET = 6;
 export const LIMIT = 10;
+/** Ready-made questions. Each sets the kind of study and what to ask for back. */
+export const QUESTIONS = {
+  ways: { type: 'B', label: 'Best way to wear it', text: 'Show 2 or 3 ways to wear this look on me (tucks, layering, proportions) and say which balances best, and why.', want: '2 or 3 variants' },
+  ab: { type: 'A', label: 'Change one thing', text: 'Which works better on me, A or B? Change only the one thing below.', want: '2 variants, identical except for the one change' },
+  missing: { type: 'C', label: 'What’s missing?', text: 'What would complete this look? Suggest one or two pieces I don’t own, show them labelled NEW, and say what each adds.', want: '2 or 3 variants' },
+  own: { type: null, label: 'My own question', text: '', want: '' },
+};
+const PURPOSE = { fit: 'how it really sits on me', flat_lay: 'its true shape laid flat', product: 'construction, shape and colour', retailer: 'construction, shape and colour', outfit: 'how I’ve worn it', inspiration: 'mood only, not a piece', render: 'an earlier render; never use it as proof of anything' };
+
 export const STUDY_TYPES = {
   A: 'Controlled: change one thing, keep everything else the same',
   B: 'Only pieces I own',
@@ -25,6 +34,10 @@ export function planFocusedFiles(refs, body, { sendAs = 'auto', bodyOnSheet = fa
   const total = refs.length + (bodyOnSheet ? (body.length ? 1 : 0) : body.length);
   const mode = sendAs === 'auto' ? (refs.length + body.length > LIMIT ? 'sheets' : 'individual') : sendAs;
   const files = [];
+  if (body.length) {
+    if (bodyOnSheet) files.push({ kind: 'sheet', body: true, name: 'BODY_sheet.jpg', title: 'BODY · body reference', refs: body.map(a => ({ asset: a, garmentIds: [], view: null })) });
+    else files.push(...body.map(a => ({ kind: 'photo', body: true, name: `BODY_${a.ref_id}.jpg`, refs: [{ asset: a, garmentIds: [], view: null }] })));
+  }
   const single = r => ({ kind: 'photo', name: `${r.asset.ref_id}_${r.garmentIds.join('-') || 'photo'}${r.view ? `_${r.view}` : ''}.jpg`, refs: [r] });
   if (mode === 'individual' || mode === 'both') files.push(...refs.map(single));
   if (mode === 'sheets' || mode === 'both') {
@@ -37,10 +50,8 @@ export function planFocusedFiles(refs, body, { sendAs = 'auto', bodyOnSheet = fa
       files.push({ kind: 'sheet', name: `SHEET-${n}_${ids.join('-').slice(0, 60)}.jpg`, title: `SHEET-${n} · ${ids.join(', ')}`, refs: part });
     }
   }
-  if (body.length) {
-    if (bodyOnSheet) files.push({ kind: 'sheet', body: true, name: 'BODY_sheet.jpg', title: 'BODY · body reference', refs: body.map(a => ({ asset: a, garmentIds: [], view: null })) });
-    else files.push(...body.map(a => ({ kind: 'photo', body: true, name: `BODY_${a.ref_id}.jpg`, refs: [{ asset: a, garmentIds: [], view: null }] })));
-  }
+  // Number every file so the brief can say what each one is for.
+  files.forEach((f, i) => { f.n = i + 1; f.name = `${String(i + 1).padStart(2, '0')}_${f.name}`; });
   const count = files.length;
   return { mode, files, count, over: count > LIMIT, total };
 }
@@ -58,7 +69,7 @@ export function referenceConfidence(pieces, aspirational) {
  * The brief. pieces: [{ g, refs, item }] where item is the outfit item (role, styling, simulated
  * length) when the study came from an outfit idea.
  */
-export function focusedBrief({ code, date, version, type, question, variable, pieces, aspirational, plan, confidence, data }) {
+export function focusedBrief({ code, date, version, type, question, variable, pieces, aspirational, plan, confidence, data, audience = 'chatgpt', want = '' }) {
   const cm = mm => `${Number((mm / 10).toFixed(1))} cm`;
   const inch = mm => `${Number((mm / 25.4).toFixed(1))}″`;
   const lines = pieces.map(({ g, refs, item }) => {
@@ -74,7 +85,30 @@ export function focusedBrief({ code, date, version, type, question, variable, pi
     out.push(refs.length ? `  Photos: ${refs.map(x => `${x.asset.ref_id} (${PHOTO_TYPES[x.asset.type] || x.asset.type}${x.view ? `, ${VIEWS[x.view] || x.view}` : ''})`).join(', ')}` : '  Photos: NONE. Work from the description and measurements, mark it approximate, and say so in limitations.');
     return out.join('\n');
   });
-  const fileLines = plan.files.map(f => `- ${f.name}${f.kind === 'sheet' ? `: ${f.refs.map(r => `${r.asset.ref_id}${r.garmentIds.length ? ` (${r.garmentIds.join(', ')})` : ''}`).join(', ')}` : ''}`);
+  const nameOf = id => data.garments.find(g => g.catalogue_id === id)?.name || '';
+  const what = r => (r.garmentIds.length ? `${r.garmentIds.map(id => `${id} ${nameOf(id)}`).join(' + ')}, ${VIEWS[r.view] || PHOTO_TYPES[r.asset.type] || 'photo'}` : 'me');
+  const fileLines = plan.files.map(f => {
+    if (f.body && f.kind === 'photo') return `Image ${f.n} (${f.name}): this is me, body reference ${f.refs[0].asset.ref_id}. Use it for my proportions and build.`;
+    if (f.body) return `Image ${f.n} (${f.name}): a sheet of my body reference photos (${f.refs.map(r => r.asset.ref_id).join(', ')}). Use them for my proportions and build.`;
+    if (f.kind === 'photo') { const r = f.refs[0]; return `Image ${f.n} (${f.name}): ${r.asset.ref_id}, ${what(r)}. Use it for ${PURPOSE[r.asset.type] || 'reference'}.`; }
+    return `Image ${f.n} (${f.name}): a sheet of ${f.refs.length} photos, labelled under each: ${f.refs.map(r => `${r.asset.ref_id} (${r.garmentIds.join(', ')})`).join(', ')}.`;
+  });
+  const missingPhotos = pieces.filter(p => !p.refs.length).map(p => p.g.catalogue_id);
+  const forClaude = audience === 'claude';
+  const asks = forClaude
+    ? `What I want back
+- Don't make images. Read the photos and measurements: proportions, how the pieces relate on my build, what to try physically, and anything I should measure first.
+- Say what's established (my measurements, my fit photos) and what's a hypothesis.`
+    : `What I want back
+- ${want || '2 or 3 variants'}. Full length, front view, plain light background, the same framing and pose for every variant.
+- Use image 1${plan.files[0]?.body ? '' : ' (if it is me)'} as me; take each piece from its own images above and nothing else.${missingPhotos.length ? `\n- No photo for ${missingPhotos.join(', ')}: draw it from the description, mark it approximate.` : ''}
+
+Rules for renders
+- Use only the pieces above. Never substitute or invent a piece; if a piece lacks a photo, mark it approximate.
+- Label every image "CONCEPT RENDER · ${code}" with the variant label.
+- Lengths marked SIMULATED aren't altered yet: show them, but say they're simulated.
+- List the pieces under every outfit (headwear, base, mid, outer, trousers, footwear, accessories).
+- A render shows a look, never proof of fit.`;
   return `FORM · Focused study · ${code}
 Exported ${date} from the FORM app (${version}). Study type ${type}: ${STUDY_TYPES[type]}. Reference confidence: ${confidence}.
 
@@ -84,19 +118,14 @@ ${type === 'A' ? `\nThe one thing to change\n${variable || '(not set)'}\nKeep po
 Pieces
 ${lines.join('\n')}
 ${aspirational.length ? `\nNot owned (label clearly as NEW / aspirational)\n${aspirational.map(a => `- ${a}`).join('\n')}\n` : ''}
-Attached (${plan.count} image${plan.count === 1 ? '' : 's'})
-${fileLines.join('\n')}
-Each photo is named by its reference ID${plan.files.some(f => f.kind === 'sheet') ? '; on sheets the label under each photo gives it' : ''}. My own fit photos show how a piece really sits on me and outrank product photos. Body reference photos are me; use them for proportions, never earlier renders.
+Images, in the order attached (${plan.count})
+${plan.count ? fileLines.join('\n') : 'None attached. Work from the descriptions and measurements, and say what that limits.'}
+My own fit photos outrank product photos. ${plan.files.some(f => f.body) ? 'Body reference photos are me; use them for proportions, never earlier renders.' : 'There is no body photo of me, so proportions are approximate.'}
 
-Rules for renders
-- Use only the pieces above. Never substitute or invent a piece; if a piece lacks a photo, mark it approximate.
-- Label every image "CONCEPT RENDER · ${code}" with the variant label.
-- Lengths marked SIMULATED aren't altered yet: show them, but say they're simulated.
-- List the pieces under every outfit (headwear, base, mid, outer, trousers, footwear, accessories).
-- A render shows a look, never proof of fit.
+${asks}
 
 What to send back
-${replyFormat(code, { focused: true })}
+${replyFormat(code, { focused: true, author: audience })}
 `;
 }
 

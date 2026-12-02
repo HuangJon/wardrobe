@@ -48,6 +48,7 @@ const APP_FILES = [
   './js/ui/looks.js',
   './js/ui/measure-form.js',
   './js/ui/photos.js',
+  './js/ui/picker.js',
   './js/ui/prefs.js',
   './js/ui/restore.js',
   './js/ui/settings.js',

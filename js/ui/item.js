@@ -32,7 +32,18 @@ function photos(g) {
         <span class="grow small">${esc(PHOTO_TYPES[a.type] || a.type)}${others(a).length ? ` · also shows ${others(a).map(id => `<a href="#g-${esc(id)}">${esc(id)}</a>`).join(', ')}` : ''}
         <span class="tiny muted block">${a.ingestion_state === 'failed' ? 'Upload didn’t finish' : a.ingestion_state === 'uploading' ? 'Uploading…' : 'File not added yet'}${a.source_url ? ` · ${esc(a.source_url)}` : ''}</span></span>
         ${a.ingestion_state === 'uploading' ? '' : pickPhotos({ assetId: a.id, multiple: false, label: 'Add the file', cls: 'btn small' })}</div>`).join('')}</div>` : ''}
+    ${viewSlots(g, items)}
     ${pickPhotos({ garmentId: g.id, label: ready.length ? 'Add more photos' : 'Add photos' })}`;
+}
+
+/** The standard views, so it's obvious which photos a piece still needs. One tap opens the camera for that view. */
+const WANTED = [['front', 'Front'], ['back', 'Back'], ['fit', 'On me'], ['label', 'Label'], ['detail', 'Detail']];
+function viewSlots(g, items) {
+  const have = new Set(items.filter(x => x.a.ingestion_state === 'ready').map(x => x.l.view));
+  const missing = WANTED.filter(([k]) => !have.has(k));
+  if (!missing.length) return '';
+  return `<div class="view-slots" data-testid="view-slots"><span class="tiny muted">Still to photograph</span>
+    <div class="chips scroll">${missing.map(([k, label]) => pickPhotos({ garmentId: g.id, multiple: false, view: k, label, cls: 'chip view-chip', icon: ICON.camera })).join('')}</div></div>`;
 }
 
 function facts(g) {

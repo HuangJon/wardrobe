@@ -1,16 +1,15 @@
 /** Today's outfit: a photo (or not) and the pieces in it. That's the wear log. */
 import { A, actions, changes, inputs, render } from './state.js';
 import { esc, svg, ICON, openSheet, openChild, sheetHead, closeSheet, failed, toast, today, fmtDate, registerSheet } from './dom.js';
-import { compareIds, uuid } from '../core/ids.js';
+import { uuid } from '../core/ids.js';
 import { fmtMoney } from '../core/units.js';
 import { wearStats, coverage, toTag, recentSets, tagSuggestions, wearWrites, retagWrites, piecesByEvent } from '../core/wear.js';
-import { matchesQuery } from '../core/search.js';
+import { openPicker } from './picker.js';
 import { preparePhoto, photoImg, showPhotos } from './images.js';
 import { storeNewPhoto } from './photos.js';
 
 const d = () => A.repo.data;
 const gById = id => d().garments.find(g => g.id === id);
-const pickable = () => d().garments.filter(g => !g.deleted && (g.status === 'owned' || g.status === 'arriving')).sort((a, b) => compareIds(a.catalogue_id, b.catalogue_id));
 
 /* ---------- Starting points ---------- */
 actions['outfit-photo'] = () => { const el = document.getElementById('outfitInput'); el.value = ''; el.click(); };
@@ -26,8 +25,7 @@ changes['outfit-picked'] = async el => {
 function openOutfit({ prep = null, event = null }) {
   const chosen = event ? (piecesByEvent(d()).get(event.id) || []) : [];
   const day = event?.worn_on || (prep?.capturedOn && prep.capturedOn <= today() ? prep.capturedOn : today());
-  A.form = { prep, event, day, note: event?.note || '', chosen: new Set(chosen), q: '' };
-  openChild({ kind: 'outfit' }, drawOutfit);
+  openChild({ kind: 'outfit' }, drawOutfit, { prep, event, day, note: event?.note || '', chosen: new Set(chosen), q: '' });
 }
 registerSheet('outfit', () => drawOutfit());
 
@@ -41,8 +39,6 @@ function drawOutfit() {
     : f.event?.asset_id ? (() => { const a = d().assets.find(x => x.id === f.event.asset_id); return a ? `<div class="outfit-pic">${photoImg(a.object_key, 'Outfit photo')}</div>` : ''; })() : '';
   const sugg = tagSuggestions(d(), t).filter(g => !f.chosen.has(g.id));
   const sets = f.event ? [] : recentSets(d(), 3);
-  const q = f.q.trim().toLowerCase();
-  const found = q ? pickable().filter(g => !f.chosen.has(g.id) && matchesQuery(g, q)).slice(0, 12) : [];
   const n = f.chosen.size;
   const hasPhoto = Boolean(f.prep || f.event?.asset_id);
   const label = f.event ? (n ? `Save ${n} piece${n === 1 ? '' : 's'}` : 'Leave it to tag later')
@@ -54,8 +50,7 @@ function drawOutfit() {
       ${n ? `<div class="stack tight"><span class="flabel">In this outfit</span><div class="chips wrap" data-testid="outfit-chosen">${[...f.chosen].map(gById).filter(Boolean).map(g => chip(g, true)).join('')}</div></div>` : ''}
       ${sets.length ? `<div class="stack tight"><span class="flabel">Same as</span>${sets.map((s, i) => `<button type="button" class="btn small same-as" data-action="outfit-same" data-i="${i}">${esc(fmtDate(s.event.worn_on))} · ${esc(s.garmentIds.map(id => gById(id)?.catalogue_id).filter(Boolean).join(' + '))}</button>`).join('')}</div>` : ''}
       ${sugg.length ? `<div class="stack tight"><span class="flabel">Worn lately</span><div class="chips wrap">${sugg.map(g => chip(g, false)).join('')}</div></div>` : ''}
-      <label class="search">${svg(ICON.search)}<input id="outfitSearch" type="search" placeholder="Find a piece by ID, name or colour" value="${esc(f.q)}" data-input="outfit-q" enterkeyhint="search" aria-label="Find a piece"></label>
-      ${found.length ? `<div class="chips wrap" data-testid="outfit-found">${found.map(g => chip(g, false)).join('')}</div>` : q ? '<p class="tiny muted">Nothing matches.</p>' : ''}
+      <button type="button" class="btn" data-action="outfit-pick">${svg(ICON.search)} Choose pieces</button>
       <label class="f"><span>Note (optional)</span><input id="outfitNote" maxlength="200" value="${esc(f.note)}" data-input="outfit-note" placeholder="Dinner, rain, office"></label>
       ${hasPhoto ? '<p class="tiny muted">The photo is kept as an outfit photo; it never counts as how a piece fits.</p>' : ''}
     </div>
@@ -68,12 +63,10 @@ actions['outfit-toggle'] = el => { const s = A.form.chosen; if (s.has(el.dataset
 actions['outfit-same'] = el => { const s = recentSets(d(), 3)[Number(el.dataset.i)]; for (const id of s.garmentIds) if (gById(id) && !gById(id).deleted) A.form.chosen.add(id); drawOutfit(); };
 changes['outfit-day'] = el => { if (el.value) A.form.day = el.value; drawOutfit(); };
 inputs['outfit-note'] = el => { A.form.note = el.value; };
-inputs['outfit-q'] = el => {
-  A.form.q = el.value;
-  drawOutfit();
-  const box = document.getElementById('outfitSearch');
-  if (box) { box.focus(); box.setSelectionRange(box.value.length, box.value.length); }
-};
+actions['outfit-pick'] = () => openPicker({
+  title: 'What are you wearing?', selected: [...A.form.chosen],
+  done: ids => { A.form.chosen = new Set(ids); drawOutfit(); },
+});
 
 actions['outfit-save'] = async () => {
   const f = A.form, ids = [...f.chosen];

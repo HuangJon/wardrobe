@@ -9,10 +9,10 @@ const TEXT = ['name', 'brand', 'size_label', 'colour', 'season', 'product_url', 
 
 export function openGarmentForm({ id = null, category = null } = {}) {
   const g = id ? A.repo.data.garments.find(x => x.id === id) : null;
-  A.form = g
+  const form = g
     ? { ...Object.fromEntries(TEXT.map(k => [k, g[k] || ''])), category: g.category, status: g.status, qty: String(g.qty || 1), price: g.price_cents != null ? String(g.price_cents / 100) : '', year: g.year ? String(g.year) : '' }
     : { ...Object.fromEntries(TEXT.map(k => [k, ''])), category: category || 'TE', status: 'owned', qty: '1', price: '', year: String(new Date().getFullYear()), verification: 'Confirmed' };
-  openChild({ kind: 'garment', id: g?.id || null }, draw);
+  openChild({ kind: 'garment', id: g?.id || null }, draw, form);
 }
 
 function problems() {
