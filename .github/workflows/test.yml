@@ -27,6 +27,13 @@ jobs:
         run: npm run test:db
       - run: npx playwright install --with-deps chromium
       - run: npm run test:smoke
+      - name: Keep a screenshot of any failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: smoke-failure
+          path: smoke-failure.png
+          if-no-files-found: ignore
 
   # Applies new database migrations: the test branch to the staging project (fake data only),
   # main to the live project. Only after every test above passed, and only if the keys are set.

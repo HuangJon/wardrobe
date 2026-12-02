@@ -8,3 +8,4 @@ shots/
 exports/
 .env*
 supabase/.temp/
+smoke-failure.png
