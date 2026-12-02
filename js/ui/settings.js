@@ -36,6 +36,11 @@ export function settingsScreen() {
         <button type="button" class="btn" data-action="export-json">Records only (.json)</button></div>
       <p class="tiny muted" id="backupProgress" role="status"></p>
     </section>
+    <section class="panel pad stack" aria-labelledby="rs">
+      <h2 id="rs">Restore from a backup</h2>
+      <p class="small">Choose a full backup .zip. You’ll see what it would add before anything is saved. Nothing already here is changed or removed.</p>
+      <button type="button" class="btn" data-action="restore-pick">${svg(ICON.upload)} Choose a backup</button>
+    </section>
     ${A.preview ? `<section class="panel pad stack"><h2>Preview</h2><p class="small">This preview uses made-up pieces and keeps changes on this device only.</p><button type="button" class="btn" data-action="preview-reset">Start over with the example pieces</button></section>`
       : '<button type="button" class="btn" data-action="sign-out">Sign out</button>'}
     <p class="tiny muted center">Version ${esc(APP_VERSION)}</p>`;
@@ -76,7 +81,6 @@ function storage() {
 }
 
 actions['backup-zip'] = async el => {
-  if (A.preview) { toast('Saving files works in the real app.'); return; }
   const out = document.getElementById('backupProgress');
   el.disabled = true;
   try {

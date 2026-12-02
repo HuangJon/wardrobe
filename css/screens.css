@@ -123,3 +123,7 @@ div.outfit-pic { position:relative; aspect-ratio:3/4 } div.outfit-pic img { posi
 .wear-banner { gap:12px }
 .wrap-thumbs { flex-wrap:wrap }
 .chip[aria-pressed="true"] .muted { color:inherit; opacity:.75 }
+.restore-table { width:100%; border-collapse:collapse; font-size:.9rem }
+.restore-table th { font-size:.75rem; font-weight:600; color:var(--muted); text-align:left; padding:0 0 6px }
+.restore-table td { padding:7px 0; border-top:1px solid var(--line) }
+.restore-table td:nth-child(n+2), .restore-table th:nth-child(n+2) { text-align:right; width:5.5em; font-variant-numeric:tabular-nums }

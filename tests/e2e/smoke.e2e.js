@@ -363,6 +363,36 @@ await page.goto(`${url}#closet`);
 await page.locator('.progress').waitFor();
 await shot('closet-after');
 
+/* ---------- Back up, then restore on a fresh device ---------- */
+await page.goto(`${url}#settings`);
+const [dl] = await Promise.all([page.waitForEvent('download', { timeout: 30000 }), page.locator('[data-action=backup-zip]').click()]);
+const zipPath = '/tmp/form-smoke-backup.zip';
+await dl.saveAs(zipPath);
+const fresh = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, reducedMotion: 'reduce' });
+fresh.on('pageerror', e => errors.push(`fresh: ${e.message}`));
+await fresh.goto(`${url}#settings`);
+const freshDialog = fresh.locator('dialog[open]');
+const [rfc] = await Promise.all([fresh.waitForEvent('filechooser'), fresh.locator('[data-action=restore-pick]').click()]);
+await rfc.setFiles(zipPath);
+await fresh.locator('[data-testid=restore-summary]').waitFor({ timeout: 20000 });
+const restoreText = (await freshDialog.textContent()).replace(/\s+/g, ' ');
+const piecesRow = await fresh.locator('[data-testid=restore-summary] tr', { hasText: 'Pieces' }).first().locator('td').allInnerTexts();
+if (!(Number(piecesRow[1]) >= 1)) await fail(`New pieces would be added: ${piecesRow.join(' | ')}`);
+if (!/match their checksum/.test(restoreText) || /don’t and come back/.test(restoreText)) await fail('Every photo matches its checksum');
+if (!/Add \d+ entries and \d+ photos/.test(await freshDialog.locator('.sheet-foot .btn.primary').innerText())) await fail('The button says what will be added');
+await fresh.screenshot({ path: process.env.SHOTS ? `${process.env.SHOTS}/restore-dry-run-light.png` : '/tmp/restore.png', fullPage: false });
+await freshDialog.locator('.sheet-foot .btn.primary').click();
+await fresh.locator('dialog[open]').waitFor({ state: 'detached', timeout: 60000 }).catch(() => {});
+await fresh.goto(`${url}#g-KN-03`);
+await fresh.getByRole('heading', { name: 'Test cardigan' }).waitFor({ timeout: 20000 });
+await fresh.goto(`${url}#g-TR-01`);
+await eventually(async () => fresh.locator('.pic-hero img').evaluate(i => i.complete && i.naturalWidth === 1200).catch(() => false), 'Restored photos show', 20);
+await fresh.goto(`${url}#settings`);
+const [rfc2] = await Promise.all([fresh.waitForEvent('filechooser'), fresh.locator('[data-action=restore-pick]').click()]);
+await rfc2.setFiles(zipPath);
+await fresh.locator('[data-testid=restore-summary]').waitFor({ timeout: 20000 });
+if ((await freshDialog.locator('.sheet-foot .btn.primary').innerText()).trim() !== 'Nothing to add') await fail('Restoring twice adds nothing');
+
 await browser.close();
 if (errors.length) await fail(`Page errors:\n${errors.join('\n')}`);
 console.log('Smoke test passed');

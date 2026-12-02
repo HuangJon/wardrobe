@@ -7,6 +7,7 @@ import { settingsScreen } from './ui/settings.js';
 import { studioScreen, studyScreen } from './ui/studio.js';
 import './ui/focused.js';
 import './ui/wear.js';
+import './ui/restore.js';
 import { signInView } from './ui/account.js';
 import { openGarmentForm } from './ui/garment-form.js';
 import { openAddMenu } from './ui/photos.js';
