@@ -66,6 +66,7 @@ function waitingRow(a, others) {
     ${a.ingestion_state === 'uploading' ? '' : pickPhotos({ assetId: a.id, multiple: false, label: fetchable(a) ? 'Add file' : 'Add the file', cls: 'btn small' })}</div>`;
 }
 /** "Open on example.com", or "Open the shop’s image" for a shop's image server, instead of a long address. */
+const hostName = u => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch { return 'the shop'; } };
 export function siteName(url) {
   let host = '';
   try { host = new URL(url).hostname.replace(/^www\./, ''); } catch { return 'Open the link'; }
@@ -137,7 +138,7 @@ function facts(g) {
     ['Made of', g.materials], ['Measurements from', g.measurement_source], ['Bought from', g.bought_from], ['Product code', g.product_code],
   ].filter(([, v]) => v);
   return `<dl class="facts">${rows.map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join('')}
-    ${g.product_url ? `<div><dt>Product page</dt><dd><a href="${esc(/^https?:\/\//i.test(g.product_url) ? g.product_url : '#')}" target="_blank" rel="noopener noreferrer">Open</a></dd></div>` : ''}
+    ${g.product_url ? `<div><dt>Product page</dt><dd><a href="${esc(/^https?:\/\//i.test(g.product_url) ? g.product_url : '#')}" target="_blank" rel="noopener noreferrer">${/^https?:\/\//i.test(g.product_url) ? `Open on ${esc(hostName(g.product_url))}` : 'Open'}</a></dd></div>` : ''}
   </dl>${g.notes ? `<p class="small notes">${esc(g.notes)}</p>` : ''}`;
 }
 
@@ -218,6 +219,7 @@ export function itemScreen(catalogueId) {
     <div class="stack tight">
       <h1 class="detail-title">${esc(g.name)}</h1>
       ${g.product_name && g.product_name !== g.name ? `<p class="small muted product-name" data-testid="product-name">${esc(g.product_name)}</p>` : ''}
+      ${/^https?:\/\//i.test(g.product_url || '') ? `<a class="small product-link" href="${esc(g.product_url)}" target="_blank" rel="noopener noreferrer" data-testid="product-link">Product page on ${esc(hostName(g.product_url))}</a>` : ''}
       <div class="row wrap gap6"><span class="pill">${esc(STATUSES[g.status])}</span>${gaps.map(k => `<span class="pill warn">${esc(GAPS[k])}</span>`).join('')}</div>
       ${(g.tags || []).length ? `<div class="row wrap gap6" data-testid="item-tags">${g.tags.map(t => `<button type="button" class="chip small-chip vibe" data-action="closet-by-tag" data-tag="${esc(t)}">${esc(t)}</button>`).join('')}</div>` : ''}
       ${g.status === 'owned' || g.status === 'arriving' || g.status === 'to_sell' ? wearLine(g) : ''}

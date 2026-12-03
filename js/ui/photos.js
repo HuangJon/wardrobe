@@ -224,7 +224,7 @@ function drawPhoto() {
           <div><dt>Same item?</dt><dd><select id="phMatch" data-change="ph-match" aria-label="Is it the exact item"><option value="">Not sure</option>${Object.entries(MATCH).map(([k, v]) => `<option value="${k}" ${a.match === k ? 'selected' : ''}>${v}</option>`).join('')}</select></dd></div>` : ''}
         ${a.type === 'body' ? `<div><dt>Editing canvas</dt><dd><label class="check"><input type="checkbox" id="phCanvas" data-change="ph-canvas" ${a.canvas ? 'checked' : ''}><span>Use as the body for renders</span></label></dd></div>` : ''}
         ${a.viewing_bytes ? `<div><dt>Stored</dt><dd>${esc(fmtBytes((a.viewing_bytes || 0) + (a.thumb_bytes || 0)))} · ${a.width}×${a.height}</dd></div>` : ''}
-        ${a.source_url ? `<div><dt>From</dt><dd class="wrap-any">${esc(a.source_url)}</dd></div>` : ''}
+        ${a.source_url ? `<div><dt>From</dt><dd class="wrap-any">${/^https?:\/\//i.test(a.source_url) ? `<a href="${esc(a.source_url)}" target="_blank" rel="noopener noreferrer" data-testid="photo-source">Open on ${esc(hostOf(a.source_url))}</a>` : esc(a.source_url)}</dd></div>` : ''}
       </dl>
       <div class="stack tight"><span class="flabel">Shows</span>
         <div class="chips">${shows.map(({ l, g }) => `<span class="chip on"><a href="#g-${esc(g.catalogue_id)}">${esc(g.catalogue_id)}</a> ${esc(g.name)}${l.view ? ` · ${esc(VIEWS[l.view] || l.view)}` : ''}<button type="button" class="x" data-action="ph-unlink" data-id="${l.id}" aria-label="Remove ${esc(g.catalogue_id)} from this photo">×</button></span>`).join('') || '<span class="tiny muted">No piece</span>'}</div>

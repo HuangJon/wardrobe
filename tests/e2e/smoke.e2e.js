@@ -801,6 +801,12 @@ await eventually(async () => !(await page.locator('[data-testid=same-prompt]').c
 /* ---------- The wishlist ---------- */
 await page.goto(`${url}#g-BG-02`);
 await page.locator('[data-testid=wish-panel]').waitFor();
+await page.locator('[data-action=edit-garment]').first().click();
+await dialog.locator('#gf-product_url').fill('https://www.shop.example/made-up-tote');
+await dialog.locator('#gf-product_url').blur();
+await save();
+await page.keyboard.press('Escape');
+await eventually(async () => (await page.locator('[data-testid=product-link]').innerText().catch(() => '')) === 'Product page on shop.example', 'The product page is a link under the name');
 if (!/Add from the size chart/.test(await page.locator('[data-testid=wish-panel]').innerText())) await fail('With no measurements, Will it fit? asks for the size chart');
 await shot('wishlist-piece');
 await page.locator('[data-testid=wish-try]').click();

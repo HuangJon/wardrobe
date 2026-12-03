@@ -55,7 +55,8 @@ export function auditRows(data, filter = {}) {
     return [g.catalogue_id, g.name, PREFIXES[g.category], STATUSES[g.status], g.brand, g.product_name, g.size_label, g.colour, g.season, g.materials, g.product_code, g.product_url, g.bought_from,
       g.price_cents != null ? (g.price_cents / 100).toFixed(2) : '', g.year, measuredText(g, data),
       ph.filter(x => x.a.ingestion_state === 'ready').map(photoText).join('; '),
-      ph.filter(x => x.a.ingestion_state !== 'ready' && x.a.source_url).map(photoText).join('; '),
+      // Waiting links go in whole, so they can be checked before they're saved.
+      ph.filter(x => x.a.ingestion_state !== 'ready' && x.a.source_url).map(x => `${photoText(x)} <${x.a.source_url}>`).join('; '),
       ev.gaps.join('; '), g.notes, g.raw_measurements_text, g.verification];
   });
 }
@@ -70,6 +71,7 @@ Check for:
 - Possible duplicates: two rows that are probably the same real piece${filter.group || filter.brand || filter.gapsOnly ? ' (this is only part of my wardrobe, so only within this table)' : ''}.
 - Values that look wrong: a measurement that doesn't fit its name (a waist the length of an inseam), sizes or colours that disagree with the name or notes, a product link or name for a different product, materials that don't add up to 100%.
 - Facts you can find for the exact product: official product name, materials, product code, product link, and the size chart for my size.
+- Waiting photo links (in "Photo links waiting", full address in <>): say in Findings if one isn't the exact product, is a different colour or size, or is a model photo marked as a product photo. Name it by its REF ID.
 - Photos: compare what each piece has ("Photos stored", "Photo links waiting") with what it needs: 2–3 product photos of the exact item (front and back at least), and 1–2 of the exact item on a model, ideally in my size or close. Suggest better ones where they exist: a missing view, a sharper or larger image, a model in my size instead of another size, the brand's own photo instead of a resale one.
 
 Rules:

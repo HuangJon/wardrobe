@@ -29,7 +29,7 @@ test('the audit table has every current piece and wishlist, with measurements, p
   assert.equal(tr.Price, '273.00');
   assert.equal(tr.Measurements, 'Waist 78 cm (listed, all the way around, from Shop chart); Waist 70 cm (cinched)');
   assert.equal(tr['Photos stored'], 'REF-0003: On a model, front, model 174 cm size 46, shop.example');
-  assert.equal(tr['Photo links waiting'], 'REF-0004: Shop product photo, back, shop.example');
+  assert.equal(tr['Photo links waiting'], 'REF-0004: Shop product photo, back, shop.example <https://shop.example/q.jpg>');
   assert.match(tr.Missing, /No photo of it on you/);
   const back = parseCsv(auditCsv(data));
   assert.equal(back[2][1], 'Wide trousers, "stripe"', 'commas and quotes survive');
@@ -42,6 +42,7 @@ test('the message asks for findings, fixes and better photos, and carries the ta
   assert.match(b, /ID,Problem,Suggested fix,How sure/);
   assert.match(b, /from REF-0005 upwards/);
   assert.match(b, /Suggest better ones/);
+  assert.match(b, /Name it by its REF ID/);
   assert.ok(b.trim().endsWith('```'), 'the table is the last thing');
 });
 
