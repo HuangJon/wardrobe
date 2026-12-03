@@ -8,7 +8,7 @@ const g = (id, catalogue_id, extra = {}) => ({ id, catalogue_id, name: `Made-up 
 function data() {
   return {
     garments: [
-      g('a', 'TR-02'), g('b', 'TR-01', { brand: 'Linea', size_label: '2', colour: 'Grey', materials: '100% Wool', product_code: 'X1', bought_from: 'Made-up Shop' }),
+      g('a', 'TR-02'), g('b', 'TR-01', { brand: 'Linea', size_label: '2', colour: 'Grey', materials: '100% Wool', product_code: 'X1', bought_from: 'Made-up Shop', product_name: 'MADE-UP WIDE TROUSERS' }),
       g('c', 'TE-01'), g('d', 'FW-01'), g('e', 'TR-03', { status: 'wishlist' }), g('f', 'TR-04', { deleted: true }),
     ],
     measurements: [{ id: 'm1', garment_id: 'b', dimension: 'waist', value_mm: 420, method: 'flat', evidence: 'physical', deleted: false }],
@@ -87,4 +87,10 @@ test('the ChatGPT brief lists each piece and what it lacks, and the reply is spl
   for (const h of Object.values(RESEARCH_HEADERS)) assert.ok(brief.includes(h));
   const reply = `Here you go.\n\n\`\`\`csv\n${RESEARCH_HEADERS.catalogue}\nTR-02,Made-up Co,46,Navy,,,\n\`\`\`\n\n\`\`\`csv\n${RESEARCH_HEADERS.measurements}\nTR-02,Waist,39,cm,laid flat,Listed,Size chart,,\nTR-02,Inseam,75,cm,crotch seam,Listed,Size chart,,\n\`\`\`\n\`\`\`\n${RESEARCH_HEADERS.references}\n\`\`\`\nSources: made-up page`;
   assert.deepEqual(researchBlocks(reply).map(b => [b.kind, b.rows]), [['catalogue', 1], ['measurements', 2]], 'an empty block is left out');
+});
+
+test('a branded piece without its official name is asked for it; an unbranded one is not', () => {
+  const d = data();
+  assert.ok(missingFor('facts', g('x', 'TE-09', { brand: 'Made-up Co', size_label: 'M', colour: 'Black', materials: 'Cotton', product_code: 'A1', bought_from: 'Shop' }), d).includes('product_name'));
+  assert.ok(!missingFor('facts', g('y', 'TE-10', { size_label: 'M' }), d).includes('product_name'));
 });

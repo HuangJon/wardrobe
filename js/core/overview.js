@@ -49,7 +49,7 @@ export function describeReading(dim, m) {
 
 function pieceLines(p, data) {
   const g = p.g;
-  const facts = [g.name, g.brand, g.size_label && `size ${g.size_label}`, g.colour, STATUSES[g.status].toLowerCase(), g.qty > 1 && `×${g.qty}`, g.season, g.materials && `made of ${g.materials}`, (g.tags || []).length && `vibes: ${g.tags.join(', ')}`].filter(Boolean).join(' · ');
+  const facts = [g.name, g.product_name && g.product_name !== g.name && `“${g.product_name}”`, g.brand, g.size_label && `size ${g.size_label}`, g.colour, STATUSES[g.status].toLowerCase(), g.qty > 1 && `×${g.qty}`, g.season, g.materials && `made of ${g.materials}`, (g.tags || []).length && `vibes: ${g.tags.join(', ')}`].filter(Boolean).join(' · ');
   const r = readings(data.measurements, g.id);
   const dims = [...new Set([...keyDimsFor(g.catalogue_id), ...dimsFor(g.catalogue_id)])].filter(d => r[d]);
   const ms = dims.map(d => describeReading(d, r[d].physical || r[d].listed));

@@ -316,6 +316,14 @@ test('who wrote a reply is chatgpt, claude or me; nothing else', async () => {
   });
 });
 
+test('official product name: kept up to 300 characters, longer refused', async () => {
+  await as(OWNER, async () => {
+    await apply({ insert: { garments: [{ catalogue_id: 'TR-78', category: 'TR', name: 'Zigzag pants', product_name: 'MADE-UP LINEN/COTTON ZIGZAG PANTS' }] } });
+    assert.equal((await db.query("select product_name from public.garments where catalogue_id = 'TR-78'")).rows[0].product_name, 'MADE-UP LINEN/COTTON ZIGZAG PANTS');
+  });
+  await as(OWNER, async () => { await refused(apply({ insert: { garments: [{ catalogue_id: 'TR-79', category: 'TR', name: 'Long', product_name: 'x'.repeat(301) }] } }), /product_name/); });
+});
+
 test('worn how on a measurement, and jobs that don’t apply to a piece: known values kept, others refused', async () => {
   await as(OWNER, async () => {
     await apply({ insert: { garments: [{ catalogue_id: 'TR-77', category: 'TR', name: 'Cinch trousers', not_needed: ['photo'] }] } });

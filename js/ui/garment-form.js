@@ -6,7 +6,7 @@ import { parseMoney } from '../core/units.js';
 import { STATUSES, LIMITS } from '../config/app.js';
 import { cleanTags, allTags } from '../core/tags.js';
 
-const TEXT = ['name', 'brand', 'size_label', 'colour', 'season', 'materials', 'product_url', 'product_code', 'bought_from', 'notes', 'verification'];
+const TEXT = ['name', 'product_name', 'brand', 'size_label', 'colour', 'season', 'materials', 'product_url', 'product_code', 'bought_from', 'notes', 'verification'];
 
 export function openGarmentForm({ id = null, category = null } = {}) {
   const g = id ? A.repo.data.garments.find(x => x.id === id) : null;
@@ -50,6 +50,7 @@ function draw() {
         : `<label class="f"><span>Category</span><select id="gfCat" data-change="gf-cat">${GROUPS.map(gr => `<optgroup label="${gr.label}">${gr.prefixes.map(px => `<option value="${px}" ${px === f.category ? 'selected' : ''}>${esc(PREFIXES[px])} (${px})</option>`).join('')}</optgroup>`).join('')}</select>
           <span class="tiny muted" id="gfNextId">It will be ${esc(A.repo.nextCatalogueId(f.category))}.</span></label>`}
       ${text('name', 'Name', `maxlength="${LIMITS.name}" placeholder="Wide pleated trousers" autocomplete="off"`)}
+      <span class="tiny muted">What you call it. Short names are easier to pick from a list.</span>
       <div class="grid2">${text('brand', 'Brand <span class="optional">(optional)</span>', `maxlength="${LIMITS.brand}" autocomplete="off"`)}${text('size_label', 'Size on label', `maxlength="${LIMITS.size}" autocomplete="off"`)}</div>
       <div class="grid2">${text('colour', 'Colour', `maxlength="${LIMITS.colour}"`)}${text('season', 'Season <span class="optional">(optional)</span>', `maxlength="${LIMITS.season}" placeholder="26FW"`)}</div>
       <label class="f"><span>Status</span><select id="gfStatus" data-change="gf-status">${Object.entries(STATUSES).map(([k, v]) => `<option value="${k}" ${k === f.status ? 'selected' : ''}>${v}</option>`).join('')}</select></label>
@@ -58,6 +59,7 @@ function draw() {
       ${tagField(f)}
       <div class="stack tight"><span class="flabel">Where it’s from</span>
         <div class="grid2">${text('bought_from', 'Bought from', 'maxlength="120" placeholder="Shop or seller"')}${text('product_code', 'Product code', 'maxlength="120" placeholder="Style no. or SKU"')}</div>
+        ${text('product_name', 'Official product name', 'maxlength="300" autocomplete="off" placeholder="Exactly as the brand or shop lists it"')}
         ${text('product_url', 'Product page', `type="url" inputmode="url" maxlength="${LIMITS.url}" placeholder="https://"`)}</div>
       <label class="f"><span>Notes <span class="optional">(optional)</span></span><textarea id="gf-notes" maxlength="${LIMITS.notes}" data-input="gf" data-field="notes">${esc(f.notes)}</textarea></label>
       <label class="f"><span>Checked against the real piece?</span><input id="gf-verification" maxlength="${LIMITS.source}" value="${esc(f.verification)}" data-input="gf" data-field="verification" list="verifyChoices">

@@ -612,6 +612,18 @@ await eventually(async () => /· 2 of|List done/.test(await dialog.locator('.she
 await page.keyboard.press('Escape');
 await page.keyboard.press('Escape');
 
+/* ---------- Short name and official product name ---------- */
+await page.goto(`${url}#g-TR-02`);
+await page.locator('[data-action=edit-garment]').click();
+await dialog.locator('#gf-product_name').fill('MADE-UP EXTRA WIDE GABARDINE TROUSERS');
+await dialog.locator('#gf-product_name').blur();
+await save();
+await eventually(async () => (await page.locator('[data-testid=product-name]').innerText().catch(() => '')).includes('MADE-UP EXTRA WIDE'), 'The official name shows under the short name');
+await page.goto(`${url}#closet`);
+await page.locator('#closetSearch').fill('gabardine trousers');
+await eventually(async () => (await page.locator('[data-testid=card]').count()) >= 1, 'Search finds a piece by its official name');
+await page.locator('#closetSearch').fill('');
+
 /* ---------- Doesn't apply sticks; Worn how; asking ChatGPT for missing facts ---------- */
 await page.goto(`${url}#closet`);
 await page.locator('[data-testid=intake-open]').click();

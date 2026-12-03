@@ -58,7 +58,7 @@ const activity = (tool, summary, undo) => ({ id: uuid(), actor: 'connector', too
 /* ---------- Fields a tool may set on a piece ---------- */
 const PIECE_FIELDS = {
   name: { max: LIMITS.name }, brand: { max: LIMITS.brand }, size_label: { max: LIMITS.size }, colour: { max: LIMITS.colour },
-  season: { max: LIMITS.season }, materials: { max: 500 }, notes: { max: LIMITS.notes }, verification: { max: LIMITS.source },
+  season: { max: LIMITS.season }, materials: { max: 500 }, product_name: { max: 300 }, notes: { max: LIMITS.notes }, verification: { max: LIMITS.source },
   product_url: { max: LIMITS.url, url: true }, product_code: { max: 120 }, bought_from: { max: 120 },
 };
 /** Checks and converts requested changes. Returns { fields, problems }. */
@@ -102,7 +102,7 @@ export const TOOLS = [
     input: z => z.object({
       query: z.string().max(200).optional(), kind: z.enum(['tops', 'outer', 'bottoms', 'shoes', 'bags', 'acc']).optional(),
       status: z.enum(Object.keys(STATUSES)).optional(), vibe: z.string().max(30).optional(),
-      needs: z.enum(['my_photo', 'product_photo', 'model_photo', 'measurements', 'materials', 'product_code', 'evidence']).optional(), limit: z.number().int().min(1).max(200).default(50),
+      needs: z.enum(['my_photo', 'product_photo', 'model_photo', 'measurements', 'materials', 'product_code', 'product_name', 'evidence']).optional(), limit: z.number().int().min(1).max(200).default(50),
     }),
     async run({ query, kind, status, vibe, needs, limit = 50 }, store) {
       const data = await store.load(PIECE_TABLES);
@@ -115,6 +115,7 @@ export const TOOLS = [
         if (needs === 'measurements') return !Object.keys(readings(data.measurements, g.id)).length;
         if (needs === 'materials') return !g.materials;
         if (needs === 'product_code') return !g.product_code;
+        if (needs === 'product_name') return !g.product_name && Boolean(g.brand);
         return true;
       };
       const found = live(data.garments)
@@ -140,7 +141,7 @@ export const TOOLS = [
       const s = wearStats(data).get(g.id);
       return json(`${g.catalogue_id} ${g.name}`, {
         id: g.catalogue_id, kind: PREFIXES[g.category], name: g.name, brand: g.brand, size: g.size_label, colour: g.colour, status: STATUSES[g.status],
-        quantity: g.qty, season: g.season, materials: g.materials, vibes: g.tags || [], bought_from: g.bought_from, product_code: g.product_code, product_url: g.product_url,
+        product_name: g.product_name, quantity: g.qty, season: g.season, materials: g.materials, vibes: g.tags || [], bought_from: g.bought_from, product_code: g.product_code, product_url: g.product_url,
         price: g.price_cents != null ? (g.price_cents / 100).toFixed(2) : null, year: g.year, notes: g.notes, verification: g.verification,
         unchecked_measurement_notes: g.raw_measurements_text || undefined,
         measurements: ms,
@@ -181,11 +182,11 @@ export const TOOLS = [
   },
   {
     name: 'update_piece', readOnly: false,
-    description: 'Change facts on one piece: name, brand, size_label, colour, season, materials (e.g. "Shell: 48% cotton, 26% wool… Lining: 100% cotton"), notes, verification, product_url, product_code, bought_from, status, price, year, and vibes (replace with vibes, or add_vibes / remove_vibes). Only the fields given change. The ID never changes.',
+    description: 'Change facts on one piece: name (the short name the owner uses), product_name (the official name exactly as the brand or shop lists it), brand, size_label, colour, season, materials (e.g. "Shell: 48% cotton, 26% wool… Lining: 100% cotton"), notes, verification, product_url, product_code, bought_from, status, price, year, and vibes (replace with vibes, or add_vibes / remove_vibes). Only the fields given change. The ID never changes.',
     input: z => z.object({
       id: z.string(), changes: z.object({
         name: z.string().optional(), brand: z.string().nullable().optional(), size_label: z.string().nullable().optional(), colour: z.string().nullable().optional(),
-        season: z.string().nullable().optional(), materials: z.string().nullable().optional(), notes: z.string().nullable().optional(), verification: z.string().nullable().optional(),
+        season: z.string().nullable().optional(), materials: z.string().nullable().optional(), product_name: z.string().nullable().optional(), notes: z.string().nullable().optional(), verification: z.string().nullable().optional(),
         product_url: z.string().nullable().optional(), product_code: z.string().nullable().optional(), bought_from: z.string().nullable().optional(),
         status: z.enum(Object.keys(STATUSES)).optional(), price: z.union([z.string(), z.number()]).nullable().optional(), year: z.union([z.string(), z.number()]).nullable().optional(),
         vibes: z.array(z.string()).optional(), add_vibes: z.array(z.string()).optional(), remove_vibes: z.array(z.string()).optional(),
@@ -213,7 +214,7 @@ export const TOOLS = [
     description: 'Add a new piece. category is the two-letter kind (TE tees, KN knits, SW long-sleeves and sweats, SH shirts, CT coats, TL tailoring, JK jackets, TX technical outerwear, TR trousers, DN denim, CG cargo/technical trousers, SO shorts, FW footwear, BG bags, BT belts, JW jewellery, HW headwear and glasses). It gets the next free ID. Check with find_pieces first that it isn’t already there.',
     input: z => z.object({
       category: z.enum(Object.keys(PREFIXES)), name: z.string().min(1).max(80), status: z.enum(Object.keys(STATUSES)).default('owned'),
-      brand: z.string().optional(), size_label: z.string().optional(), colour: z.string().optional(), season: z.string().optional(), materials: z.string().optional(),
+      brand: z.string().optional(), size_label: z.string().optional(), colour: z.string().optional(), season: z.string().optional(), materials: z.string().optional(), product_name: z.string().optional(),
       notes: z.string().optional(), product_url: z.string().optional(), product_code: z.string().optional(), bought_from: z.string().optional(),
       price: z.union([z.string(), z.number()]).optional(), year: z.union([z.string(), z.number()]).optional(), vibes: z.array(z.string()).optional(),
     }),
@@ -339,7 +340,7 @@ export const TOOLS = [
   },
   {
     name: 'import_rows', readOnly: false,
-    description: 'Import many rows at once with the app’s own importer, keeping catalogue IDs exactly (unlike add_piece, which picks the next free ID). kind: catalogue (columns like ID, Name, Brand, Size, Colour, Status, Materials, Product code, Bought from, Vibes…), measurements (ID, Measurement, Value, Unit, Method, Listed or mine, From, Date, Note, Worn how) or references (Reference ID, Garment IDs, Type, Path or URL, View). Pass the CSV text with its header row. Always call first with save false and show the owner the preview (new, changed with the new values, skipped with reasons); call again with save true only after they agree. Running the same rows twice adds nothing twice. Saved imports can be undone in the app.',
+    description: 'Import many rows at once with the app’s own importer, keeping catalogue IDs exactly (unlike add_piece, which picks the next free ID). kind: catalogue (columns like ID, Name, Product name (official), Brand, Size, Colour, Status, Materials, Product code, Bought from, Vibes…), measurements (ID, Measurement, Value, Unit, Method, Listed or mine, From, Date, Note, Worn how) or references (Reference ID, Garment IDs, Type, Path or URL, View). Pass the CSV text with its header row. Always call first with save false and show the owner the preview (new, changed with the new values, skipped with reasons); call again with save true only after they agree. Running the same rows twice adds nothing twice. Saved imports can be undone in the app.',
     input: z => z.object({ kind: z.enum(['catalogue', 'measurements', 'references']), csv: z.string().min(1).max(400000), save: z.boolean().default(false) }),
     async run({ kind, csv, save = false }, store) {
       const tables = { catalogue: ['garments', 'alterations'], measurements: ['garments', 'measurements'], references: ['garments', 'assets', 'garment_assets'] }[kind];

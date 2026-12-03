@@ -17,7 +17,7 @@ const WORDS = {
 export function searchText(g) {
   const prefix = String(g.category || g.catalogue_id || '').slice(0, 2).toUpperCase();
   const group = GROUPS.find(x => x.prefixes.includes(prefix));
-  return [g.catalogue_id, g.name, g.brand, g.colour, g.size_label, g.season, g.product_code, g.bought_from, g.materials, ...(g.tags || []), PREFIXES[prefix], group?.label, WORDS[prefix]]
+  return [g.catalogue_id, g.name, g.brand, g.colour, g.size_label, g.season, g.product_code, g.product_name, g.bought_from, g.materials, ...(g.tags || []), PREFIXES[prefix], group?.label, WORDS[prefix]]
     .filter(Boolean).join(' ').toLowerCase();
 }
 

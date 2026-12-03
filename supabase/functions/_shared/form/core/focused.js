@@ -80,6 +80,7 @@ export function focusedBrief({ code, date, version, type, question, variable, pi
     const alts = data.alterations.filter(a => a.garment_id === g.id && !a.deleted && a.status !== 'validated')
       .map(a => `${a.description} (${ALTERATION_STATUSES[a.status].toLowerCase()}${a.target_mm ? `; target ${cm(a.target_mm)} / ${inch(a.target_mm)}${a.method ? `, ${METHODS[a.method].toLowerCase()}` : ''}` : ''})`);
     const out = [`- ${g.catalogue_id} · ${[g.name, g.brand, g.size_label && `size ${g.size_label}`, g.colour, STATUSES[g.status].toLowerCase()].filter(Boolean).join(' · ')}`];
+    if (g.product_name && g.product_name !== g.name) out.push(`  Official product name: ${g.product_name}`);
     if (g.materials) out.push(`  Made of: ${g.materials}`);
     if ((g.tags || []).length || g.product_code) out.push(`  ${[(g.tags || []).length ? `Vibes: ${g.tags.join(', ')}` : '', g.product_code ? `Product code: ${g.product_code}` : ''].filter(Boolean).join(' · ')}`);
     if (item) out.push(`  In this outfit: ${item.role}${item.styling ? `, ${item.styling}` : ''}${item.simulated_length_mm ? `; show it at ${cm(item.simulated_length_mm)} / ${inch(item.simulated_length_mm)}${item.simulated_method ? ` (${METHODS[item.simulated_method].toLowerCase()})` : ''}: SIMULATED, not altered yet` : ''}`);

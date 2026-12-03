@@ -202,6 +202,7 @@ export function itemScreen(catalogueId) {
     ${photos(g)}
     <div class="stack tight">
       <h1 class="detail-title">${esc(g.name)}</h1>
+      ${g.product_name && g.product_name !== g.name ? `<p class="small muted product-name" data-testid="product-name">${esc(g.product_name)}</p>` : ''}
       <div class="row wrap gap6"><span class="pill">${esc(STATUSES[g.status])}</span>${gaps.map(k => `<span class="pill warn">${esc(GAPS[k])}</span>`).join('')}</div>
       ${(g.tags || []).length ? `<div class="row wrap gap6" data-testid="item-tags">${g.tags.map(t => `<button type="button" class="chip small-chip vibe" data-action="closet-by-tag" data-tag="${esc(t)}">${esc(t)}</button>`).join('')}</div>` : ''}
       ${g.status === 'owned' || g.status === 'arriving' || g.status === 'to_sell' ? wearLine(g) : ''}

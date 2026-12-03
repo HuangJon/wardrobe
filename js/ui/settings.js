@@ -95,7 +95,8 @@ actions['copy-mcp'] = async () => { try { await navigator.clipboard.writeText(do
 actions['undo-activity'] = async el => {
   const a = A.repo.data.activity.find(x => x.id === el.dataset.id);
   if (!a || a.undone) return;
-  try { await A.repo.apply(undoWrites(a, A.repo.data)); toast('Undone'); } catch { failed('That couldn’t be undone: something it changed has changed again since. Fix it by hand on the piece.'); }
+  const w = undoWrites(a, A.repo.data);
+  try { await A.repo.apply({ insert: w.insert, update: w.update }); toast(w.kept.length ? `Undone. Kept ${w.kept.slice(0, 3).join(', ')}${w.kept.length > 3 ? ` and ${w.kept.length - 3} more` : ''}: changed since` : 'Undone'); } catch { failed('That couldn’t be undone: something it changed has changed again since. Fix it by hand on the piece.'); }
 };
 
 /** Product photos imported as links: fetch them all at once, or add a batch named by ID. */

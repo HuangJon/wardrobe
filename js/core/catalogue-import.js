@@ -35,6 +35,7 @@ const GARMENT_COLUMNS = {
   product_code: ['product code', 'code', 'sku', 'style code', 'product no', 'product number', 'item code'],
   bought_from: ['bought from', 'shop', 'store', 'retailer', 'where bought', 'seller'],
   materials: ['materials', 'material', 'fabric', 'composition', 'made of'],
+  product_name: ['product name', 'official name', 'official product name', 'listing title', 'product title'],
 };
 const REF_COLUMNS = {
   ref_id: ['reference id', 'ref id', 'ref', 'id', 'reference'],
@@ -80,7 +81,7 @@ const VIEWS = ['front', 'side', 'three_quarter', 'back', 'detail', 'label', 'fit
 const viewFrom = text => { const t = norm(String(text ?? '')).replace(/ /g, '_').replace('34', 'three_quarter'); return VIEWS.includes(t) ? t : null; };
 
 const clip = (s, n) => (s ? String(s).slice(0, n) : null);
-const FIELDS = ['name', 'brand', 'size_label', 'colour', 'status', 'qty', 'price_cents', 'year', 'season', 'product_url', 'notes', 'raw_measurements_text', 'verification', 'measurement_source', 'tags', 'product_code', 'bought_from', 'materials'];
+const FIELDS = ['name', 'brand', 'size_label', 'colour', 'status', 'qty', 'price_cents', 'year', 'season', 'product_url', 'notes', 'raw_measurements_text', 'verification', 'measurement_source', 'tags', 'product_code', 'bought_from', 'materials', 'product_name'];
 /** The column each field comes from, so a file without a column never clears what's already in the app. */
 const SOURCE = { price_cents: 'price', qty: 'qty' };
 
@@ -110,7 +111,7 @@ function garmentFromRow(row, mapped) {
     season: clip(get('season'), LIMITS.season), product_url: clip(get('product_url'), LIMITS.url), notes: clip(get('notes'), LIMITS.notes),
     raw_measurements_text: clip(get('raw_measurements_text'), LIMITS.raw), verification: clip(get('verification'), LIMITS.source),
     measurement_source: clip(get('measurement_source'), LIMITS.source),
-    tags: cleanTags(get('tags')), product_code: clip(get('product_code'), 120), bought_from: clip(get('bought_from'), 120), materials: clip(get('materials'), 500),
+    tags: cleanTags(get('tags')), product_code: clip(get('product_code'), 120), bought_from: clip(get('bought_from'), 120), materials: clip(get('materials'), 500), product_name: clip(get('product_name'), 300),
   };
   for (const k of Object.keys(fields)) if (fields[k] === '') fields[k] = null;
   if (!mapped.tags) delete fields.tags;
