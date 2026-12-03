@@ -316,6 +316,14 @@ test('who wrote a reply is chatgpt, claude or me; nothing else', async () => {
   });
 });
 
+test('shipping, duties and other costs: amounts kept, negative refused', async () => {
+  await as(OWNER, async () => {
+    await apply({ insert: { garments: [{ catalogue_id: 'TR-75', category: 'TR', name: 'Imported pants', price_cents: 32500, shipping_cents: 2356, duties_cents: 4919, other_costs_cents: 521 }] } });
+    assert.deepEqual((await db.query("select shipping_cents, duties_cents, other_costs_cents from public.garments where catalogue_id = 'TR-75'")).rows[0], { shipping_cents: 2356, duties_cents: 4919, other_costs_cents: 521 });
+  });
+  await as(OWNER, async () => { await refused(apply({ insert: { garments: [{ catalogue_id: 'TR-74', category: 'TR', name: 'Bad', duties_cents: -1 }] } }), /duties_cents/); });
+});
+
 test('official product name: kept up to 300 characters, longer refused', async () => {
   await as(OWNER, async () => {
     await apply({ insert: { garments: [{ catalogue_id: 'TR-78', category: 'TR', name: 'Zigzag pants', product_name: 'MADE-UP LINEN/COTTON ZIGZAG PANTS' }] } });

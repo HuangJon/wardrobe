@@ -4,7 +4,7 @@ import { A, actions, changes, inputs, render } from './state.js';
 import { esc, svg, ICON, SHAPE, toast, send, openSheet, openChild, sheetHead, closeSheet, registerSheet } from './dom.js';
 import { groupOf, PREFIXES, compareIds } from '../core/ids.js';
 import { DIMENSIONS, METHODS, CONFIGS, dimsFor, keyDimsFor, readings, otherReadings, compare } from '../core/measure.js';
-import { fmtLength, fmtDelta, fmtMoney } from '../core/units.js';
+import { fmtLength, fmtDelta, fmtMoney, totalCost, hasExtras, EXTRA_COSTS } from '../core/units.js';
 import { gapsFor, GAPS } from '../core/completeness.js';
 import { ctx } from './closet.js';
 import { STATUSES, ALTERATION_STATUSES } from '../config/app.js';
@@ -134,10 +134,12 @@ function evidencePanel(g) {
 function facts(g) {
   const rows = [
     ['Brand', g.brand], ['Size on label', g.size_label], ['Colour', g.colour], ['Quantity', g.qty > 1 ? String(g.qty) : null],
-    ['Season', g.season], ['Bought', [g.year, g.price_cents != null ? fmtMoney(g.price_cents) : null].filter(Boolean).join(' · ') || null],
+    ['Season', g.season], ['Bought', [g.year, !hasExtras(g) && g.price_cents != null ? fmtMoney(g.price_cents) : null].filter(Boolean).join(' · ') || null],
     ['Made of', g.materials], ['Measurements from', g.measurement_source], ['Bought from', g.bought_from], ['Product code', g.product_code],
   ].filter(([, v]) => v);
   return `<dl class="facts">${rows.map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join('')}
+    ${hasExtras(g) ? `<details class="cost" data-testid="cost"><summary><span>Total cost</span><b>${esc(fmtMoney(totalCost(g)))}</b></summary>
+      <div class="cost-rows">${[['Price', g.price_cents], ...Object.entries(EXTRA_COSTS).map(([k, label]) => [label, g[k]])].filter(([, v]) => Number.isInteger(v)).map(([k, v]) => `<div><span>${k}</span><span>${esc(fmtMoney(v))}</span></div>`).join('')}</div></details>` : ''}
     ${g.product_url ? `<div><dt>Product page</dt><dd><a href="${esc(/^https?:\/\//i.test(g.product_url) ? g.product_url : '#')}" target="_blank" rel="noopener noreferrer">${/^https?:\/\//i.test(g.product_url) ? `Open on ${esc(hostName(g.product_url))}` : 'Open'}</a></dd></div>` : ''}
   </dl>${g.notes ? `<p class="small notes">${esc(g.notes)}</p>` : ''}`;
 }
@@ -308,12 +310,15 @@ actions['wish-try'] = el => {
 function drawBought() {
   const f = A.form, g = A.repo.data.garments.find(x => x.id === f.id);
   const price = parseMoney(f.price);
-  const bad = f.price.trim() && price == null;
+  const bad = [f.price, f.shipping, f.duties, f.other].some(v => v.trim() && parseMoney(v) == null);
+  const total = totalCost({ price_cents: price, shipping_cents: parseMoney(f.shipping), duties_cents: parseMoney(f.duties), other_costs_cents: parseMoney(f.other) });
   openSheet(`<div class="sheet">${sheetHead('Bought it')}
     <div class="sheet-body stack" data-testid="bought-sheet">
       <p><b>${esc(g.catalogue_id)}</b> ${esc(g.name)}</p>
-      <label class="f"><span>Price paid</span><input id="boPrice" inputmode="decimal" placeholder="$" value="${esc(f.price)}" data-input="bo-field" data-key="price"></label>
-      ${bad ? '<p class="tiny nudge">Write the price as a number, like 240 or 239.50.</p>' : '<p class="tiny muted">Include shipping and fees if you want the real cost.</p>'}
+      <label class="f"><span>Price</span><input id="boPrice" inputmode="decimal" placeholder="$" value="${esc(f.price)}" data-input="bo-field" data-change="bo-field" data-key="price"></label>
+      <details class="cost-edit" ${f.shipping || f.duties || f.other ? 'open' : ''}><summary class="small">Shipping, duties and other costs</summary>
+        <div class="grid3">${[['shipping', 'Shipping', 'boShip'], ['duties', 'Duties', 'boDuty'], ['other', 'Other', 'boOther']].map(([k, l, id]) => `<label class="f"><span>${l}</span><input id="${id}" inputmode="decimal" placeholder="$" value="${esc(f[k])}" data-input="bo-field" data-change="bo-field" data-key="${k}"></label>`).join('')}</div></details>
+      ${bad ? '<p class="tiny nudge">Write amounts as numbers, like 240 or 239.50.</p>' : total != null ? `<p class="small" data-testid="bought-total">Total ${esc(fmtMoney(total))}</p>` : ''}
       <label class="f"><span>Bought from</span><input id="boFrom" maxlength="120" value="${esc(f.from)}" data-input="bo-field" data-key="from" placeholder="Shop or seller"></label>
     </div>
     <div class="sheet-foot"><div class="row gap8"><button type="button" class="btn grow" data-action="bought-save" data-here="1" ${bad ? 'disabled' : ''}>It’s already here</button>
@@ -323,15 +328,16 @@ function drawBought() {
 registerSheet('bought', drawBought);
 actions['bought-open'] = el => {
   const g = A.repo.data.garments.find(x => x.id === el.dataset.id);
-  openChild({ kind: 'bought' }, drawBought, { id: g.id, price: g.price_cents != null ? String(g.price_cents / 100) : '', from: g.bought_from || '' });
+  const v = c => (Number.isInteger(c) ? String(c / 100) : '');
+  openChild({ kind: 'bought' }, drawBought, { id: g.id, price: v(g.price_cents), shipping: v(g.shipping_cents), duties: v(g.duties_cents), other: v(g.other_costs_cents), from: g.bought_from || '' });
 };
 inputs['bo-field'] = el => { A.form[el.dataset.key] = el.value; };
 changes['bo-field'] = () => drawBought();
 actions['bought-save'] = el => {
   const f = A.form, g = A.repo.data.garments.find(x => x.id === f.id);
-  const before = { status: g.status, price_cents: g.price_cents ?? null, bought_from: g.bought_from ?? null, year: g.year ?? null };
+  const before = { status: g.status, price_cents: g.price_cents ?? null, shipping_cents: g.shipping_cents ?? null, duties_cents: g.duties_cents ?? null, other_costs_cents: g.other_costs_cents ?? null, bought_from: g.bought_from ?? null, year: g.year ?? null };
   const here = el.dataset.here === '1';
-  const { fields } = boughtFields(g, { price_cents: parseMoney(f.price), bought_from: f.from, here, year: new Date().getFullYear() });
+  const { fields } = boughtFields(g, { price_cents: parseMoney(f.price), extras: { shipping_cents: parseMoney(f.shipping), duties_cents: parseMoney(f.duties), other_costs_cents: parseMoney(f.other) }, bought_from: f.from, here, year: new Date().getFullYear() });
   send(A.repo.updateGarment(g.id, fields));
   const undo = () => { closeSheet(); send(A.repo.updateGarment(g.id, Object.fromEntries(Object.keys(fields).map(k => [k, before[k]])))); };
   if (here) {

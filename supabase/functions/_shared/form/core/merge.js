@@ -15,7 +15,7 @@ const MERGED = /^Merged into ([A-Z]{2}-\d{2,4})\b/;
 export const mergedInto = g => (g?.deleted && MERGED.exec(g.notes || '')?.[1]) || null;
 
 /** Facts copied across only when the kept piece doesn't have them. */
-export const FILL = ['brand', 'size_label', 'colour', 'season', 'materials', 'product_url', 'product_code', 'product_name', 'bought_from', 'price_cents', 'year', 'verification'];
+export const FILL = ['brand', 'size_label', 'colour', 'season', 'materials', 'product_url', 'product_code', 'product_name', 'bought_from', 'price_cents', 'shipping_cents', 'duties_cents', 'other_costs_cents', 'year', 'verification'];
 const blank = v => v == null || v === '' || (Array.isArray(v) && !v.length);
 
 const live = (rows, garmentId) => (rows || []).filter(r => !r.deleted && r.garment_id === garmentId);

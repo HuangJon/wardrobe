@@ -2,6 +2,7 @@
 /** The Closet's sort orders, its brand list, and changing several pieces at once. */
 import { compareIds } from './ids.js';
 import { cleanTags } from './tags.js';
+import { totalCost } from './units.js';
 
 /** Sort orders, in the order they're offered. */
 export const SORTS = {
@@ -27,7 +28,7 @@ export function sortPieces(list, key, worn = new Map()) {
     newest: (a, b) => String(b.created_at || '').localeCompare(String(a.created_at || '')),
     worn: (a, b) => n(b) - n(a),
     least: (a, b) => n(a) - n(b),
-    price: (a, b) => blanksLast(a.price_cents, b.price_cents, (x, y) => y - x),
+    price: (a, b) => blanksLast(totalCost(a), totalCost(b), (x, y) => y - x),
     name: (a, b) => text(a.name).localeCompare(text(b.name)),
     brand: (a, b) => blanksLast(text(a.brand), text(b.brand), (x, y) => x.localeCompare(y)),
   }[key] || (() => 0);

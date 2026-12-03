@@ -41,3 +41,13 @@ export function fmtMoney(cents) {
   const s = (Math.abs(cents) / 100).toLocaleString('en-US', { minimumFractionDigits: cents % 100 ? 2 : 0, maximumFractionDigits: 2 });
   return `${cents < 0 ? '−' : ''}$${s}`;
 }
+
+/** The extra costs on a piece, beyond its price. */
+export const EXTRA_COSTS = { shipping_cents: 'Shipping', duties_cents: 'Duties', other_costs_cents: 'Other costs' };
+/** What a piece cost in all: its price plus shipping, duties and other costs. Null when nothing is known. */
+export function totalCost(g) {
+  const parts = [g.price_cents, ...Object.keys(EXTRA_COSTS).map(k => g[k])].filter(Number.isInteger);
+  return parts.length ? parts.reduce((a, b) => a + b, 0) : null;
+}
+/** True when a piece has any cost beyond its price. */
+export const hasExtras = g => Object.keys(EXTRA_COSTS).some(k => Number.isInteger(g[k]) && g[k] > 0);

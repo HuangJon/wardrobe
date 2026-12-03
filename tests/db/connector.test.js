@@ -83,6 +83,9 @@ test('changing a piece: only what is given, checked, recorded, and undone', asyn
   assert.equal(g.product_code, 'AB-1'); assert.deepEqual(g.tags, ['quiet tailoring']); assert.equal(g.colour, 'Black', 'untouched');
   assert.ok((await run('update_piece', { id: 'TR-01', changes: { product_url: 'http://insecure.example' } })).isError);
   assert.match(said(await run('update_piece', { id: 'TR-01', changes: { product_code: 'AB-1' } })), /Nothing to change/);
+  assert.match(said(await run('update_piece', { id: 'TR-01', changes: { price: 325, shipping: '23.56', duties: 49.19, other_costs: '5.21' } })), /Changed price, shipping, duties, other costs on TR-01/);
+  assert.match(said(await run('get_piece', { id: 'TR-01' })), /"total_cost": "402.96"/);
+  assert.ok((await run('update_piece', { id: 'TR-01', changes: { duties: 'lots' } })).isError);
   const [act] = (await as(OWNER, "select * from public.activity where tool = 'update_piece'")).rows;
   const data = await store.load(['garments', 'activity']);
   await store.apply(undoWrites(act, data));

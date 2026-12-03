@@ -7,7 +7,7 @@ import { notSamePairs, addNotSame } from './prefs.js';
 
 const gById = id => A.repo.data.garments.find(g => g.id === id);
 const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
-const FACT_NAMES = { brand: 'brand', size_label: 'size', colour: 'colour', season: 'season', materials: 'materials', product_url: 'product link', product_code: 'product code', product_name: 'product name', bought_from: 'where bought', price_cents: 'price', year: 'year', verification: 'checked' };
+const FACT_NAMES = { brand: 'brand', size_label: 'size', colour: 'colour', season: 'season', materials: 'materials', product_url: 'product link', product_code: 'product code', product_name: 'product name', bought_from: 'where bought', price_cents: 'price', shipping_cents: 'shipping', duties_cents: 'duties', other_costs_cents: 'other costs', year: 'year', verification: 'checked' };
 
 /** Pieces that might be the same as this one, with why. */
 export const sameAsThis = g => possibleDuplicates(A.repo.data.garments, notSamePairs()).filter(p => p.a.id === g.id || p.b.id === g.id).map(p => ({ other: p.a.id === g.id ? p.b : p.a, why: p.why }));

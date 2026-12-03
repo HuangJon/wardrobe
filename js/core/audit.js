@@ -9,9 +9,12 @@ import { PHOTO_TYPES, VIEWS } from './photos.js';
 import { evidenceFor } from './evidence.js';
 import { STATUSES } from '../config/app.js';
 import { RESEARCH_HEADERS } from './intake.js';
+import { totalCost, EXTRA_COSTS } from './units.js';
+
+const money = c => (Number.isInteger(c) ? (c / 100).toFixed(2) : '');
 
 export const AUDIT_STATUSES = ['owned', 'arriving', 'to_sell', 'wishlist'];
-export const AUDIT_HEADERS = ['ID', 'Name', 'Kind', 'Status', 'Brand', 'Official product name', 'Size', 'Colour', 'Season', 'Materials', 'Product code', 'Product link', 'Bought from', 'Price', 'Year',
+export const AUDIT_HEADERS = ['ID', 'Name', 'Kind', 'Status', 'Brand', 'Official product name', 'Size', 'Colour', 'Season', 'Materials', 'Product code', 'Product link', 'Bought from', 'Price', 'Shipping, duties, other', 'Total cost', 'Year',
   'Measurements', 'Photos stored', 'Photo links waiting', 'Missing', 'Notes', 'Unchecked measurement notes', 'Checked'];
 export const FINDINGS_HEADER = 'ID,Problem,Suggested fix,How sure';
 
@@ -52,7 +55,7 @@ export function auditRows(data, filter = {}) {
   return auditPieces(data, filter).map(g => {
     const ph = photosOf(g, data), ev = evidenceFor(g, data);
     return [g.catalogue_id, g.name, PREFIXES[g.category], STATUSES[g.status], g.brand, g.product_name, g.size_label, g.colour, g.season, g.materials, g.product_code, g.product_url, g.bought_from,
-      g.price_cents != null ? (g.price_cents / 100).toFixed(2) : '', g.year, measuredText(g, data),
+      money(g.price_cents), Object.entries(EXTRA_COSTS).filter(([k]) => Number.isInteger(g[k])).map(([k, l]) => `${l} ${money(g[k])}`).join('; '), money(totalCost(g)), g.year, measuredText(g, data),
       ph.filter(x => x.a.ingestion_state === 'ready').map(photoText).join('; '),
       // Waiting links go in whole, so they can be checked before they're saved.
       ph.filter(x => x.a.ingestion_state !== 'ready' && x.a.source_url).map(x => `${photoText(x)} <${x.a.source_url}>`).join('; '),

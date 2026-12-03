@@ -2,7 +2,16 @@
 import { A, actions, inputs, changes } from './state.js';
 import { esc, openSheet, openChild, sheetHead, finishSheet, toast, send } from './dom.js';
 import { PREFIXES, GROUPS } from '../core/ids.js';
-import { parseMoney } from '../core/units.js';
+import { parseMoney, fmtMoney, totalCost } from '../core/units.js';
+
+const toForm = c => (Number.isInteger(c) ? String(c / 100) : '');
+const centsForm = g => ({ shipping: toForm(g.shipping_cents), duties: toForm(g.duties_cents), other: toForm(g.other_costs_cents) });
+/** "Total $402.96" from what's typed so far. */
+function totalLine(f) {
+  const c = v => (v ? parseMoney(v) : null);
+  const t = totalCost({ price_cents: c(f.price), shipping_cents: c(f.shipping), duties_cents: c(f.duties), other_costs_cents: c(f.other) });
+  return t == null ? 'The total adds these to the price.' : `Total ${fmtMoney(t)}`;
+}
 import { STATUSES, LIMITS } from '../config/app.js';
 import { cleanTags, allTags } from '../core/tags.js';
 
@@ -11,8 +20,8 @@ const TEXT = ['name', 'product_name', 'brand', 'size_label', 'colour', 'season',
 export function openGarmentForm({ id = null, category = null } = {}) {
   const g = id ? A.repo.data.garments.find(x => x.id === id) : null;
   const form = g
-    ? { ...Object.fromEntries(TEXT.map(k => [k, g[k] || ''])), category: g.category, status: g.status, qty: String(g.qty || 1), price: g.price_cents != null ? String(g.price_cents / 100) : '', year: g.year ? String(g.year) : '', tags: (g.tags || []).join(', ') }
-    : { ...Object.fromEntries(TEXT.map(k => [k, ''])), category: category || 'TE', status: 'owned', qty: '1', price: '', year: String(new Date().getFullYear()), verification: 'Confirmed', tags: '' };
+    ? { ...Object.fromEntries(TEXT.map(k => [k, g[k] || ''])), category: g.category, status: g.status, qty: String(g.qty || 1), price: g.price_cents != null ? String(g.price_cents / 100) : '', ...centsForm(g), year: g.year ? String(g.year) : '', tags: (g.tags || []).join(', ') }
+    : { ...Object.fromEntries(TEXT.map(k => [k, ''])), category: category || 'TE', status: 'owned', qty: '1', price: '', shipping: '', duties: '', other: '', year: String(new Date().getFullYear()), verification: 'Confirmed', tags: '' };
   openChild({ kind: 'garment', id: g?.id || null }, draw, form);
 }
 
@@ -22,6 +31,7 @@ function problems() {
   const q = Number(f.qty);
   if (!Number.isInteger(q) || q < 1 || q > LIMITS.maxQty) out.push('Quantity is a whole number.');
   if (f.price && parseMoney(f.price) == null) out.push('The price isn’t an amount.');
+  for (const [k, l] of [['shipping', 'Shipping'], ['duties', 'Duties'], ['other', 'Other costs']]) if (f[k] && parseMoney(f[k]) == null) out.push(`${l} isn’t an amount.`);
   if (f.year && !/^\d{4}$/.test(f.year)) out.push('The year has four digits.');
   if (f.product_url && !/^https?:\/\//i.test(f.product_url)) out.push('The product link starts with https://.');
   return out;
@@ -54,7 +64,10 @@ function draw() {
       <div class="grid2">${text('brand', 'Brand <span class="optional">(optional)</span>', `maxlength="${LIMITS.brand}" autocomplete="off"`)}${text('size_label', 'Size on label', `maxlength="${LIMITS.size}" autocomplete="off"`)}</div>
       <div class="grid2">${text('colour', 'Colour', `maxlength="${LIMITS.colour}"`)}${text('season', 'Season <span class="optional">(optional)</span>', `maxlength="${LIMITS.season}" placeholder="26FW"`)}</div>
       <label class="f"><span>Status</span><select id="gfStatus" data-change="gf-status">${Object.entries(STATUSES).map(([k, v]) => `<option value="${k}" ${k === f.status ? 'selected' : ''}>${v}</option>`).join('')}</select></label>
-      <div class="grid3">${text('qty', 'Quantity', 'inputmode="numeric"')}${text('price', 'Price paid', 'inputmode="decimal" placeholder="$"')}${text('year', 'Year', 'inputmode="numeric"')}</div>
+      <div class="grid3">${text('qty', 'Quantity', 'inputmode="numeric"')}${text('price', 'Price', 'inputmode="decimal" placeholder="$"')}${text('year', 'Year', 'inputmode="numeric"')}</div>
+      <details class="cost-edit" ${f.shipping || f.duties || f.other ? 'open' : ''}><summary class="small">Shipping, duties and other costs</summary>
+        <div class="grid3">${text('shipping', 'Shipping', 'inputmode="decimal" placeholder="$"')}${text('duties', 'Duties', 'inputmode="decimal" placeholder="$"')}${text('other', 'Other', 'inputmode="decimal" placeholder="$"')}</div>
+        <p class="tiny muted" id="gfTotal">${esc(totalLine(f))}</p></details>
       <label class="f"><span>What it’s made of <span class="optional">(optional)</span></span><textarea id="gf-materials" rows="2" maxlength="500" data-input="gf" data-field="materials" placeholder="Shell: 48% cotton, 26% wool, 15% nylon, 11% acrylic. Lining: 100% cotton">${esc(f.materials)}</textarea></label>
       ${tagField(f)}
       <div class="stack tight"><span class="flabel">Where it’s from</span>
@@ -70,7 +83,7 @@ function draw() {
   </div>`);
 }
 
-inputs.gf = el => { A.form[el.dataset.field] = el.value; updateFoot(); };
+inputs.gf = el => { A.form[el.dataset.field] = el.value; updateFoot(); const t = document.getElementById('gfTotal'); if (t) t.textContent = totalLine(A.form); };
 /** Vibe tags: typed with commas, or tapped from the ones already in use. */
 function tagField(f) {
   const have = cleanTags(f.tags), used = allTags(A.repo.data).map(x => x.tag).filter(t => !have.includes(t)).slice(0, 16);
@@ -86,6 +99,7 @@ actions['gf-save'] = () => {
   const fields = {
     ...Object.fromEntries(TEXT.map(k => [k, f[k].trim() || null])), tags: cleanTags(f.tags),
     status: f.status, qty: Number(f.qty), price_cents: f.price ? parseMoney(f.price) : null, year: f.year ? Number(f.year) : null,
+    shipping_cents: f.shipping ? parseMoney(f.shipping) : null, duties_cents: f.duties ? parseMoney(f.duties) : null, other_costs_cents: f.other ? parseMoney(f.other) : null,
   };
   if (s.id) {
     send(A.repo.updateGarment(s.id, fields));

@@ -234,3 +234,12 @@ body:has(.select-bar) #toast { bottom:calc(148px + env(safe-area-inset-bottom,0p
 .finding { display:grid; gap:2px; padding:8px 0; border-bottom:1px solid var(--line) }
 .finding .pill { justify-self:start }
 .product-link { justify-self:start }
+/* Cost: the total, with what it's made of folded away */
+.cost { border-bottom:1px solid var(--line) }
+.cost summary { display:flex; justify-content:space-between; gap:12px; padding:10px 0; font-size:.95rem; cursor:pointer; list-style:none }
+.cost summary::-webkit-details-marker { display:none }
+.cost summary span::after { content:''; display:inline-block; width:6px; height:6px; margin:0 0 3px 8px; border-right:1.6px solid var(--muted); border-bottom:1.6px solid var(--muted); transform:rotate(45deg) }
+.cost[open] summary span::after { transform:rotate(-135deg); margin-bottom:-1px }
+.cost-rows { display:grid; gap:4px; padding:0 0 10px 12px }
+.cost-rows > div { display:flex; justify-content:space-between; font-size:.9rem; color:var(--muted) }
+.cost-edit summary { cursor:pointer; padding:6px 0; color:var(--accent) }

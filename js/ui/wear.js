@@ -2,7 +2,7 @@
 import { A, actions, changes, inputs, render } from './state.js';
 import { esc, svg, ICON, openSheet, openChild, sheetHead, closeSheet, failed, toast, today, fmtDate, registerSheet } from './dom.js';
 import { uuid } from '../core/ids.js';
-import { fmtMoney } from '../core/units.js';
+import { fmtMoney, totalCost } from '../core/units.js';
 import { wearStats, coverage, toTag, recentSets, tagSuggestions, wearWrites, retagWrites, piecesByEvent } from '../core/wear.js';
 import { openPicker } from './picker.js';
 import { preparePhoto, photoImg, showPhotos } from './images.js';
@@ -126,7 +126,8 @@ export function wearBanner() {
 export function wearLine(g) {
   const s = wearStats(d()).get(g.id);
   if (!s) return '<p class="small muted" data-testid="wear-line">Not logged as worn yet.</p>';
-  const price = Number.isInteger(g.price_cents) && g.price_cents > 0 ? g.price_cents : null;
+  // Cost per wear uses what it cost in all: price plus shipping, duties and fees.
+  const price = totalCost(g) > 0 ? totalCost(g) : null;
   const cpw = price && s.count >= 3 ? ` · ${fmtMoney(Math.round(price / s.count))} a wear` : '';
   return `<p class="small" data-testid="wear-line">Worn <b>${s.count}</b> day${s.count === 1 ? '' : 's'} · last ${esc(fmtDate(s.last))}${cpw}</p>`;
 }

@@ -38,3 +38,15 @@ test('a wishlist piece in a look is labelled as such, and a study of it is a try
   assert.deepEqual(lookReadiness(p).blockers, ['1 on your wishlist']);
   assert.equal(referenceConfidence([{ g: data.garments[0], refs: [], measured: true }], []), 'exploratory');
 });
+
+test('the total adds shipping, duties and other costs to the price', async () => {
+  const { totalCost, hasExtras } = await import('../../js/core/units.js');
+  const g = { price_cents: 32500, shipping_cents: 2356, duties_cents: 4919, other_costs_cents: 521 };
+  assert.equal(totalCost(g), 40296);
+  assert.equal(hasExtras(g), true);
+  assert.equal(totalCost({ price_cents: 1000 }), 1000);
+  assert.equal(hasExtras({ price_cents: 1000, shipping_cents: 0 }), false, 'free shipping is no extra');
+  assert.equal(totalCost({ shipping_cents: 500 }), 500, 'costs without a price still count');
+  assert.equal(totalCost({}), null);
+  assert.deepEqual(boughtFields({ year: 2026 }, { price_cents: 100, extras: { shipping_cents: 20, duties_cents: null } }).fields, { status: 'arriving', price_cents: 100, shipping_cents: 20 });
+});

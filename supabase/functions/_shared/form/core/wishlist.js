@@ -36,9 +36,10 @@ export function fitReferences(g, data, worn = new Map()) {
  * The change for "Bought it": on its way (arriving) or already here (owned), with the price paid
  * and where from when given. Returns { fields } or { error }.
  */
-export function boughtFields(g, { price_cents = null, bought_from = '', here = false, year }) {
+export function boughtFields(g, { price_cents = null, extras = {}, bought_from = '', here = false, year }) {
   const fields = { status: here ? 'owned' : 'arriving' };
   if (price_cents != null) fields.price_cents = price_cents;
+  for (const [k, v] of Object.entries(extras)) if (Number.isInteger(v)) fields[k] = v;
   if (String(bought_from).trim()) fields.bought_from = String(bought_from).trim().slice(0, 120);
   if (!g.year && year) fields.year = year;
   return { fields };

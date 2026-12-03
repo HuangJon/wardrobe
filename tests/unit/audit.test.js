@@ -7,7 +7,7 @@ import { parseCsv } from '../../js/core/csv.js';
 // Made-up pieces only.
 const data = {
   garments: [
-    { id: 'g2', catalogue_id: 'TR-02', category: 'TR', name: 'Wide trousers, "stripe"', status: 'owned', brand: 'Field & Co.', size_label: '46', price_cents: 27300, notes: 'Slightly long,\nwaist loose', deleted: false },
+    { id: 'g2', catalogue_id: 'TR-02', category: 'TR', name: 'Wide trousers, "stripe"', status: 'owned', brand: 'Field & Co.', size_label: '46', price_cents: 27300, duties_cents: 1500, notes: 'Slightly long,\nwaist loose', deleted: false },
     { id: 'g1', catalogue_id: 'TE-01', category: 'TE', name: 'Boxy tee', status: 'wishlist', deleted: false },
     { id: 'g3', catalogue_id: 'TE-02', category: 'TE', name: 'Old tee', status: 'sold', deleted: false },
   ],
@@ -27,6 +27,8 @@ test('the audit table has every current piece and wishlist, with measurements, p
   assert.deepEqual(rows.map(r => r[0]), ['TE-01', 'TR-02'], 'sold pieces are left out; ID order');
   const tr = Object.fromEntries(AUDIT_HEADERS.map((h, i) => [h, rows[1][i]]));
   assert.equal(tr.Price, '273.00');
+  assert.equal(tr['Shipping, duties, other'], 'Duties 15.00');
+  assert.equal(tr['Total cost'], '288.00');
   assert.equal(tr.Measurements, 'Waist 78 cm (listed, all the way around, from Shop chart); Waist 70 cm (cinched)');
   assert.equal(tr['Photos stored'], 'REF-0003: On a model, front, model 174 cm size 46, shop.example');
   assert.equal(tr['Photo links waiting'], 'REF-0004: Shop product photo, back, shop.example <https://shop.example/q.jpg>');

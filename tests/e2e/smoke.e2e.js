@@ -815,10 +815,16 @@ await page.keyboard.press('Escape');
 await page.locator('[data-testid=bought-open]').click();
 await dialog.locator('#boPrice').fill('240');
 await dialog.locator('#boPrice').blur();
+await dialog.locator('.cost-edit summary').click();
+await dialog.locator('#boShip').fill('20');
+await dialog.locator('#boShip').blur();
+await eventually(async () => (await dialog.locator('[data-testid=bought-total]').innerText().catch(() => '')) === 'Total $260', 'Bought it adds shipping to the total');
 await shot('bought');
 await dialog.locator('[data-testid=bought-save]').click();
 await eventually(async () => /BG-02 is on its way/.test(await page.locator('#toast').innerText()) && (await page.locator('[data-testid=arrived-prompt]').count()) === 1, 'Bought it: on its way, and It’s here takes over');
-if (!/\$240/.test(await page.locator('main').innerText())) await fail('The price paid is saved');
+if ((await page.locator('[data-testid=cost] summary').innerText()).replace(/\s+/g, ' ').trim() !== 'Total cost $260') await fail('The piece shows the total cost');
+await page.locator('[data-testid=cost] summary').click();
+if (!/Price\s+\$240[\s\S]*Shipping\s+\$20/.test(await page.locator('[data-testid=cost]').innerText())) await fail('Opening it shows the price and shipping');
 await page.locator('#toast [data-action=undo]').click();
 await page.locator('[data-testid=wish-panel]').waitFor();
 
