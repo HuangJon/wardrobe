@@ -100,7 +100,7 @@ export function redrawKeeping(box, draw) {
   }
 }
 /** Redraws the open popup with the latest data. */
-const LIVE = ['import', 'photo', 'overview', 'to-tag', 'restore', 'focused'];
+const LIVE = ['import', 'photo', 'overview', 'to-tag', 'restore', 'focused', 'intake', 'intake-step'];
 export function refreshOpenSheet() {
   const d = sheet();
   if (!d.open || !A.sheet || !LIVE.includes(A.sheet.kind) || !drawers[A.sheet.kind]) return;

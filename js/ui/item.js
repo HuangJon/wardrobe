@@ -16,6 +16,8 @@ import { pickPhotos, PRODUCT, fetchable } from './photos.js';
 import { photoImg } from './images.js';
 import { mainPhoto, PHOTO_TYPES, VIEWS } from '../core/photos.js';
 import { evidenceFor, AIMS } from '../core/evidence.js';
+import { pictureHtml } from './looks.js';
+import { LOOK_STATUS, isStudyIdea } from '../core/looks.js';
 
 function photos(g) {
   const links = A.repo.data.garment_assets.filter(l => l.garment_id === g.id && !l.deleted);
@@ -56,6 +58,15 @@ export function siteName(url) {
   try { host = new URL(url).hostname.replace(/^www\./, ''); } catch { return 'Open the link'; }
   if (/(^|\.)(shopify|shopifycdn)\.com$|cloudfront\.net$|akamaized\.net$|imgix\.net$/.test(host)) return 'Open the shop’s image';
   return `Open on ${host}`;
+}
+/** The looks this piece is in, your own first, then study ideas. Worked out from the looks themselves. */
+function looksWith(g) {
+  const ids = new Set(A.repo.data.outfit_items.filter(x => x.garment_id === g.id && !x.deleted).map(x => x.outfit_id));
+  const list = A.repo.data.outfits.filter(o => ids.has(o.id) && !o.deleted)
+    .sort((a, b) => Number(isStudyIdea(a)) - Number(isStudyIdea(b)) || compareIds(b.look_id, a.look_id));
+  if (!list.length) return '';
+  return `<section class="stack" aria-labelledby="lwh" data-testid="looks-with"><h2 id="lwh">Looks with this piece <span class="count">${list.length}</span></h2>
+    <div class="row gap8 scroll-x look-strip">${list.map(o => `<a class="look-mini" href="#look-${esc(o.look_id)}">${pictureHtml(o)}<b class="small block">${esc(o.name)}</b><span class="tiny muted">${esc(isStudyIdea(o) ? 'Study idea' : LOOK_STATUS[o.status])}</span></a>`).join('')}</div></section>`;
 }
 /** Product and model photo links still to fetch or save, kept below the facts so they don't push the piece down. */
 function photoLinks(g) {
@@ -181,6 +192,7 @@ export function itemScreen(catalogueId) {
     </div>
     ${evidencePanel(g)}
     ${facts(g)}
+    ${looksWith(g)}
     ${photoLinks(g)}
     ${measurements(g)}
     ${comparison(g)}

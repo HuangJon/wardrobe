@@ -7,6 +7,7 @@ import { settingsScreen } from './ui/settings.js';
 import { studioScreen, studyScreen } from './ui/studio.js';
 import './ui/focused.js';
 import './ui/wear.js';
+import './ui/intake.js';
 import './ui/restore.js';
 import { pendingConsent, startConsent, consentView } from './ui/consent.js';
 import { lookbookScreen, lookScreen } from './ui/looks.js';

@@ -190,3 +190,18 @@ a.tap, a.tap:hover { text-decoration:none }
 a.pill { display:inline-flex; align-items:center; min-height:32px; padding-inline:10px }
 .chip a { display:inline-flex; align-items:center; min-height:32px }
 .wait-row { align-items:center; padding-top:8px; border-top:1px solid var(--line) } .wait-row:first-of-type { border-top:0 } .wait-row a { color:inherit; text-decoration:none; min-height:44px }
+/* Work through a list */
+.ev-row.three { grid-template-columns:repeat(3,minmax(0,1fr)) }
+.scroll-x { overflow-x:auto; flex-wrap:nowrap; padding-bottom:2px }
+.intake-list { display:grid; gap:2px }
+.intake-item { display:flex; gap:10px; align-items:center; padding:8px 0; border-bottom:1px solid var(--line) }
+.intake-piece { display:flex; gap:12px; align-items:center }
+.intake-pic { flex:none; width:64px; aspect-ratio:4/5; border-radius:10px; overflow:hidden; background:var(--sunken); position:relative }
+.intake-pic img { position:absolute; inset:0; width:100%; height:100%; object-fit:contain }
+.m-row { display:grid; gap:4px; padding-bottom:10px; border-bottom:1px solid var(--line) }
+.m-row .m-value { width:7.5em; flex:none; min-height:44px }
+.m-row select { flex:1; min-width:0; min-height:44px }
+.intake-skipped { width:100%; background:none; border:0; border-bottom:1px solid var(--line); color:inherit; font:inherit; text-align:left; min-height:44px; cursor:pointer }
+.look-strip { padding-bottom:4px }
+.look-mini { flex:none; width:120px; display:grid; gap:2px; color:inherit; text-decoration:none }
+.look-mini .look-pic { border-radius:12px }

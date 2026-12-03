@@ -27,7 +27,7 @@ function lookPicture(o) {
   if (render) return { kind: 'render', a: render };
   return { kind: 'pieces', pieces: lookPieces(o, d()).slice(0, 4) };
 }
-function pictureHtml(o, big = false) {
+export function pictureHtml(o, big = false) {
   const p = lookPicture(o);
   if (p.kind !== 'pieces') return `<div class="look-pic">${photoImg(big ? p.a.object_key : p.a.thumb_key, `${o.name}`)}<span class="look-tag">${p.kind === 'render' ? 'Render' : 'Worn'}</span></div>`;
   return `<div class="look-pic mosaic n${p.pieces.length}${big ? ' big' : ''}">${p.pieces.map(x => {

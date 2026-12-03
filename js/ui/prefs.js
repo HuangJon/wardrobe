@@ -17,3 +17,7 @@ export const rememberPhotoType = t => write('form:photoType', t);
 /** The method last used for a dimension, so the next measurement starts there. */
 export const lastMethod = dim => read(`form:method:${dim}`);
 export const rememberMethod = (dim, method) => { if (method) write(`form:method:${dim}`, method); };
+
+/** Where you are in a "work through a list" run, so you can carry on later. */
+export const loadIntake = () => { try { return JSON.parse(read('form:intake') || 'null'); } catch { return null; } };
+export const saveIntake = s => write('form:intake', JSON.stringify(s ?? null));

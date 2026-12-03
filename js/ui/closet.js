@@ -41,6 +41,7 @@ function progress(data) {
     ${next ? `<button type="button" class="next-up" data-action="open-next">
         <span class="grow"><span class="tiny muted block">Next to do</span><b>${esc(next.g.catalogue_id)}</b> ${esc(next.g.name)} · <span class="muted">${esc(next.gaps.map(k => GAPS[k].replace('Needs ', '')).join(', '))}</span></span>${svg(ICON.next)}
       </button>` : '<p class="small">Everything you own is catalogued.</p>'}
+    <button type="button" class="btn small" data-action="intake-open" data-testid="intake-open">Work through a list</button>
     ${FEATURES.photos ? '' : '<p class="tiny muted">Photos join this checklist when photo upload arrives.</p>'}
   </section>`;
 }

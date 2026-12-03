@@ -1,0 +1,126 @@
+// Copied from js/core/intake.js by tools/sync-functions.mjs. Edit the original, then run it again.
+/**
+ * Intake: working through the closet one job at a time ("measure all the trousers"), one piece
+ * after another, with Save and next, Skip, and stopping to carry on later. Everything here is
+ * worked out from the records; the only thing kept is where you are in the list (on this device).
+ */
+import { GROUPS, groupOfId, compareIds } from './ids.js';
+import { DIMENSIONS, dimsFor, keyDimsFor, readings } from './measure.js';
+import { evidenceFor } from './evidence.js';
+import { COUNTS_TOWARD } from './completeness.js';
+
+export const TASKS = {
+  measure: { label: 'Measure', verb: 'to measure', blurb: 'Pieces missing the measurements that matter for their kind.' },
+  photo: { label: 'Photograph', verb: 'to photograph', blurb: 'Pieces with no photo of you wearing them.' },
+  facts: { label: 'Fill in facts', verb: 'to fill in', blurb: 'Pieces missing brand, size, colour, what it’s made of or where it’s from.' },
+};
+
+/** The facts asked for in "Fill in facts", in the order asked. */
+export const FACTS = {
+  brand: 'Brand', size_label: 'Size on label', colour: 'Colour', materials: 'Made of', product_code: 'Product code', product_url: 'Product link', bought_from: 'Bought from',
+};
+
+/** Where to put the tape for each measurement: one line, shown next to the box. */
+export const HOW = {
+  shoulder: 'Across the back, shoulder seam to shoulder seam.',
+  chest_flat: 'Laid flat, straight across, 2.5 cm (1″) below the armpits.',
+  length: 'From the highest point of the shoulder, beside the collar, straight down to the hem.',
+  sleeve: 'From the shoulder seam to the end of the cuff.',
+  hem_width: 'Laid flat, straight across the bottom edge.',
+  waist: 'Done up and laid flat, straight across the top of the waistband.',
+  rise: 'At the front, from the crotch seam up to the top of the waistband.',
+  thigh: 'Laid flat, across one leg 2.5 cm (1″) below the crotch.',
+  knee: 'Laid flat, across one leg 33 cm (13″) below the crotch. Note it if you used another point.',
+  leg_opening: 'Laid flat, straight across the hem of one leg.',
+  inseam: 'From the crotch seam down the inside of the leg to the hem.',
+  insole_length: 'Inside the shoe, from the heel to the tip of the toe.',
+  outsole_width: 'Across the widest part of the sole.',
+  width: 'Across the widest part.', height: 'From the base to the top edge, without the strap.', depth: 'Front to back at the base.',
+  strap_drop: 'From the top of the strap to the top edge of the bag, strap at its longest.',
+};
+
+const live = (data, g) => !g.deleted && COUNTS_TOWARD.has(g.status);
+
+/** What one piece is missing for a job: [] when it's done. Each item is a short key. */
+export function missingFor(task, g, data) {
+  if (task === 'measure') {
+    const r = readings(data.measurements || [], g.id);
+    return keyDimsFor(g.catalogue_id).filter(d => !r[d]);
+  }
+  if (task === 'photo') return evidenceFor(g, data).fit ? [] : ['fit'];
+  if (task === 'facts') {
+    const out = Object.keys(FACTS).filter(k => k !== 'product_code' && k !== 'product_url' && !String(g[k] ?? '').trim());
+    if (!String(g.product_code ?? '').trim() && !String(g.product_url ?? '').trim()) out.push('product_code');
+    return out;
+  }
+  return [];
+}
+
+/** The measurements to show for a piece: the ones that matter first (marked), then the rest of its kind. */
+export function measureRows(g) {
+  const key = keyDimsFor(g.catalogue_id);
+  return [...key, ...dimsFor(g.catalogue_id).filter(d => !key.includes(d))].map(d => ({ dim: d, label: DIMENSIONS[d], key: key.includes(d), how: HOW[d] || '' }));
+}
+
+/** Pieces that still need the job, optionally in one group, in ID order: [{ g, missing }]. */
+export function queueFor(data, task, group = '') {
+  return data.garments.filter(g => live(data, g) && (!group || groupOfId(g.catalogue_id) === group))
+    .map(g => ({ g, missing: missingFor(task, g, data) })).filter(x => x.missing.length)
+    .sort((a, b) => compareIds(a.g.catalogue_id, b.g.catalogue_id));
+}
+
+/** How many pieces need the job in each group that has any: [{ key, label, count }]. */
+export function groupCounts(data, task) {
+  const all = queueFor(data, task);
+  return GROUPS.map(gr => ({ key: gr.key, label: gr.label, count: all.filter(x => groupOfId(x.g.catalogue_id) === gr.key).length })).filter(x => x.count);
+}
+
+export const SKIP_REASONS = { later: 'Can’t right now', na: 'Doesn’t apply', check: 'Needs checking' };
+
+/** A fresh run through a list. ids are garment ids, in order. */
+export const newSession = (task, group, ids, now) => ({ task, group, ids, i: 0, done: {}, started: now });
+
+/** Where a run stands: { at, total, saved, skipped, left, finished }. */
+export function progress(s) {
+  const vals = Object.values(s.done || {});
+  const saved = vals.filter(v => v.status === 'saved').length, skipped = vals.filter(v => v.status === 'skipped').length;
+  return { at: Math.min(s.i + 1, s.ids.length), total: s.ids.length, saved, skipped, left: s.ids.length - saved - skipped, finished: s.i >= s.ids.length };
+}
+
+/** Records what happened to the current piece and moves to the next one not yet dealt with. */
+export function advance(s, outcome) {
+  const id = s.ids[s.i];
+  const done = { ...s.done, [id]: outcome };
+  let i = s.i + 1;
+  while (i < s.ids.length && done[s.ids[i]]) i += 1;
+  return { ...s, done, i };
+}
+
+/** A saved run, checked against today's data: drops pieces since deleted. Null if nothing usable. */
+export function resumeSession(saved, data) {
+  if (!saved || !TASKS[saved.task] || !Array.isArray(saved.ids)) return null;
+  const alive = new Set(data.garments.filter(g => !g.deleted).map(g => g.id));
+  const ids = saved.ids.filter(id => alive.has(id));
+  if (!ids.length) return null;
+  const s = { ...saved, ids, done: saved.done || {}, i: 0 };
+  while (s.i < ids.length && s.done[ids[s.i]]) s.i += 1;
+  return s;
+}
+
+/**
+ * The measurement rows to add from the boxes typed in: [{ dimension, value_mm, original_value,
+ * original_unit, method, evidence, source, measured_on, note }]. Empty boxes are left out;
+ * a box with a number but no method is a problem, reported in plain words.
+ */
+export function measurementsFrom(entries, { unit, evidence, measured_on, toMm, methodOk }) {
+  const rows = [], problems = [];
+  for (const [dim, e] of Object.entries(entries)) {
+    const text = String(e.value ?? '').trim();
+    if (!text) continue;
+    const mm = toMm(text, unit);
+    if (!mm) { problems.push(`${DIMENSIONS[dim]}: enter a length.`); continue; }
+    if (!e.method || !methodOk(dim, e.method)) { problems.push(`${DIMENSIONS[dim]}: say how it was measured.`); continue; }
+    rows.push({ dimension: dim, value_mm: mm, original_value: Number(text.replace(',', '.')), original_unit: unit, method: e.method, evidence, source: e.source || null, measured_on: measured_on || null, note: e.note?.trim() || null });
+  }
+  return { rows, problems };
+}

@@ -1,0 +1,67 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { missingFor, queueFor, groupCounts, measureRows, newSession, advance, progress, resumeSession, measurementsFrom, HOW } from '../../js/core/intake.js';
+import { DIMENSIONS } from '../../js/core/measure.js';
+import { toMm } from '../../js/core/units.js';
+
+const g = (id, catalogue_id, extra = {}) => ({ id, catalogue_id, name: `Made-up ${catalogue_id}`, status: 'owned', deleted: false, ...extra });
+function data() {
+  return {
+    garments: [
+      g('a', 'TR-02'), g('b', 'TR-01', { brand: 'Linea', size_label: '2', colour: 'Grey', materials: '100% Wool', product_code: 'X1', bought_from: 'Made-up Shop' }),
+      g('c', 'TE-01'), g('d', 'FW-01'), g('e', 'TR-03', { status: 'wishlist' }), g('f', 'TR-04', { deleted: true }),
+    ],
+    measurements: [{ id: 'm1', garment_id: 'b', dimension: 'waist', value_mm: 420, method: 'flat', evidence: 'physical', deleted: false }],
+    garment_assets: [{ id: 'l1', garment_id: 'c', asset_id: 'p1', deleted: false }],
+    assets: [{ id: 'p1', type: 'fit', ingestion_state: 'ready', deleted: false }],
+  };
+}
+
+test('each job knows what a piece is missing', () => {
+  const d = data();
+  assert.deepEqual(missingFor('measure', d.garments[1], d), ['rise', 'thigh', 'leg_opening', 'inseam'], 'the waist is already there');
+  assert.deepEqual(missingFor('measure', d.garments[3], d), [], 'shoes have no required measurements');
+  assert.deepEqual(missingFor('photo', d.garments[2], d), [], 'the tee has a photo on me');
+  assert.deepEqual(missingFor('photo', d.garments[0], d), ['fit']);
+  assert.deepEqual(missingFor('facts', d.garments[1], d), [], 'a product code is enough without a link');
+  assert.deepEqual(missingFor('facts', d.garments[0], d), ['brand', 'size_label', 'colour', 'materials', 'bought_from', 'product_code']);
+});
+
+test('the list holds only pieces you own that still need the job, in ID order, by group', () => {
+  const d = data();
+  assert.deepEqual(queueFor(d, 'measure').map(x => x.g.catalogue_id), ['TE-01', 'TR-01', 'TR-02'], 'no wishlist, deleted or shoes');
+  assert.deepEqual(queueFor(d, 'measure', 'bottoms').map(x => x.g.catalogue_id), ['TR-01', 'TR-02']);
+  assert.deepEqual(groupCounts(d, 'measure'), [{ key: 'tops', label: 'Tops', count: 1 }, { key: 'bottoms', label: 'Bottoms', count: 2 }]);
+});
+
+test('needed measurements come first, each with where to measure', () => {
+  const rows = measureRows(g('x', 'TR-09'));
+  assert.deepEqual(rows.map(r => [r.dim, r.key]).slice(0, 6), [['waist', true], ['rise', true], ['thigh', true], ['leg_opening', true], ['inseam', true], ['knee', false]]);
+  for (const dim of Object.keys(DIMENSIONS)) assert.ok(HOW[dim], `${dim} has a where-to-measure line`);
+});
+
+test('a run moves past saved and skipped pieces, and carries on after a reload', () => {
+  let s = newSession('measure', 'bottoms', ['a', 'b', 'c'], '2026-12-03T00:00:00Z');
+  assert.deepEqual(progress(s), { at: 1, total: 3, saved: 0, skipped: 0, left: 3, finished: false });
+  s = advance(s, { status: 'saved', n: 2 });
+  s = advance(s, { status: 'skipped', reason: 'later' });
+  assert.deepEqual(progress(s), { at: 3, total: 3, saved: 1, skipped: 1, left: 1, finished: false });
+  const d = data();
+  const back = resumeSession(JSON.parse(JSON.stringify(s)), d);
+  assert.equal(back.ids[back.i], 'c', 'resumes at the first piece not yet dealt with');
+  d.garments.find(x => x.id === 'c').deleted = true;
+  const gone = resumeSession(s, d);
+  assert.ok(progress(gone).finished, 'a piece deleted since is dropped');
+  assert.equal(resumeSession({ task: 'nope', ids: ['a'] }, d), null);
+  s = advance(s, { status: 'saved' });
+  assert.ok(progress(s).finished);
+});
+
+test('typed measurements become rows with method and unit; problems read plainly', () => {
+  const methodOk = (dim, m) => m === 'flat' || m === 'crotch_seam';
+  const { rows, problems } = measurementsFrom({
+    waist: { value: '16.5', method: 'flat' }, rise: { value: '', method: 'crotch_seam' }, thigh: { value: 'abc', method: 'flat' }, inseam: { value: '30', method: '' },
+  }, { unit: 'in', evidence: 'physical', measured_on: '2026-12-03', toMm, methodOk });
+  assert.deepEqual(rows, [{ dimension: 'waist', value_mm: 419, original_value: 16.5, original_unit: 'in', method: 'flat', evidence: 'physical', source: null, measured_on: '2026-12-03', note: null }]);
+  assert.deepEqual(problems, ['Thigh: enter a length.', 'Inseam: say how it was measured.']);
+});
