@@ -73,13 +73,29 @@ const newer = (a, b) => ((a.measured_on || '') > (b.measured_on || '') || ((a.me
  * The latest listed and physical reading of each dimension for one garment:
  * { length: { listed, physical }, ... }. Deleted readings are ignored.
  */
+/** How the piece was worn or set up for a reading. Empty means as it is now, the only kind that counts as the main reading. */
+export const CONFIGS = { relaxed: 'Relaxed or let out', cinched: 'Cinched or tightened', before_alteration: 'Before an alteration', planned: 'Planned, not real yet' };
+
 export function readings(measurements, garmentId) {
   const out = {};
   for (const m of measurements) {
-    if (m.garment_id !== garmentId || m.deleted) continue;
+    if (m.garment_id !== garmentId || m.deleted || m.config) continue;
     const slot = (out[m.dimension] ||= { listed: null, physical: null });
     if (!slot[m.evidence] || newer(m, slot[m.evidence])) slot[m.evidence] = m;
   }
+  return out;
+}
+/** Readings taken another way (cinched, before an alteration, planned): the newest of each kind per measurement, { dim: [m] }. Never compared with the main reading. */
+export function otherReadings(measurements, garmentId) {
+  const latest = {};
+  for (const m of measurements) {
+    if (m.garment_id !== garmentId || m.deleted || !m.config) continue;
+    const k = `${m.dimension}|${m.config}|${m.evidence}`;
+    if (!latest[k] || newer(m, latest[k])) latest[k] = m;
+  }
+  const out = {};
+  for (const m of Object.values(latest)) (out[m.dimension] ||= []).push(m);
+  for (const list of Object.values(out)) list.sort((a, b) => Object.keys(CONFIGS).indexOf(a.config) - Object.keys(CONFIGS).indexOf(b.config));
   return out;
 }
 /** The reading to trust most: measured by you over listed. */

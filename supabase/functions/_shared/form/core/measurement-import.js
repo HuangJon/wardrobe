@@ -20,9 +20,17 @@ export const MEASUREMENT_COLUMNS = {
   source: ['from', 'where from', 'source'],
   measured_on: ['date', 'measured on'],
   note: ['note', 'notes'],
+  config: ['worn how', 'configuration', 'config', 'state'],
 };
 
 const key = s => String(s ?? '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+const CONFIG_WORDS = { relaxed: ['relaxed', 'let out', 'loose'], cinched: ['cinched', 'tightened', 'belted', 'adjusted'], before_alteration: ['before alteration', 'before an alteration', 'original', 'unaltered'], planned: ['planned', 'simulated', 'not real yet', 'target'] };
+/** "Cinched" → 'cinched'; empty or "as it is now" → ''; anything else → null (not understood). */
+export function configFrom(text) {
+  const k = key(text);
+  if (!k || ['as it is now', 'as is', 'normal', 'current', 'now'].includes(k)) return '';
+  return Object.entries(CONFIG_WORDS).find(([, words]) => words.includes(k))?.[0] ?? null;
+}
 const DIM_WORDS = {
   shoulder: ['shoulder', 'shoulders', 'shoulder width'], chest_flat: ['pit to pit', 'chest flat', 'chest', 'ptp', 'body width', 'width at chest'],
   length: ['length', 'body length', 'back length', 'total length'], sleeve: ['sleeve', 'sleeve length'],
@@ -80,26 +88,28 @@ export function planMeasurementImport(text, existing) {
     if (!evidence) problems.push(`Say listed or mine (got “${get('evidence')}”)`);
     if (methodText && !method) problems.push(`“${methodText}” isn’t a way of measuring the app knows`);
     if (!methodText) problems.push('Say how it was measured (use “other” and a note if unknown)');
+    const config = configFrom(get('config'));
+    if (config === null) problems.push(`Worn how “${get('config')}” isn’t understood: leave it empty for as it is now, or use relaxed, cinched, before alteration or planned`);
     if (!problems.length) problems.push(...measurementProblems({ dimension, value_mm, method, evidence }));
     const date = /^\d{4}-\d{2}-\d{2}$/.test(get('measured_on')) ? get('measured_on') : null;
     if (get('measured_on') && !date) warnings.push(`Date “${get('measured_on')}” not understood; left blank`);
     if (problems.length) { counts.skipped += 1; items.push({ id: label, kind: 'skipped', problems, warnings }); return; }
-    const sig = `${g.id}|${dimension}|${method}|${evidence}|${value_mm}`;
-    if (seen.has(sig) || have.some(m => `${m.garment_id}|${m.dimension}|${m.method}|${m.evidence}|${m.value_mm}` === sig)) {
+    const sig = `${g.id}|${dimension}|${method}|${evidence}|${value_mm}|${config}`;
+    if (seen.has(sig) || have.some(m => `${m.garment_id}|${m.dimension}|${m.method}|${m.evidence}|${m.value_mm}|${m.config || ''}` === sig)) {
       counts.same += 1; items.push({ id: label, kind: 'same' }); return;
     }
     seen.add(sig);
-    const older = have.find(m => m.garment_id === g.id && m.dimension === dimension && m.evidence === evidence && m.method === method);
+    const older = have.find(m => m.garment_id === g.id && m.dimension === dimension && m.evidence === evidence && m.method === method && (m.config || '') === config);
     if (older) warnings.push(`Replaces the ${evidence === 'listed' ? 'listed' : 'measured'} reading ${(older.value_mm / 10).toFixed(1)} cm as the latest; the old one is kept`);
     if (method === 'other' && !get('note')) warnings.push('Measured “other” way with no note saying how');
     writes.insert.measurements.push({
       id: uuid(), garment_id: g.id, dimension, value_mm, original_value: Number(value.toFixed(2)), original_unit: unit, method, evidence,
-      source: get('source').slice(0, 120) || null, measured_on: date, note: get('note').slice(0, 120) || null,
+      source: get('source').slice(0, 120) || null, measured_on: date, note: get('note').slice(0, 120) || null, config: config || null,
     });
     counts.new += 1;
-    items.push({ id: label, kind: 'new', name: `${value} ${unit}${METHODS[method] ? ` · ${METHODS[method].toLowerCase()}` : ''} · ${evidence === 'listed' ? 'listed' : 'mine'}`, warnings });
+    items.push({ id: label, kind: 'new', name: `${value} ${unit}${METHODS[method] ? ` · ${METHODS[method].toLowerCase()}` : ''} · ${evidence === 'listed' ? 'listed' : 'mine'}${config ? ` · ${config.replace('_', ' ')}` : ''}`, warnings });
   });
   return { headers, mapped, unmapped, missing, items, writes, counts };
 }
 
-export const MEASUREMENT_TEMPLATE = 'ID,Measurement,Value,Unit,Method,Listed or mine,From,Date,Note\nTE-01,Pit to pit,52,cm,Laid flat,Listed,Brand size chart,,\nTE-01,Body length,70,cm,High point shoulder,Mine,,2026-12-01,\n';
+export const MEASUREMENT_TEMPLATE = 'ID,Measurement,Value,Unit,Method,Listed or mine,From,Date,Note,Worn how\nTE-01,Pit to pit,52,cm,Laid flat,Listed,Brand size chart,,,\nTE-01,Body length,70,cm,High point shoulder,Mine,,2026-12-01,,\nTR-01,Waist,38,cm,Laid flat,Mine,,2026-12-01,Side straps pulled in,Cinched\n';

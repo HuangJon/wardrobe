@@ -232,22 +232,23 @@ export const TOOLS = [
   },
   {
     name: 'add_measurements', readOnly: false,
-    description: 'Add measurements, one reading per row: piece ID, what (pit to pit, body length, shoulder, sleeve, waist, rise, thigh, knee, leg opening, inseam, hem width, insole length, width, height, depth…), value, unit (cm, in, mm), how it was measured (high point shoulder, back collar, shoulder seam, centre back, seam to seam, laid flat, around, crotch seam, inside, outside, other), and listed (from a size chart) or mine. Say where a listed figure came from. Use "other" plus a note when the chart doesn’t say how. Readings already there are skipped.',
+    description: 'Add measurements, one reading per row: piece ID, what (pit to pit, body length, shoulder, sleeve, waist, rise, thigh, knee, leg opening, inseam, hem width, insole length, width, height, depth…), value, unit (cm, in, mm), how it was measured (high point shoulder, back collar, shoulder seam, centre back, seam to seam, laid flat, around, crotch seam, inside, outside, other), and listed (from a size chart) or mine. Say where a listed figure came from. Use "other" plus a note when the chart doesn’t say how. Set worn_how only for a reading that isn’t the piece as it is now: relaxed, cinched (waist or straps pulled in), before_alteration, or planned (a target, not real yet). Readings already there are skipped.',
     input: z => z.object({ rows: z.array(z.object({
       id: z.string(), what: z.string(), value: z.number().positive(), unit: z.enum(['cm', 'in', 'mm']), how: z.string(),
       source: z.enum(['listed', 'mine']), from: z.string().max(120).optional(), note: z.string().max(120).optional(), date: z.string().optional(),
+      worn_how: z.enum(['relaxed', 'cinched', 'before_alteration', 'planned']).optional(),
     })).min(1).max(200) }),
     async run({ rows }, store) {
       const data = await store.load(['garments', 'measurements']);
       const have = live(data.measurements), added = [], skipped = [];
-      const sig = m => `${m.garment_id}|${m.dimension}|${m.method}|${m.evidence}|${m.value_mm}`;
+      const sig = m => `${m.garment_id}|${m.dimension}|${m.method}|${m.evidence}|${m.value_mm}|${m.config || ''}`;
       const seen = new Set(have.map(sig));
       for (const r of rows) {
         const g = findPiece(data, r.id), dimension = dimensionFrom(r.what), method = methodFrom(r.how), evidence = r.source === 'mine' ? 'physical' : 'listed';
         const value_mm = toMm(r.value, r.unit);
         const why = !g ? `${r.id} isn't in the closet` : !dimension ? `“${r.what}” isn't a measurement FORM knows` : !method ? `“${r.how}” isn't a way of measuring FORM knows` : measurementProblems({ dimension, value_mm, method, evidence })[0];
         if (why) { skipped.push(`${r.id} ${r.what}: ${why}`); continue; }
-        const m = { id: uuid(), garment_id: g.id, dimension, value_mm, original_value: Number(r.value.toFixed(2)), original_unit: r.unit, method, evidence, source: r.from || null, note: r.note || null, measured_on: /^\d{4}-\d{2}-\d{2}$/.test(r.date || '') ? r.date : null };
+        const m = { id: uuid(), garment_id: g.id, dimension, value_mm, original_value: Number(r.value.toFixed(2)), original_unit: r.unit, method, evidence, source: r.from || null, note: r.note || null, measured_on: /^\d{4}-\d{2}-\d{2}$/.test(r.date || '') ? r.date : null, config: r.worn_how || null };
         if (seen.has(sig(m))) { skipped.push(`${g.catalogue_id} ${DIMENSIONS[dimension].toLowerCase()}: already there`); continue; }
         seen.add(sig(m)); added.push({ m, label: `${g.catalogue_id} ${DIMENSIONS[dimension].toLowerCase()} ${r.value} ${r.unit}` });
       }

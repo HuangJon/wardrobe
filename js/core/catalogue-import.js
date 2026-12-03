@@ -72,7 +72,7 @@ const ALT_WORDS = [[/^(done|completed?|altered|hemmed)$/i, 'done'], [/^(schedule
 const alterationStatusFrom = text => ALT_WORDS.find(([re]) => re.test(String(text ?? '').trim()))?.[1] || 'proposed';
 
 const TYPE_WORDS = [
-  [/render|generat/i, 'render'], [/inspir/i, 'inspiration'], [/flat/i, 'flat_lay'], [/fit|worn|on me/i, 'fit'],
+  [/render|generat/i, 'render'], [/inspir/i, 'inspiration'], [/model/i, 'model'], [/flat/i, 'flat_lay'], [/fit|worn|on me/i, 'fit'],
   [/retailer|store/i, 'retailer'], [/product|official/i, 'product'], [/outfit/i, 'outfit'], [/body/i, 'body'],
 ];
 export const typeFrom = text => TYPE_WORDS.find(([re]) => re.test(String(text ?? '')))?.[1] || null;
@@ -121,10 +121,11 @@ function garmentFromRow(row, mapped) {
  * Works out a catalogue import. `existing` is the app's current data. Returns what would happen to
  * every row, and the writes that would do it.
  */
-export function planCatalogueImport(text, existing) {
+export function planCatalogueImport(text, existing, { fillOnly = false } = {}) {
   const { headers, rows } = csvObjects(text);
   const { mapped, unmapped } = mapColumns(headers, GARMENT_COLUMNS);
-  const missing = ['catalogue_id', 'name'].filter(f => !mapped[f]);
+  // fillOnly (suggestions from ChatGPT): only fill in what's empty on pieces you already have; never add pieces or overwrite.
+  const missing = (fillOnly ? ['catalogue_id'] : ['catalogue_id', 'name']).filter(f => !mapped[f]);
   const byId = new Map(existing.garments.map(g => [g.catalogue_id, g]));
   const seen = new Set();
   const items = [], writes = { insert: { garments: [], alterations: [] }, update: [] };
@@ -132,6 +133,8 @@ export function planCatalogueImport(text, existing) {
 
   for (const row of rows) {
     const r = garmentFromRow(row, mapped);
+    if (fillOnly) { r.problems = r.problems.filter(p => p !== 'No name'); r.warnings = r.warnings.filter(w => !/^No status/.test(w)); }
+    if (fillOnly && r.id && (!byId.get(r.id) || byId.get(r.id).deleted)) r.problems.push(`${r.id} isn’t in your closet; suggestions never add pieces`);
     if (r.id && seen.has(r.id)) r.problems.push('This ID appears twice in the file; only the first is used');
     if (r.problems.length) { items.push({ id: r.id || row[mapped.catalogue_id] || '?', kind: 'skipped', problems: r.problems, warnings: r.warnings }); continue; }
     seen.add(r.id);
@@ -145,17 +148,23 @@ export function planCatalogueImport(text, existing) {
       continue;
     }
     const changes = {};
+    const empty = v => v == null || v === '' || (Array.isArray(v) && !v.length);
     for (const f of FIELDS) {
       if (!mapped[SOURCE[f] || f]) continue;
       const same = f === 'tags' ? sameTags(r.fields.tags, have.tags) : (r.fields[f] ?? null) === (have[f] ?? null);
-      if (!same) changes[f] = r.fields[f] ?? (f === 'tags' ? [] : null);
+      if (same) continue;
+      if (fillOnly) {
+        if (empty(r.fields[f])) continue;
+        if (!empty(have[f])) { r.warnings.push(`Kept your ${f.replace(/_/g, ' ')} “${[].concat(have[f]).join(', ')}”; the reply said “${[].concat(r.fields[f]).join(', ')}”`); continue; }
+      }
+      changes[f] = r.fields[f] ?? (f === 'tags' ? [] : null);
     }
-    if (have.deleted) changes.deleted = false;
+    if (have.deleted && !fillOnly) changes.deleted = false;
     const alterationKnown = !r.alteration || existing.alterations.some(a => a.garment_id === have.id && a.description === r.alteration.description);
     if (!alterationKnown) writes.insert.alterations.push({ id: uuid(), garment_id: have.id, ...r.alteration });
     if (Object.keys(changes).length) {
       writes.update.push({ table: 'garments', id: have.id, revision: have.revision, fields: changes });
-      items.push({ id: r.id, kind: 'changed', name: r.fields.name, changes: Object.keys(changes), warnings: r.warnings });
+      items.push({ id: r.id, kind: 'changed', name: r.fields.name || have.name, changes: Object.keys(changes), values: changes, warnings: r.warnings });
     } else items.push({ id: r.id, kind: alterationKnown ? 'same' : 'changed', name: r.fields.name, changes: alterationKnown ? [] : ['alteration'], warnings: r.warnings });
   }
   const counts = { new: 0, changed: 0, same: 0, skipped: 0 };

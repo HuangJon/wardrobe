@@ -19,10 +19,11 @@ export function gapsFor(g, { measurements = [], links = [], assets = [], require
   if (!COUNTS_TOWARD.has(g.status) || g.deleted) return [];
   const out = [];
   const ready = new Set(assets.filter(a => a.ingestion_state === 'ready' && !a.deleted).map(a => a.id));
-  if (requirePhoto && !links.some(l => l.garment_id === g.id && ready.has(l.asset_id))) out.push('photo');
+  const off = new Set(g.not_needed || []);
+  if (requirePhoto && !off.has('photo') && !links.some(l => l.garment_id === g.id && ready.has(l.asset_id))) out.push('photo');
   const r = readings(measurements, g.id);
   const keys = keyDimsFor(g.catalogue_id);
-  if (keys.some(d => !r[d])) out.push('measurements');
+  if (!off.has('measure') && keys.some(d => !r[d])) out.push('measurements');
   if (measurements.some(m => m.garment_id === g.id && !m.deleted && !m.method)) out.push('method');
   if (UNSURE.test(g.verification || '')) out.push('confirm');
   return out;

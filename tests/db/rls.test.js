@@ -316,6 +316,20 @@ test('who wrote a reply is chatgpt, claude or me; nothing else', async () => {
   });
 });
 
+test('worn how on a measurement, and jobs that don’t apply to a piece: known values kept, others refused', async () => {
+  await as(OWNER, async () => {
+    await apply({ insert: { garments: [{ catalogue_id: 'TR-77', category: 'TR', name: 'Cinch trousers', not_needed: ['photo'] }] } });
+    const { rows } = await db.query("select id, revision, not_needed from public.garments where catalogue_id = 'TR-77'");
+    assert.deepEqual(rows[0].not_needed, ['photo']);
+    await apply({ insert: { measurements: [{ garment_id: rows[0].id, dimension: 'waist', value_mm: 380, method: 'flat', evidence: 'physical', config: 'cinched' }] } });
+    const m = await db.query("select config from public.measurements where garment_id = $1", [rows[0].id]);
+    assert.equal(m.rows[0].config, 'cinched');
+  });
+  const piece = async () => { await apply({ insert: { garments: [{ catalogue_id: 'TR-77', category: 'TR', name: 'Cinch trousers' }] } }); return (await db.query("select id, revision from public.garments where catalogue_id = 'TR-77'")).rows[0]; };
+  await as(OWNER, async () => { const p = await piece(); await refused(apply({ insert: { measurements: [{ garment_id: p.id, dimension: 'waist', value_mm: 380, method: 'flat', evidence: 'physical', config: 'squished' }] } }), /config/); });
+  await as(OWNER, async () => { const p = await piece(); await refused(apply({ update: [{ table: 'garments', id: p.id, revision: p.revision, fields: { not_needed: ['photo', 'everything'] } }] }), /not_needed/); });
+});
+
 test('vibes, shop and product code: tidy tags are kept, messy ones refused', async () => {
   await as(OWNER, async () => {
     await apply({ insert: { garments: [{ catalogue_id: 'TE-77', category: 'TE', name: 'Tagged tee', tags: ['rockstar', 'boxy'], bought_from: 'Made-up Shop', product_code: 'AB-1' }] } });

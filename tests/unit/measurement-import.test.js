@@ -46,3 +46,19 @@ test('a file without the needed columns imports nothing', () => {
   assert.deepEqual(p.missing, ['dimension', 'unit', 'evidence']);
   assert.equal(p.writes.insert.measurements.length, 0);
 });
+
+test('a “Worn how” column keeps cinched or planned readings apart from the main one', async () => {
+  const { configFrom } = await import('../../js/core/measurement-import.js');
+  assert.equal(configFrom(''), '');
+  assert.equal(configFrom('As it is now'), '');
+  assert.equal(configFrom('Cinched'), 'cinched');
+  assert.equal(configFrom('before alteration'), 'before_alteration');
+  assert.equal(configFrom('Simulated'), 'planned');
+  assert.equal(configFrom('squashed'), null);
+  const existing = { garments: [{ id: 'g1', catalogue_id: 'TR-01' }], measurements: [{ id: 'm', garment_id: 'g1', dimension: 'waist', method: 'flat', evidence: 'physical', value_mm: 420 }] };
+  const plan = planMeasurementImport('ID,Measurement,Value,Unit,Method,Listed or mine,Worn how\nTR-01,Waist,38,cm,Laid flat,Mine,Cinched\nTR-01,Waist,42,cm,Laid flat,Mine,\nTR-01,Inseam,70,cm,Crotch seam,Mine,squashed\n', existing);
+  assert.deepEqual(plan.writes.insert.measurements.map(m => [m.value_mm, m.config]), [[380, 'cinched']]);
+  assert.equal(plan.items[0].warnings.length, 0, 'a cinched waist does not replace the main one');
+  assert.equal(plan.counts.same, 1);
+  assert.match(plan.items[2].problems[0], /Worn how “squashed”/);
+});

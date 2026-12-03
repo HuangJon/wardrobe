@@ -95,3 +95,14 @@ test('tags, product codes and shops come in; a file without a column never clear
   const retag = plan('ID,Name,Tags\nTE-01,Made-up tee,boxy', have);
   assert.deepEqual(retag.writes.update[0].fields, { tags: ['boxy'] });
 });
+
+test('suggestions (fill in only): empty facts are filled, yours are kept, and no piece is added', async () => {
+  const { planCatalogueImport } = await import('../../js/core/catalogue-import.js');
+  const existing = { garments: [{ id: 'g1', catalogue_id: 'TR-01', name: 'Made-up trousers', brand: 'Linea', colour: null, materials: null, revision: 3 }], alterations: [] };
+  const plan = planCatalogueImport('ID,Brand,Colour,Materials\nTR-01,Other Co,Charcoal,100% Wool\nTR-02,Linea,Black,\n', existing, { fillOnly: true });
+  assert.deepEqual(plan.missing, []);
+  assert.deepEqual(plan.writes.update, [{ table: 'garments', id: 'g1', revision: 3, fields: { colour: 'Charcoal', materials: '100% Wool' } }]);
+  assert.equal(plan.writes.insert.garments.length, 0);
+  assert.match(plan.items[0].warnings.join(' '), /Kept your brand “Linea”; the reply said “Other Co”/);
+  assert.match(plan.items[1].problems[0], /TR-02 isn’t in your closet/);
+});

@@ -1,7 +1,7 @@
 /** Adding or changing one measurement. The way it was measured is required, and remembered per dimension. */
 import { A, actions, inputs, changes } from './state.js';
 import { esc, openSheet, openChild, sheetHead, finishSheet, toast, send, today } from './dom.js';
-import { DIMENSIONS, METHODS, EVIDENCE, methodsFor, dimsFor, keyDimsFor, readings, measurementProblems } from '../core/measure.js';
+import { DIMENSIONS, METHODS, EVIDENCE, CONFIGS, methodsFor, dimsFor, keyDimsFor, readings, measurementProblems } from '../core/measure.js';
 import { toMm } from '../core/units.js';
 import { unit, lastMethod, rememberMethod } from './prefs.js';
 import { LIMITS } from '../config/app.js';
@@ -16,11 +16,11 @@ export function openMeasureForm({ id = null, garmentId = null, dimension = null,
   let form;
   if (m) {
     const u = m.original_unit || unit();
-    form = { dimension: m.dimension, value: m.original_value != null && m.original_unit === u ? String(m.original_value) : String(Number((m.value_mm / (u === 'in' ? 25.4 : 10)).toFixed(1))), unit: u, method: m.method || '', evidence: m.evidence, source: m.source || '', measured_on: m.measured_on || '', note: m.note || '' };
+    form = { dimension: m.dimension, value: m.original_value != null && m.original_unit === u ? String(m.original_value) : String(Number((m.value_mm / (u === 'in' ? 25.4 : 10)).toFixed(1))), unit: u, method: m.method || '', evidence: m.evidence, source: m.source || '', measured_on: m.measured_on || '', note: m.note || '', config: m.config || '' };
   } else {
     const r = readings(A.repo.data.measurements, g.id);
     const dim = dimension || keyDimsFor(g.catalogue_id).find(d => !r[d]) || dimsFor(g.catalogue_id)[0] || 'length';
-    form = { dimension: dim, value: '', unit: unit(), method: startMethod(dim), evidence: evidence || 'physical', source: '', measured_on: today(), note: '' };
+    form = { dimension: dim, value: '', unit: unit(), method: startMethod(dim), evidence: evidence || 'physical', source: '', measured_on: today(), note: '', config: '' };
   }
   openChild({ kind: 'measure', id: m?.id || null, garmentId: g.id }, draw, form);
 }
@@ -29,9 +29,10 @@ function problems() {
   const f = A.form;
   return measurementProblems({ dimension: f.dimension, value_mm: toMm(f.value, f.unit), method: f.method || null, evidence: f.evidence });
 }
+const SHORT = { relaxed: 'relaxed', cinched: 'cinched', before_alteration: 'pre-alteration', planned: 'planned' };
 function label() {
   const f = A.form, d = (DIMENSIONS[f.dimension] || 'measurement').toLowerCase();
-  const who = f.evidence === 'physical' ? 'my' : 'listed';
+  const who = `${f.evidence === 'physical' ? 'my' : 'listed'}${f.config ? ` ${SHORT[f.config]}` : ''}`;
   const v = toMm(f.value, f.unit) ? ` ${f.value}${f.unit === 'in' ? '″' : ' cm'}` : '';
   return `${A.sheet.id ? 'Save' : 'Add'} ${who} ${d}${v}`;
 }
@@ -58,6 +59,8 @@ function draw() {
         <div class="stack tight"><span class="flabel">Unit</span>${seg('mf-unit', f.unit, { in: 'in', cm: 'cm' })}</div></div>
       <label class="f"><span>How it was measured</span><select id="mfMethod" data-change="mf-method"><option value="">Choose how</option>${methods.map(k => `<option value="${k}" ${k === f.method ? 'selected' : ''}>${esc(METHODS[k])}</option>`).join('')}</select>
         <span class="tiny muted">Lengths taken different ways are never compared with each other.</span></label>
+      <label class="f"><span>Worn how</span><select id="mfConfig" data-change="mf-config"><option value="">As it is now</option>${Object.entries(CONFIGS).map(([k, v]) => `<option value="${k}" ${f.config === k ? 'selected' : ''}>${esc(v)}</option>`).join('')}</select>
+        <span class="tiny muted">${f.config ? 'Kept next to the main reading, never in its place.' : 'The piece as you wear it today. Pick another if, say, the waist was cinched or this is before an alteration.'}</span></label>
       <div class="grid2"><label class="f"><span>Source <span class="optional">(optional)</span></span><input id="mfSource" maxlength="${LIMITS.source}" value="${esc(f.source)}" data-input="mf" data-field="source" placeholder="${f.evidence === 'listed' ? 'Product page' : 'Tape, laid flat'}"></label>
         <label class="f"><span>Date</span><input id="mfDate" type="date" value="${esc(f.measured_on)}" data-input="mf" data-field="measured_on"></label></div>
       <label class="f"><span>Note <span class="optional">(optional)</span></span><input id="mfNote" maxlength="${LIMITS.source}" value="${esc(f.note)}" data-input="mf" data-field="note"></label>
@@ -70,6 +73,7 @@ function draw() {
 inputs.mf = el => { A.form[el.dataset.field] = el.value; updateFoot(); };
 changes['mf-dim'] = el => { A.form.dimension = el.value; A.form.method = startMethod(el.value); draw(); };
 changes['mf-method'] = el => { A.form.method = el.value; updateFoot(); };
+changes['mf-config'] = el => { A.form.config = el.value; draw(); };
 actions['mf-evidence'] = el => { A.form.evidence = el.dataset.v; draw(); };
 actions['mf-unit'] = el => { A.form.unit = el.dataset.v; draw(); };
 actions['mf-save'] = () => {
@@ -77,7 +81,7 @@ actions['mf-save'] = () => {
   const f = A.form, s = A.sheet;
   const fields = {
     dimension: f.dimension, value_mm: toMm(f.value, f.unit), original_value: Number(String(f.value).replace(',', '.')), original_unit: f.unit,
-    method: f.method, evidence: f.evidence, source: f.source.trim() || null, measured_on: f.measured_on || null, note: f.note.trim() || null,
+    method: f.method, evidence: f.evidence, source: f.source.trim() || null, measured_on: f.measured_on || null, note: f.note.trim() || null, config: f.config || null,
   };
   rememberMethod(f.dimension, f.method);
   send(s.id ? A.repo.updateMeasurement(s.id, fields) : A.repo.addMeasurement({ garment_id: s.garmentId, ...fields }));

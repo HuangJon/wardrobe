@@ -97,8 +97,10 @@ test('adding: a piece, measurements (with how), photo links and a look; each und
     { id: 'TR-01', what: 'hem', value: 32, unit: 'cm', how: 'laid flat', source: 'listed' },
     { id: 'TR-01', what: 'waist', value: 78, unit: 'cm', how: 'around', source: 'listed' },
     { id: 'TR-01', what: 'body length', value: 70, unit: 'cm', how: 'sideways', source: 'listed' },
+    { id: 'TR-01', what: 'waist', value: 74, unit: 'cm', how: 'around', source: 'mine', worn_how: 'cinched' },
   ] }));
-  assert.match(m, /Added 2; skipped 2/);
+  assert.match(m, /Added 3; skipped 2/);
+  assert.equal((await as(OWNER, "select config from public.measurements where value_mm = 740")).rows[0].config, 'cinched');
   const l = said(await run('add_photo_links', { rows: [{ pieces: ['TR-01'], url: 'https://cdn.shopify.com/s/files/made-up/a.jpg', view: 'front' }, { pieces: ['TR-01'], url: 'https://cdn.shopify.com/s/files/made-up/a.jpg' }] }));
   assert.match(l, /Added 1 link.*skipped 1/s); assert.match(l, /REF-0002/);
   await run('add_photo_links', { rows: [{ pieces: ['TR-01'], url: 'https://shop.example/model.jpg', kind: 'model', model_height_cm: 186, size_shown: 'IT48', match: 'other_size' }] });

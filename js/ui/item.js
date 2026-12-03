@@ -3,7 +3,7 @@ import { wearLine } from './wear.js';
 import { A, actions, changes, render } from './state.js';
 import { esc, svg, ICON, SHAPE, toast, send } from './dom.js';
 import { groupOf, PREFIXES, compareIds } from '../core/ids.js';
-import { DIMENSIONS, METHODS, dimsFor, keyDimsFor, readings, compare } from '../core/measure.js';
+import { DIMENSIONS, METHODS, CONFIGS, dimsFor, keyDimsFor, readings, otherReadings, compare } from '../core/measure.js';
 import { fmtLength, fmtDelta, fmtMoney } from '../core/units.js';
 import { gapsFor, GAPS } from '../core/completeness.js';
 import { ctx } from './closet.js';
@@ -17,6 +17,7 @@ import { photoImg } from './images.js';
 import { mainPhoto, PHOTO_TYPES, VIEWS } from '../core/photos.js';
 import { evidenceFor, AIMS } from '../core/evidence.js';
 import { pictureHtml } from './looks.js';
+import { NOT_NEEDED } from '../core/intake.js';
 import { LOOK_STATUS, isStudyIdea } from '../core/looks.js';
 
 function photos(g) {
@@ -59,6 +60,20 @@ export function siteName(url) {
   if (/(^|\.)(shopify|shopifycdn)\.com$|cloudfront\.net$|akamaized\.net$|imgix\.net$/.test(host)) return 'Open the shop’s image';
   return `Open on ${host}`;
 }
+/** Jobs switched off for this piece (from "Doesn't apply" in a list), each with Put back. */
+function notNeeded(g) {
+  const off = (g.not_needed || []).filter(t => NOT_NEEDED[t]);
+  if (!off.length) return '';
+  return `<div class="note-row small" data-testid="not-needed"><span class="muted">Not needed for this piece: ${esc(off.map(t => NOT_NEEDED[t]).join(', '))}.</span>
+    ${off.map(t => `<button type="button" class="btn small" data-action="put-back" data-id="${g.id}" data-task="${t}">Put back ${esc(NOT_NEEDED[t])}</button>`).join('')}</div>`;
+}
+actions['put-back'] = async el => {
+  const g = A.repo.data.garments.find(x => x.id === el.dataset.id);
+  try { await A.repo.apply({ update: [{ table: 'garments', id: g.id, revision: g.revision, fields: { not_needed: (g.not_needed || []).filter(t => t !== el.dataset.task) } }] }); } catch { toast('That didn’t save. Check your connection and try again.'); return; }
+  render();
+  toast(`${g.catalogue_id}: back in the lists`);
+};
+
 /** The looks this piece is in, your own first, then study ideas. Worked out from the looks themselves. */
 function looksWith(g) {
   const ids = new Set(A.repo.data.outfit_items.filter(x => x.garment_id === g.id && !x.deleted).map(x => x.outfit_id));
@@ -126,7 +141,9 @@ function measurements(g) {
   const u = unit();
   const r = readings(A.repo.data.measurements, g.id);
   const keys = keyDimsFor(g.catalogue_id);
-  const dims = [...new Set([...dimsFor(g.catalogue_id), ...Object.keys(r)])];
+  const other = otherReadings(A.repo.data.measurements, g.id);
+  const dims = [...new Set([...dimsFor(g.catalogue_id), ...Object.keys(r), ...Object.keys(other)])];
+  const otherRow = d => (other[d] ? `<div class="mrow mother" role="row"><span role="cell">${other[d].map(m => `<button type="button" class="linkish tiny" data-action="edit-measure" data-id="${m.id}">${esc(CONFIGS[m.config])}: ${m.evidence === 'listed' ? 'listed' : 'mine'} ${esc(fmtLength(m.value_mm, u))}</button>`).join('')}</span></div>` : '');
   const raw = g.raw_measurements_text ? `<div class="notice">From your catalogue: “${esc(g.raw_measurements_text)}”. Add these below with how each was measured, so they can be compared.</div>` : '';
   return `<section class="stack" aria-labelledby="mh">
     <div class="row between"><h2 id="mh">Measurements</h2>
@@ -135,7 +152,7 @@ function measurements(g) {
     ${dims.length ? `<div class="mtable panel" role="table" aria-label="Measurements">
       <div class="mrow mhead" role="row"><span role="columnheader">What</span><span role="columnheader">Listed</span><span role="columnheader">Measured by me</span></div>
       ${dims.map(d => `<div class="mrow" role="row"><span role="cell" class="mdim">${esc(DIMENSIONS[d] || d)}${keys.includes(d) && !r[d] ? '<span class="tiny nudge block">Needed</span>' : ''}</span>
-        <span role="cell">${measurementCell(r[d]?.listed, u, d, 'listed', g)}</span><span role="cell">${measurementCell(r[d]?.physical, u, d, 'physical', g)}</span></div>`).join('')}
+        <span role="cell">${measurementCell(r[d]?.listed, u, d, 'listed', g)}</span><span role="cell">${measurementCell(r[d]?.physical, u, d, 'physical', g)}</span></div>${otherRow(d)}`).join('')}
     </div>` : '<p class="small muted">Nothing to measure on this kind of piece. You can still add a measurement.</p>'}
     <button type="button" class="btn" data-action="add-measure" data-id="${g.id}">${svg(ICON.ruler)} Add a measurement</button>
   </section>`;
@@ -191,6 +208,7 @@ export function itemScreen(catalogueId) {
       ${/unconfirm|to confirm|unsure|unknown|\?/i.test(g.verification || '') ? `<p class="small nudge">${esc(g.verification)}</p>` : ''}
     </div>
     ${evidencePanel(g)}
+    ${notNeeded(g)}
     ${facts(g)}
     ${looksWith(g)}
     ${photoLinks(g)}

@@ -65,3 +65,26 @@ test('typed measurements become rows with method and unit; problems read plainly
   assert.deepEqual(rows, [{ dimension: 'waist', value_mm: 419, original_value: 16.5, original_unit: 'in', method: 'flat', evidence: 'physical', source: null, measured_on: '2026-12-03', note: null }]);
   assert.deepEqual(problems, ['Thigh: enter a length.', 'Inseam: say how it was measured.']);
 });
+
+test('a job switched off for a piece stops it coming back, and stops counting as a gap', async () => {
+  const { gapsFor } = await import('../../js/core/completeness.js');
+  const d = data();
+  const piece = d.garments[0];
+  assert.ok(queueFor(d, 'measure').some(x => x.g === piece));
+  piece.not_needed = ['measure'];
+  assert.ok(!queueFor(d, 'measure').some(x => x.g === piece), 'left out of the measure list');
+  assert.ok(queueFor(d, 'photo').some(x => x.g === piece), 'still in other lists');
+  assert.ok(!gapsFor(piece, { measurements: d.measurements, links: d.garment_assets, assets: d.assets }).includes('measurements'));
+});
+
+test('the ChatGPT brief lists each piece and what it lacks, and the reply is split into the right imports', async () => {
+  const { researchBrief, researchBlocks, RESEARCH_HEADERS } = await import('../../js/core/intake.js');
+  const d = data();
+  const brief = researchBrief([d.garments[0], d.garments[1]], d, { firstRef: 'REF-0015' });
+  assert.match(brief, /- TR-02 · Made-up TR-02\n  Missing: brand, size on label, colour, made of, product code or link; listed waist, front rise/);
+  assert.match(brief, /TR-01 · Made-up TR-01 · Brand: Linea · Size on label: 2/);
+  assert.match(brief, /from REF-0015 upwards/);
+  for (const h of Object.values(RESEARCH_HEADERS)) assert.ok(brief.includes(h));
+  const reply = `Here you go.\n\n\`\`\`csv\n${RESEARCH_HEADERS.catalogue}\nTR-02,Made-up Co,46,Navy,,,\n\`\`\`\n\n\`\`\`csv\n${RESEARCH_HEADERS.measurements}\nTR-02,Waist,39,cm,laid flat,Listed,Size chart,,\nTR-02,Inseam,75,cm,crotch seam,Listed,Size chart,,\n\`\`\`\n\`\`\`\n${RESEARCH_HEADERS.references}\n\`\`\`\nSources: made-up page`;
+  assert.deepEqual(researchBlocks(reply).map(b => [b.kind, b.rows]), [['catalogue', 1], ['measurements', 2]], 'an empty block is left out');
+});

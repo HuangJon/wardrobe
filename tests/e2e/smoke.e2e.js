@@ -550,7 +550,7 @@ await page.goto(`${url}#settings`);
 await page.locator('[data-action=open-import][data-kind=measurements]').click();
 await dialog.locator('[data-action=import-example]').click();
 await dialog.locator('[data-testid=dry-run]').waitFor();
-if (!/2\s*new/.test(await dialog.locator('[data-testid=dry-run]').innerText())) await fail('The example measurements show 2 new in the dry run');
+if (!/3\s*new/.test(await dialog.locator('[data-testid=dry-run]').innerText())) await fail('The example measurements show 3 new, one of them cinched in the dry run');
 await save();
 await page.goto(`${url}#g-TE-01`);
 await eventually(async () => (await page.locator('.mtable').innerText()).includes('52 cm') || (await page.locator('.mtable').innerText()).includes('20.5″'), 'The imported listed pit to pit shows on TE-01');
@@ -611,6 +611,74 @@ await save();
 await eventually(async () => /· 2 of|List done/.test(await dialog.locator('.sheet-head h2').innerText()), 'Saving facts moves on');
 await page.keyboard.press('Escape');
 await page.keyboard.press('Escape');
+
+/* ---------- Doesn't apply sticks; Worn how; asking ChatGPT for missing facts ---------- */
+await page.goto(`${url}#closet`);
+await page.locator('[data-testid=intake-open]').click();
+await dialog.locator('[data-action=intake-task][data-key=photo]').click();
+await save();
+const naId = (await dialog.locator('[data-testid=intake-piece] .tag').innerText()).trim();
+await dialog.locator('[data-action=intake-skip][data-reason=na]').click();
+await eventually(async () => (await dialog.locator('[data-testid=intake-piece] .tag').innerText().catch(() => naId)).trim() !== naId, 'Doesn’t apply moves on');
+await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
+await page.locator('[data-testid=intake-open]').click();
+await dialog.locator('[data-action=intake-task][data-key=photo]').click();
+if ((await dialog.locator('[data-testid=intake-list]').innerText()).includes(naId)) await fail('A piece marked Doesn’t apply stays out of new lists');
+await page.keyboard.press('Escape');
+await page.goto(`${url}#g-${naId}`);
+await page.locator('[data-testid=not-needed]').scrollIntoViewIfNeeded({ timeout: 3000 }).catch(() => {});
+await shot('not-needed');
+await page.locator('[data-testid=not-needed] [data-action=put-back]').click();
+await eventually(async () => !(await page.locator('[data-testid=not-needed]').count()), 'Put back brings it back into the lists');
+
+// A cinched waist sits beside the main reading, not in its place.
+await page.goto(`${url}#g-TR-01`);
+await page.locator('[data-action=add-measure]').last().click();
+await dialog.locator('#mfDim').selectOption('waist');
+await dialog.locator('#mfValue').fill('36');
+await dialog.locator('#mfMethod').selectOption('flat');
+await dialog.locator('#mfConfig').selectOption('cinched');
+await dialog.locator('#mfValue').blur();
+if (!/cinched waist/.test(await dialog.locator('#mfSave').innerText())) await fail('The button says it is a cinched reading');
+await shot('measure-worn-how');
+await dialog.locator('#mfSave').click();
+await eventually(async () => /Cinched or tightened: mine/.test(await page.locator('.mrow.mother').first().innerText().catch(() => '')), 'The cinched reading shows under the waist row');
+await page.locator('.mrow.mother').first().scrollIntoViewIfNeeded({ timeout: 3000 }).catch(() => {});
+await shot('piece-cinched');
+
+// Ask ChatGPT: copy the message, paste the reply, check each part.
+await page.goto(`${url}#closet`);
+await page.locator('[data-testid=intake-open]').click();
+await dialog.locator('[data-action=intake-task][data-key=facts]').click();
+await dialog.locator('[data-action=research-open]').click();
+const askBrief = await dialog.locator('textarea.brief').inputValue();
+// Pick a listed piece that has a brand but lacks what it's made of, so one fact is filled and one is kept.
+const askMatch = /- ([A-Z]{2}-\d{2}) · [^\n]*Brand: [^\n]*\n {2}Missing: [^\n]*made of/.exec(askBrief);
+if (!askMatch) await fail(`The message lists the pieces and what they lack:\n${askBrief.slice(0, 600)}`);
+const askId = askMatch[1];
+await shot('ask-chatgpt');
+const fence = '```';
+const reply = `Here is what I found.\n${fence}csv\nID,Brand,Size,Colour,Materials,Product code,Product link\n${askId},Other Co,,,Made-up 80% wool,,\n${fence}\n${fence}csv\nID,Measurement,Value,Unit,Method,Listed or mine,From,Date,Note\n${askId},Width,64,cm,laid flat,Listed,Made-up chart,,\n${fence}\nSources: a made-up page`;
+await dialog.locator('#researchReply').fill(reply);
+await dialog.locator('[data-action=research-read]').click();
+if ((await dialog.locator('[data-testid=research-blocks] [data-action=research-check]').count()) !== 2) await fail('The reply splits into facts and measurements');
+await dialog.locator('[data-action=research-check]').first().click();
+await dialog.locator('[data-testid=dry-run]').waitFor();
+const checkText = await dialogText();
+if (!/Made of: Made-up 80% wool/.test(checkText)) await fail('The check shows the suggested value');
+if (!/^Fill in 1 fact on 1 piece$/.test((await dialog.locator('.sheet-foot .btn.primary').innerText()).trim())) await fail('The button says what it fills in');
+if (/No status/.test(checkText)) await fail('Suggestions don’t talk about status');
+if (!/Kept your brand/.test(checkText)) await fail('A brand you already have is kept, and the difference shown');
+await shot('check-suggestions');
+await save();
+await eventually(async () => (await dialog.locator('[data-testid=research-blocks] .pill.good').count()) === 1, 'Back on the reply, that part is marked saved');
+await dialog.locator('[data-action=research-check]').first().click();
+await dialog.locator('[data-testid=dry-run]').waitFor();
+await save();
+await eventually(async () => (await dialog.locator('[data-testid=research-blocks] .pill.good').count()) === 2, 'Both parts saved');
+await page.keyboard.press('Escape'); await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
+await page.goto(`${url}#g-${askId}`);
+await eventually(async () => /Made-up 80% wool/.test(await page.locator('main').innerText()) && !/Other Co/.test(await page.locator('main').innerText()), 'The piece has the new fact and keeps its brand');
 
 /* ---------- Back up, then restore on a fresh device ---------- */
 await page.goto(`${url}#settings`);

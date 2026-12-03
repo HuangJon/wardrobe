@@ -5,7 +5,7 @@
  */
 import { A, actions, changes, inputs } from './state.js';
 import { esc, openSheet, openChild, sheetHead, closeSheet, failed, toast, today, registerSheet } from './dom.js';
-import { TASKS, FACTS, SKIP_REASONS, missingFor, measureRows, queueFor, groupCounts, newSession, progress, advance, resumeSession, measurementsFrom } from '../core/intake.js';
+import { TASKS, FACTS, SKIP_REASONS, NOT_NEEDED, researchBrief, researchBlocks, missingFor, measureRows, queueFor, groupCounts, newSession, progress, advance, resumeSession, measurementsFrom } from '../core/intake.js';
 import { METHODS, DIMENSIONS, EVIDENCE, methodsFor, readings } from '../core/measure.js';
 import { GROUPS, uuid } from '../core/ids.js';
 import { mainPhoto } from '../core/photos.js';
@@ -14,6 +14,8 @@ import { toMm, fmtLength } from '../core/units.js';
 import { unit, setUnit, lastMethod, rememberMethod, loadIntake, saveIntake } from './prefs.js';
 import { photoImg, showPhotos } from './images.js';
 import { pickPhotos } from './photos.js';
+import { openImport } from './import.js';
+import { nextRefId } from '../core/photos.js';
 
 const d = () => A.repo.data;
 const gById = id => d().garments.find(g => g.id === id);
@@ -48,6 +50,8 @@ function drawSetup() {
       ${list.length ? `<div class="intake-list" data-testid="intake-list">${list.slice(0, 40).map(({ g, missing }) => `<div class="intake-item"><span class="tag">${esc(g.catalogue_id)}</span><span class="grow small">${esc(g.name)}<span class="tiny muted block">${esc(missingText(f.task, missing))}</span></span></div>`).join('')}
         ${list.length > 40 ? `<p class="tiny muted">and ${list.length - 40} more</p>` : ''}</div>`
         : `<section class="panel empty"><h2>Nothing ${esc(TASKS[f.task].verb)}</h2><p class="muted">Every piece you own has this covered.</p></section>`}
+    ${f.task === 'facts' || f.task === 'measure' ? `<div class="panel pad stack tight"><b>Let ChatGPT look them up</b><span class="small muted">Get a message to paste into ChatGPT for up to ${ASK_MAX} of these pieces. Its reply comes back here as suggestions you check, and nothing you already have is overwritten.</span>
+        <button type="button" class="btn small" data-action="research-open" ${researchPieces(f.group).length ? '' : 'disabled'}>Ask ChatGPT about ${Math.min(ASK_MAX, researchPieces(f.group).length)} piece${researchPieces(f.group).length === 1 ? '' : 's'}</button></div>` : ''}
     </div>
     <div class="sheet-foot"><button type="button" class="btn primary" data-action="intake-start" ${list.length ? '' : 'disabled'}>${list.length ? `Start: ${list.length} ${esc(what)} ${esc(TASKS[f.task].verb)}` : `Nothing ${esc(TASKS[f.task].verb)}`}</button></div>
   </div>`);
@@ -99,7 +103,7 @@ function drawStep() {
       ${body}
       ${f.problems.length ? `<div class="notice" role="alert">${f.problems.map(x => `<p class="small">${esc(x)}</p>`).join('')}</div>` : ''}
       <div class="stack tight"><span class="flabel">Or skip this one</span>
-        <div class="row wrap gap8">${Object.entries(SKIP_REASONS).map(([k, v]) => `<button type="button" class="btn small" data-action="intake-skip" data-reason="${k}">${esc(v)}</button>`).join('')}</div></div>
+        <div class="row wrap gap8">${Object.entries(SKIP_REASONS).map(([k, v]) => `<button type="button" class="btn small" data-action="intake-skip" data-reason="${k}">${esc(k === 'na' ? `${v}, stop asking` : v)}</button>`).join('')}</div></div>
     </div>
     <div class="sheet-foot">${foot}</div>
   </div>`);
@@ -208,8 +212,14 @@ function next(outcome, message) {
   drawStep();
   if (message) toast(message);
 }
-actions['intake-skip'] = el => {
-  const g = gById(session.ids[session.i]);
+actions['intake-skip'] = async el => {
+  const g = gById(session.ids[session.i]), task = session.task;
+  if (el.dataset.reason === 'na') {
+    // Remembered on the piece, so it stops coming back in lists; "Put back" on its page undoes it.
+    try { await A.repo.apply({ update: [{ table: 'garments', id: g.id, revision: g.revision, fields: { not_needed: [...new Set([...(g.not_needed || []), task])] } }] }); } catch { failed('That didn’t save. Check your connection and try again.'); return; }
+    next({ status: 'skipped', reason: 'na' }, `${g.catalogue_id}: won’t ask for ${NOT_NEEDED[task]} again. Undo from its page.`);
+    return;
+  }
   next({ status: 'skipped', reason: el.dataset.reason }, `${g.catalogue_id} skipped: ${SKIP_REASONS[el.dataset.reason]}`);
 };
 
@@ -227,3 +237,47 @@ function drawDone() {
 }
 actions['intake-again'] = () => { session = null; saveIntake(null); openIntake(); };
 actions['intake-goto'] = el => { closeSheet(); location.hash = `#g-${el.dataset.id}`; };
+
+
+/* ---------- Asking ChatGPT to look things up ---------- */
+const ASK_MAX = 15;
+/** Pieces missing facts or measurements in the chosen group, in ID order. */
+function researchPieces(group) {
+  const ids = new Set([...queueFor(d(), 'facts', group), ...queueFor(d(), 'measure', group)].map(x => x.g.id));
+  return d().garments.filter(g => ids.has(g.id)).sort((a, b) => a.catalogue_id.localeCompare(b.catalogue_id, 'en', { numeric: true }));
+}
+actions['research-open'] = () => {
+  const pieces = researchPieces(A.form.group).slice(0, ASK_MAX);
+  const brief = researchBrief(pieces, d(), { firstRef: nextRefId(d().assets) });
+  openChild({ kind: 'research' }, drawResearch, { brief, count: pieces.length, reply: '', blocks: null, done: {} });
+};
+const BLOCK_NAMES = { catalogue: ['piece', 'facts'], measurements: ['measurement', 'measurements'], references: ['photo link', 'photo links'] };
+function drawResearch() {
+  const f = A.form;
+  openSheet(`<div class="sheet">${sheetHead('Ask ChatGPT')}
+    <div class="sheet-body">
+      <ol class="steps">
+        <li><b>Copy the message</b> and paste it into a new ChatGPT chat. It covers ${f.count} piece${f.count === 1 ? '' : 's'}.
+          <textarea class="brief" readonly rows="6" aria-label="Message for ChatGPT">${esc(f.brief)}</textarea>
+          <div class="row wrap gap8"><button type="button" class="btn" data-action="research-copy">Copy the message</button><a class="btn" href="https://chatgpt.com/" target="_blank" rel="noopener noreferrer">Open ChatGPT</a></div></li>
+        <li><b>Paste ChatGPT’s whole reply</b> here.
+          <textarea id="researchReply" rows="6" placeholder="Paste the reply" data-input="research-reply" aria-label="ChatGPT’s reply">${esc(f.reply)}</textarea>
+          <button type="button" class="btn" data-action="research-read" ${f.reply.trim() ? '' : 'disabled'} id="researchRead">Read the reply</button></li>
+      </ol>
+      ${f.blocks ? (f.blocks.length ? `<div class="stack tight" data-testid="research-blocks"><span class="flabel">Check each part before it’s saved</span>${f.blocks.map((b, i) => `<div class="note-row"><span class="small"><b>${b.rows}</b> ${esc(BLOCK_NAMES[b.kind][b.kind === 'catalogue' ? 0 : b.rows === 1 ? 0 : 1])}${b.kind === 'catalogue' ? `${b.rows === 1 ? '’s' : 's’'} facts` : ''}</span>
+          ${f.done[i] ? '<span class="pill good">Saved</span>' : `<button type="button" class="btn small" data-action="research-check" data-i="${i}">Check</button>`}</div>`).join('')}</div>`
+        : '<div class="notice">No tables found in that reply. Ask ChatGPT to answer again with the three csv blocks from the message.</div>') : ''}
+    </div>
+    <div class="sheet-foot"><button type="button" class="btn primary" data-action="sheet-back">Done</button></div>
+  </div>`);
+}
+registerSheet('research', drawResearch);
+actions['research-copy'] = async () => {
+  try { await navigator.clipboard.writeText(A.form.brief); toast('Copied. Paste it into ChatGPT.'); } catch { document.querySelector('textarea.brief')?.select(); }
+};
+inputs['research-reply'] = el => { A.form.reply = el.value; const b = document.getElementById('researchRead'); if (b) b.disabled = !el.value.trim(); };
+actions['research-read'] = () => { A.form.blocks = researchBlocks(A.form.reply); A.form.done = {}; drawResearch(); };
+actions['research-check'] = el => {
+  const f = A.form, i = Number(el.dataset.i), b = f.blocks[i];
+  openImport(b.kind, { text: b.text, from: 'ChatGPT’s reply', fillOnly: b.kind === 'catalogue', afterApply: () => { f.done[i] = true; drawResearch(); } });
+};

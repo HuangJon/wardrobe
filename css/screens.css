@@ -205,3 +205,6 @@ a.pill { display:inline-flex; align-items:center; min-height:32px; padding-inlin
 .look-strip { padding-bottom:4px }
 .look-mini { flex:none; width:120px; display:grid; gap:2px; color:inherit; text-decoration:none }
 .look-mini .look-pic { border-radius:12px }
+.mrow.mother { border-top:0; display:block; padding:0 8px 6px }
+.mrow.mother>span { display:flex; flex-wrap:wrap; gap:4px 12px; padding:0 }
+.mrow.mother .linkish { min-height:32px; color:var(--muted) }
