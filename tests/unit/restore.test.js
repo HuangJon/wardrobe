@@ -75,3 +75,15 @@ test('refuses anything that isn’t a FORM backup, or from a newer version', () 
   const b = backup(); b.records.tables.mystery = [];
   assert.match(planRestore(b, photos, {}, keysFor).errors[0], /Update the app/);
 });
+
+test('a restore covers every table the app keeps, including Changes from Claude', async () => {
+  const { RESTORE_ORDER } = await import('../../js/core/restore.js');
+  const { TABLE_NAMES } = await import('../../js/data/tables.js');
+  assert.deepEqual([...RESTORE_ORDER].sort(), [...TABLE_NAMES].sort());
+});
+
+test('a backup from a newer version of the app is refused, not half-restored', () => {
+  const b = backup();
+  b.manifest = { ...b.manifest, schema_version: 99 };
+  assert.match(planRestore(b, photos, {}, keysFor).errors[0], /newer version/);
+});

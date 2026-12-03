@@ -4,6 +4,7 @@
  * second time. Pure: the screen does the reading, uploading and saving.
  */
 import { TABLES, TABLE_NAMES, pick } from '../data/tables.js';
+import { SCHEMA_VERSION } from '../config/app.js';
 import { crc32 } from './zip.js';
 
 const dec = new TextDecoder();
@@ -51,7 +52,9 @@ export const UNIQUE = {
   garment_assets: [['garment_id', 'asset_id']], wear_event_garments: [['wear_event_id', 'garment_id']],
 };
 const ORDER = ['garments', 'measurements', 'alterations', 'assets', 'garment_assets', 'studies', 'handoffs', 'outfits', 'outfit_items',
-  'wear_events', 'wear_event_garments', 'study_references', 'study_variants', 'observations', 'suggestions', 'evaluations', 'asset_links'];
+  'wear_events', 'wear_event_garments', 'study_references', 'study_variants', 'observations', 'suggestions', 'evaluations', 'asset_links', 'activity'];
+// Every table the app keeps must be restored; a site test checks ORDER against TABLE_NAMES.
+export { ORDER as RESTORE_ORDER };
 
 const canon = v => JSON.stringify(v, (k, x) => (x && typeof x === 'object' && !Array.isArray(x) ? Object.fromEntries(Object.keys(x).sort().map(key => [key, x[key]])) : x));
 const same = (table, a, b) => TABLES[table].filter(f => !['object_key', 'thumb_key', 'ingestion_state'].includes(f)).every(f => canon(a[f] ?? null) === canon(b[f] ?? null));
@@ -67,6 +70,7 @@ export function planRestore({ manifest, records }, photos, current, keysFor) {
   if (!manifest || manifest.app !== 'FORM' || manifest.kind !== 'full-backup') errors.push('This .zip isn’t a FORM full backup.');
   const tables = records?.tables;
   if (!tables || typeof tables !== 'object') errors.push('The backup has no records.');
+  if (Number(manifest.schema_version) > SCHEMA_VERSION) errors.push('This backup was made by a newer version of FORM. Update the app first (reload it), then try again.');
   if (errors.length) return { errors, summary: [], insert: {}, uploads: [], retries: [], skipped: [] };
   for (const t of Object.keys(tables)) if (!TABLE_NAMES.includes(t)) errors.push(`The backup has a table this version doesn’t know: ${t}. Update the app first.`);
   if (errors.length) return { errors, summary: [], insert: {}, uploads: [], retries: [], skipped: [] };
