@@ -385,7 +385,7 @@ export function openFetchReview(ids = []) {
   const want = new Set(ids);
   const list = A.repo.data.assets.filter(a => fetchable(a) && (!want.size || want.has(a.id))).map(a => a.id);
   if (!list.length) { toast('No photo links to fetch'); return; }
-  openChild({ kind: 'fetch-review' }, drawFetchReview, { ids: list, preview: {}, keep: {}, saving: false });
+  openChild({ kind: 'fetch-review' }, drawFetchReview, { ids: list, preview: {}, keep: {}, kind: {}, saving: false });
   loadPreviews();
 }
 async function loadPreviews() {
@@ -424,6 +424,7 @@ function drawFetchReview() {
             ${p.state === 'fail' ? `<span class="tiny nudge">${esc(p.reason)}</span>` : ''}
             <div class="row wrap gap8"><a class="btn small" href="${esc(a.source_url)}" target="_blank" rel="noopener noreferrer">Open link</a>
               ${p.state === 'ok' ? `<label class="check small"><input type="checkbox" data-change="fr-keep" data-id="${a.id}" ${f.keep[a.id] ? 'checked' : ''}> Keep</label>` : ''}</div>
+            ${p.state === 'ok' && (a.type === 'product' || a.type === 'retailer' || a.type === 'model') ? `<label class="row gap8 tiny"><span>It shows</span><select data-change="fr-kind" data-id="${a.id}" aria-label="What this photo shows">${[['product', 'The piece alone'], ['model', 'The piece on a model']].map(([k, v]) => `<option value="${k}" ${(f.kind[a.id] || (a.type === 'model' ? 'model' : 'product')) === k ? 'selected' : ''}>${v}</option>`).join('')}</select></label>` : ''}
           </div></div>`;
       }).join('')}</div>
     </div>
@@ -432,6 +433,7 @@ function drawFetchReview() {
 }
 registerSheet('fetch-review', drawFetchReview);
 changes['fr-keep'] = el => { A.form.keep[el.dataset.id] = el.checked; drawFetchReview(); };
+changes['fr-kind'] = el => { A.form.kind[el.dataset.id] = el.value; };
 actions['fr-save'] = async () => {
   const f = A.form;
   const keep = f.ids.filter(id => f.keep[id] && f.preview[id]?.state === 'ok');
@@ -439,7 +441,13 @@ actions['fr-save'] = async () => {
   let done = 0; const left = [];
   for (const id of keep) {
     const a = A.repo.data.assets.find(x => x.id === id);
-    try { await fetchFromLink(a, f.preview[id].blob); done += 1; } catch { left.push(a.ref_id); }
+    try {
+      await fetchFromLink(a, f.preview[id].blob);
+      const want = f.kind[id], now = A.repo.data.assets.find(x => x.id === id);
+      // A shop photo that turns out to be worn by a model is kept as "On a model" (its height and size can be added on the photo).
+      if (want && want !== (now.type === 'retailer' ? 'product' : now.type)) await A.repo.apply({ update: [{ table: 'assets', id, revision: now.revision, fields: { type: want } }] });
+      done += 1;
+    } catch { left.push(a.ref_id); }
   }
   for (const p of Object.values(f.preview)) if (p.url) URL.revokeObjectURL(p.url);
   finishSheet();
