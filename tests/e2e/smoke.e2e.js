@@ -3,7 +3,7 @@
 // CHROME_PATH can point at an installed Chrome when Playwright's own browser isn't available.
 import { chromium } from 'playwright';
 import { execFileSync } from 'node:child_process';
-import { readFileSync, writeFileSync, mkdtempSync } from 'node:fs';
+import { readFileSync, writeFileSync, mkdtempSync, utimesSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { pathToFileURL } from 'node:url';
 import { resolve, join } from 'node:path';
@@ -170,6 +170,8 @@ await page.getByRole('heading', { name: 'Test cardigan' }).waitFor();
 
 /* ---------- Photos: resized on the device, stored once, linked to several pieces ---------- */
 const TROUSERS = 'tests/fixtures/made-up-trousers.jpg', TEE = 'tests/fixtures/made-up-tee.png';
+// Photos take their day from the file's date: make the fixtures "taken now" so the run doesn't depend on the clock.
+for (const f of [TROUSERS, TEE]) utimesSync(f, new Date(), new Date());
 await page.goto(`${url}#g-TR-01`);
 await page.getByRole('heading', { name: 'Wide pleated trousers' }).waitFor();
 {
@@ -185,7 +187,7 @@ await eventually(async () => (await newPhotos.count()) === 2, 'Both chosen photo
 if (!(await newPhotos.first().innerText()).includes('1200×1600')) await fail('A 1500×2000 photo is resized to 1200×1600, whole');
 await page.locator('#np-type-0').selectOption('flat_lay');
 await page.locator('#np-add-1').selectOption({ label: 'TE-01 Fitted heavy tee' });
-if ((await dialog.locator('.sheet-foot .btn.primary').innerText()) !== 'Add 2 photos to TR-01') await fail('The button says what will happen');
+if ((await dialog.locator('.sheet-foot .btn.primary').innerText()) !== 'Add 2 photos to TR-01') await fail(`The button says what will happen: ${await dialog.locator('.sheet-foot .btn.primary').innerText()}`);
 await shot('add-photos');
 await save();
 await dialog.waitFor({ state: 'detached' });
@@ -352,7 +354,7 @@ if ((await dialog.locator('.sheet-foot .btn.primary').innerText()).trim() !== 'U
 await save();
 await eventually(async () => (await dialog.locator('[data-testid=outfit-chosen] .chip').count()) === 2, 'Two pieces chosen');
 await shot('outfit-form');
-if (!/Log 2 pieces as worn today/.test(await dialog.locator('.sheet-foot .btn.primary').innerText())) await fail('The button says what will happen');
+if (!/Log 2 pieces as worn today/.test(await dialog.locator('.sheet-foot .btn.primary').innerText())) await fail(`The button says what will happen: ${await dialog.locator('.sheet-foot .btn.primary').innerText()}`);
 await save();
 await eventually(async () => /Logged <?b?>?1/.test(await page.locator('[data-testid=wear-banner]').innerHTML()) || (await page.locator('[data-testid=wear-banner]').innerText()).includes('Logged 1 of the last 30 days'), 'The Closet shows one logged day', 15);
 // A photo saved without pieces waits to be tagged.
