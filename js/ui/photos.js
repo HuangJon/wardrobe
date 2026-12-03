@@ -430,103 +430,209 @@ function piecesOf(asset) {
   return A.repo.data.garment_assets.filter(l => l.asset_id === asset.id && !l.deleted)
     .map(l => ({ g: A.repo.data.garments.find(g => g.id === l.garment_id), view: l.view })).filter(x => x.g && !x.g.deleted);
 }
-/** Opens the review for these waiting photos (all the app can fetch, when ids is empty). */
-export function openFetchReview(ids = []) {
+/*
+ * Previews of waiting links, kept in memory for this visit only (never stored or cached on disk):
+ * the piece page's strip and the review grid share them, so nothing downloads twice.
+ */
+const previews = new Map(); // asset id → { state: 'loading'|'ok'|'fail', blob, url, reason }
+const listeners = new Set();
+let running = 0;
+const queue = [];
+function pump() {
+  while (running < 3 && queue.length) {
+    const id = queue.shift(), a = A.repo.data.assets.find(x => x.id === id);
+    if (!a) continue;
+    running += 1;
+    downloadLink(a).then(blob => previews.set(id, { state: 'ok', blob, url: URL.createObjectURL(blob) }))
+      .catch(e => previews.set(id, { state: 'fail', reason: e.reason || 'Couldn’t load it.' }))
+      .finally(() => { running -= 1; listeners.forEach(fn => fn(id)); pump(); });
+  }
+}
+/** Starts loading previews for these waiting photos (a few at a time, so a shop isn't flooded). */
+export function loadPreviews(ids) {
+  for (const id of ids) if (!previews.has(id)) { previews.set(id, { state: 'loading' }); queue.push(id); }
+  pump();
+}
+export const previewOf = id => previews.get(id) || { state: 'loading' };
+/** Called when one preview finishes, so a screen can show it without redrawing everything. */
+export const onPreview = fn => { listeners.add(fn); return () => listeners.delete(fn); };
+const forget = id => { const p = previews.get(id); if (p?.url) URL.revokeObjectURL(p.url); previews.delete(id); };
+
+/* ---------- Review: a grid, like picking photos on a phone ---------- */
+/**
+ * Opens the review for these waiting photos (all the app can fetch, when ids is empty). Tap to
+ * pick; the bar saves what's picked as shop or model photos, or takes them away. Anything not
+ * touched stays waiting. big: open straight onto one photo.
+ */
+export function openFetchReview(ids = [], { big = null } = {}) {
   const want = new Set(ids);
   const list = A.repo.data.assets.filter(a => fetchable(a) && (!want.size || want.has(a.id))).map(a => a.id);
-  if (!list.length) { toast('No photo links to fetch'); return; }
-  openChild({ kind: 'fetch-review' }, drawFetchReview, { ids: list, preview: {}, done: {}, kind: {} });
-  loadPreviews();
+  if (!list.length) { toast('No photos waiting to review'); return; }
+  openChild({ kind: 'fetch-review' }, drawFetchReview, { ids: list, picked: new Set(), done: {}, big: big && list.includes(big) ? big : null, ask: null, height: '', size: '', busy: '' });
+  loadPreviews(list);
 }
-async function loadPreviews() {
-  const f = A.form, queue = f.ids.filter(id => !f.preview[id]);
-  for (const id of queue) f.preview[id] = { state: 'loading' };
-  drawFetchReview();
-  // A few at a time, so a long list doesn't flood the shop.
-  const work = async () => {
-    while (queue.length) {
-      const id = queue.shift(), a = A.repo.data.assets.find(x => x.id === id);
-      try { const blob = await downloadLink(a); f.preview[id] = { state: 'ok', blob, url: URL.createObjectURL(blob) }; }
-      catch (e) { f.preview[id] = { state: 'fail', reason: e.reason || 'Couldn’t load it.' }; }
-      if (A.sheet?.kind === 'fetch-review' && A.form === f) drawFetchReview();
-    }
-  };
-  await Promise.all([work(), work(), work()]);
+const live = () => A.sheet?.kind === 'fetch-review';
+// As previews arrive, redraw (once per frame); the popup keeps its scroll, and picks live in the form.
+let redrawSoon = 0;
+onPreview(id => {
+  if (!live() || !A.form?.ids?.includes(id) || redrawSoon) return;
+  redrawSoon = requestAnimationFrame(() => { redrawSoon = 0; if (live()) drawFetchReview(); });
+});
+export function tilePic(a) {
+  const p = previewOf(a.id);
+  return p.state === 'ok' ? `<img src="${p.url}" alt="${esc(a.ref_id || 'Photo')} preview">`
+    : p.state === 'fail' ? `<span class="tiny muted">No preview</span>` : '<span class="tiny muted">Loading…</span>';
+}
+/** Waiting photos grouped by piece, in ID order: [{ g, ids }]. */
+function byPiece(ids) {
+  const out = new Map();
+  for (const id of ids) {
+    const a = A.repo.data.assets.find(x => x.id === id);
+    const g = a && piecesOf(a)[0]?.g;
+    const k = g?.id || '';
+    if (!out.has(k)) out.set(k, { g, ids: [] });
+    out.get(k).ids.push(id);
+  }
+  return [...out.values()].sort((x, y) => compareIds(x.g?.catalogue_id || 'ZZ-99', y.g?.catalogue_id || 'ZZ-99'));
 }
 function drawFetchReview() {
   const f = A.form;
   const rows = f.ids.map(id => A.repo.data.assets.find(a => a.id === id)).filter(Boolean);
   const open = rows.filter(a => !f.done[a.id]);
-  const ready = open.filter(a => f.preview[a.id]?.state === 'ok');
-  const loading = open.filter(a => f.preview[a.id]?.state === 'loading').length;
   const saved = rows.filter(a => f.done[a.id] === 'saved').length;
-  const busy = rows.some(a => f.done[a.id] === 'saving');
-  openSheet(`<div class="sheet">${sheetHead(`Photos from links · ${saved ? `${saved} saved, ` : ''}${open.length} left`)}
-    <div class="sheet-body">
-      <p class="small muted">Save each one that shows the exact piece. “Not it” takes the link away; you can undo that.</p>
-      <div class="stack" data-testid="fetch-review">${rows.map(a => {
-        const p = f.preview[a.id] || {}, pieces = piecesOf(a), done = f.done[a.id];
-        const first = pieces[0];
-        const title = first ? `${first.g.name}${pieces.length > 1 ? ` + ${pieces.length - 1} more` : ''}` : 'No piece';
-        if (done === 'removed') return '';
-        if (done === 'saved') return `<div class="fr-row fr-done" data-testid="fr-row" data-state="saved"><span class="pill good">${svg('<path d="M5 12l5 5 9-10"/>')}Saved</span><span class="small grow">${esc(first ? first.g.catalogue_id : '')} · ${esc(a.ref_id || '')} · ${esc(PHOTO_TYPES[f.kind[a.id] || a.type] || a.type)}</span></div>`;
-        const kindNow = f.kind[a.id] || (a.type === 'model' ? 'model' : 'product');
-        return `<div class="fr-row" data-testid="fr-row">
-          <div class="fr-pic">${p.state === 'ok' ? `<img src="${p.url}" alt="Preview: ${esc(PHOTO_TYPES[a.type] || a.type)} of ${esc(title)}">` : `<span class="tiny muted">${p.state === 'fail' ? 'No preview' : 'Loading…'}</span>`}</div>
-          <div class="grow stack tight">
-            <b class="small">${esc(title)}</b>
-            <span class="tiny muted">${esc(PHOTO_TYPES[a.type] || a.type)}${first?.view ? ` · ${esc(VIEWS[first.view] || first.view)}` : ''}${a.type === 'model' && (a.model_height_mm || a.size_shown) ? ` · model ${[a.model_height_mm ? `${a.model_height_mm / 10} cm` : '', a.size_shown ? `size ${esc(a.size_shown)}` : ''].filter(Boolean).join(', ')}` : ''}</span>
-            <span class="tiny muted">${esc(first ? first.g.catalogue_id : '')} · ${esc(a.ref_id || '')} · from ${esc(hostOf(a.source_url))}</span>
-            ${p.state === 'fail' ? `<span class="tiny nudge">${esc(p.reason)}</span>` : ''}
-            ${done === 'error' ? '<span class="tiny nudge">That one didn’t save. Try again.</span>' : ''}
-            ${p.state === 'ok' && (a.type === 'product' || a.type === 'retailer' || a.type === 'model') ? `<label class="row gap8 tiny"><span>It shows</span><select data-change="fr-kind" data-id="${a.id}" aria-label="What this photo shows">${[['product', 'The piece alone'], ['model', 'The piece on a model']].map(([k, v]) => `<option value="${k}" ${kindNow === k ? 'selected' : ''}>${v}</option>`).join('')}</select></label>` : ''}
-            <div class="row wrap gap6">
-              ${p.state === 'ok' ? `<button type="button" class="btn small primary" data-action="fr-one" data-id="${a.id}" ${done === 'saving' ? 'disabled' : ''} data-testid="fr-one">${done === 'saving' ? 'Saving…' : 'Save'}</button>` : ''}
-              <button type="button" class="btn small" data-action="fr-not" data-id="${a.id}" ${done === 'saving' ? 'disabled' : ''}>Not it</button>
-              <a class="btn small" href="${esc(a.source_url)}" target="_blank" rel="noopener noreferrer">Open link</a></div>
-          </div></div>`;
-      }).join('')}</div>
+  const pickable = open.filter(a => previewOf(a.id).state === 'ok').map(a => a.id);
+  for (const id of [...f.picked]) if (f.done[id]) f.picked.delete(id);
+  const n = f.picked.size;
+  const title = `Photos to review · ${open.length}${saved ? ` (${saved} saved)` : ''}`;
+  if (f.big) return drawBig(title);
+  const groups = byPiece(open.map(a => a.id));
+  openSheet(`<div class="sheet">${sheetHead(title)}
+    <div class="sheet-body stack" data-testid="fetch-review">
+      ${open.length ? `<p class="small muted">Tap the ones that show this exact piece. Anything you don’t touch stays waiting. Hold a photo, or tap <span class="inline-icon">${svg(ZOOM)}</span>, to see it big.</p>` : '<p class="small">All done here.</p>'}
+      ${groups.map(({ g, ids }) => `<div class="stack tight">
+        ${groups.length > 1 || !g ? `<div class="row between"><b class="small">${g ? `${esc(g.catalogue_id)} ${esc(g.name)}` : 'No piece'}</b><span class="tiny muted">${ids.length}</span></div>` : `<span class="small muted">${esc(g.catalogue_id)} ${esc(g.name)}</span>`}
+        <div class="fr-grid">${ids.map(id => { const a = A.repo.data.assets.find(x => x.id === id), on = f.picked.has(id), p = previewOf(id);
+          return `<div class="fr-tile ${on ? 'on' : ''}" data-tile="${id}" data-testid="fr-tile">
+            <button type="button" class="fr-tile-pic" data-action="fr-pick" data-id="${id}" aria-pressed="${on}" aria-label="${on ? 'Picked' : 'Pick'} ${esc(a.ref_id || 'photo')}" ${p.state === 'ok' ? '' : 'data-nopick="1"'}>${tilePic(a)}</button>
+            ${on ? `<span class="fr-check" aria-hidden="true">${svg('<path d="M5 12l5 5 9-10"/>')}</span>` : ''}
+            <button type="button" class="fr-zoom" data-action="fr-big" data-id="${id}" aria-label="See ${esc(a.ref_id || 'photo')} big">${svg(ZOOM)}</button>
+            ${a.type === 'model' ? '<span class="fr-kind">Model</span>' : ''}
+          </div>`; }).join('')}</div></div>`).join('')}
     </div>
-    <div class="sheet-foot"><button type="button" class="btn primary" data-action="fr-save" ${ready.length && !busy ? '' : 'disabled'}>${busy ? 'Saving…' : ready.length ? `Save all ${ready.length} left` : loading ? 'Loading previews…' : open.length ? 'Nothing left to save' : 'All done'}</button></div>
+    ${footBar(n, pickable)}
   </div>`);
+  attachHold();
+}
+const ZOOM = '<circle cx="11" cy="11" r="6"/><path d="M20 20l-4.5-4.5"/>';
+function footBar(n, pickable) {
+  const f = A.form;
+  if (f.busy) return `<div class="sheet-foot"><p class="small" role="status">${esc(f.busy)}</p></div>`;
+  if (f.ask === 'model') {
+    return `<div class="sheet-foot stack tight" data-testid="fr-model-ask"><p class="small">${n} on a model. Who’s wearing it? <span class="tiny muted">(optional)</span></p>
+      <div class="row gap8"><input id="frHeight" inputmode="numeric" placeholder="Height, cm" value="${esc(f.height)}" data-input="fr-field" data-key="height" aria-label="Model height in cm">
+        <input id="frSize" maxlength="30" placeholder="Size worn" value="${esc(f.size)}" data-input="fr-field" data-key="size" aria-label="Size the model wears"></div>
+      <div class="row gap8"><button type="button" class="btn grow" data-action="fr-ask-cancel">Back</button><button type="button" class="btn primary grow" data-action="fr-save-as" data-kind="model" data-testid="fr-save-model">Save ${n} on a model</button></div></div>`;
+  }
+  if (!n) return `<div class="sheet-foot"><div class="row gap8"><span class="small grow muted">Tap photos to pick them</span>${pickable.length ? `<button type="button" class="btn small" data-action="fr-pick-all">Pick all ${pickable.length}</button>` : ''}</div></div>`;
+  return `<div class="sheet-foot stack tight" data-testid="fr-bar"><div class="row between"><b class="small">${n} picked</b><button type="button" class="linkish small" data-action="fr-clear">Clear</button></div>
+    <div class="row gap6 fr-actions"><button type="button" class="btn primary grow" data-action="fr-save-as" data-kind="product" data-testid="fr-save-shop">Shop photos</button>
+      <button type="button" class="btn grow" data-action="fr-ask-model" data-testid="fr-ask-model">On a model</button>
+      <button type="button" class="btn grow" data-action="fr-not" data-testid="fr-not">Not these</button></div></div>`;
+}
+function drawBig(title) {
+  const f = A.form, open = f.ids.filter(id => !f.done[id]), i = open.indexOf(f.big);
+  const a = A.repo.data.assets.find(x => x.id === f.big), p = previewOf(f.big), on = f.picked.has(f.big), first = piecesOf(a)[0];
+  openSheet(`<div class="sheet">${sheetHead(title)}
+    <div class="sheet-body stack" data-testid="fr-big">
+      <div class="fr-big-pic" data-swipe="1">${p.state === 'ok' ? `<img src="${p.url}" alt="${esc(a.ref_id || 'Photo')} large">` : `<span class="small muted">${esc(p.reason || 'Loading…')}</span>`}</div>
+      <div class="row between gap8"><button type="button" class="btn small" data-action="fr-step" data-d="-1" ${i > 0 ? '' : 'disabled'} aria-label="Previous photo">${svg('<path d="M15 5l-7 7 7 7"/>')}</button>
+        <span class="small">${i + 1} of ${open.length}</span>
+        <button type="button" class="btn small" data-action="fr-step" data-d="1" ${i < open.length - 1 ? '' : 'disabled'} aria-label="Next photo">${svg('<path d="M9 5l7 7-7 7"/>')}</button></div>
+      <p class="small">${first ? `<b>${esc(first.g.catalogue_id)}</b> ${esc(first.g.name)}` : 'No piece'} · <span class="muted">${esc(a.ref_id || '')} · ${esc(PHOTO_TYPES[a.type] || a.type)} · from ${esc(hostOf(a.source_url))}</span></p>
+      <div class="row wrap gap8">${p.state === 'ok' ? `<button type="button" class="btn ${on ? '' : 'primary'}" data-action="fr-pick" data-id="${a.id}" data-testid="fr-big-pick">${on ? 'Unpick' : 'Pick'}</button>` : ''}
+        <a class="btn" href="${esc(a.source_url)}" target="_blank" rel="noopener noreferrer">Open link</a>
+        <button type="button" class="btn" data-action="fr-grid">Back to all</button></div>
+    </div>
+    ${footBar(f.picked.size, [])}
+  </div>`);
+  attachSwipe();
+}
+/* Hold a tile to see it big; swipe the big photo to move through them. */
+let holdTimer = null, held = false;
+function attachHold() {
+  document.querySelectorAll('#dlg .fr-tile-pic').forEach(el => {
+    el.addEventListener('pointerdown', () => { held = false; clearTimeout(holdTimer); holdTimer = setTimeout(() => { held = true; const id = el.closest('[data-tile]').dataset.tile; A.form.big = id; drawFetchReview(); }, 450); });
+    for (const ev of ['pointerup', 'pointerleave', 'pointercancel']) el.addEventListener(ev, () => clearTimeout(holdTimer));
+    el.addEventListener('contextmenu', e => e.preventDefault());
+  });
+}
+function attachSwipe() {
+  const el = document.querySelector('#dlg [data-swipe]');
+  if (!el) return;
+  let x0 = null;
+  el.addEventListener('pointerdown', e => { x0 = e.clientX; });
+  el.addEventListener('pointerup', e => { if (x0 == null) return; const dx = e.clientX - x0; x0 = null; if (Math.abs(dx) > 50) step(dx < 0 ? 1 : -1); });
+}
+function step(d) {
+  const f = A.form, open = f.ids.filter(id => !f.done[id]), i = open.indexOf(f.big);
+  const next = open[i + d];
+  if (next) { f.big = next; drawFetchReview(); }
 }
 registerSheet('fetch-review', drawFetchReview);
-changes['fr-kind'] = el => { A.form.kind[el.dataset.id] = el.value; };
-const redrawReview = f => { if (A.sheet?.kind === 'fetch-review' && A.form === f) drawFetchReview(); };
-/** Saves one previewed photo, with the kind picked for it. */
-async function saveOne(f, id) {
-  const a = A.repo.data.assets.find(x => x.id === id);
-  f.done[id] = 'saving'; redrawReview(f);
-  try {
-    await fetchFromLink(a, f.preview[id].blob);
-    const want = f.kind[id], now = A.repo.data.assets.find(x => x.id === id);
-    // A shop photo that turns out to be worn by a model is kept as "On a model" (its height and size can be added on the photo).
-    if (want && want !== (now.type === 'retailer' ? 'product' : now.type)) await A.repo.apply({ update: [{ table: 'assets', id, revision: now.revision, fields: { type: want } }] });
-    f.done[id] = 'saved';
-    if (f.preview[id].url) URL.revokeObjectURL(f.preview[id].url);
-  } catch { f.done[id] = 'error'; }
-  redrawReview(f);
-  return f.done[id] === 'saved';
-}
-actions['fr-one'] = async el => { const f = A.form; if (await saveOne(f, el.dataset.id)) toast('Saved'); };
-actions['fr-not'] = el => {
-  const f = A.form, a = A.repo.data.assets.find(x => x.id === el.dataset.id);
-  send(A.repo.apply({ update: [{ table: 'assets', id: a.id, revision: a.revision, fields: { deleted: true } }] }));
-  f.done[a.id] = 'removed'; drawFetchReview();
-  toast(`Took away ${a.ref_id || 'the link'}`, () => {
-    const now = A.repo.data.assets.find(x => x.id === a.id);
-    send(A.repo.apply({ update: [{ table: 'assets', id: now.id, revision: now.revision, fields: { deleted: false } }] }));
-    delete f.done[a.id]; redrawReview(f);
-  });
+actions['fr-pick'] = el => {
+  if (held) { held = false; return; } // the hold opened it big; don't also pick
+  const f = A.form, id = el.dataset.id;
+  if (el.dataset.nopick) { f.big = id; drawFetchReview(); return; }
+  if (f.picked.has(id)) f.picked.delete(id); else f.picked.add(id);
+  drawFetchReview();
 };
-actions['fr-save'] = async () => {
-  const f = A.form;
-  const todo = f.ids.filter(id => !f.done[id] && f.preview[id]?.state === 'ok');
-  let n = 0;
-  for (const id of todo) if (await saveOne(f, id)) n += 1;
+actions['fr-big'] = el => { A.form.big = el.dataset.id; drawFetchReview(); };
+actions['fr-grid'] = () => { A.form.big = null; drawFetchReview(); };
+actions['fr-step'] = el => step(Number(el.dataset.d));
+actions['fr-pick-all'] = () => { const f = A.form; f.ids.filter(id => !f.done[id] && previewOf(id).state === 'ok').forEach(id => f.picked.add(id)); drawFetchReview(); };
+actions['fr-clear'] = () => { A.form.picked.clear(); drawFetchReview(); };
+actions['fr-ask-model'] = () => {
+  const f = A.form, a = A.repo.data.assets.find(x => f.picked.has(x.id) && (x.model_height_mm || x.size_shown));
+  if (a && !f.height && !f.size) { f.height = a.model_height_mm ? String(a.model_height_mm / 10) : ''; f.size = a.size_shown || ''; }
+  f.ask = 'model'; drawFetchReview();
+};
+actions['fr-ask-cancel'] = () => { A.form.ask = null; drawFetchReview(); };
+inputs['fr-field'] = el => { A.form[el.dataset.key] = el.value; };
+/** Saves every picked photo as shop or model photos, one after another, saying how far it's got. */
+actions['fr-save-as'] = async el => {
+  const f = A.form, kind = el.dataset.kind, ids = [...f.picked];
+  const h = Math.round(Number(f.height) * 10), model = kind === 'model' ? { model_height_mm: h >= 1000 && h <= 2500 ? h : null, size_shown: f.size.trim().slice(0, 30) || null } : {};
+  f.ask = null; f.picked = new Set();
+  let ok = 0;
+  for (const [i, id] of ids.entries()) {
+    f.busy = `Saving ${i + 1} of ${ids.length}…`; if (live() && A.form === f) drawFetchReview();
+    try {
+      const a = A.repo.data.assets.find(x => x.id === id);
+      await fetchFromLink(a, previewOf(id).blob);
+      const now = A.repo.data.assets.find(x => x.id === id);
+      const fields = { ...(now.type !== kind && !(kind === 'product' && now.type === 'retailer') ? { type: kind } : {}), ...Object.fromEntries(Object.entries(model).filter(([, v]) => v != null)) };
+      if (Object.keys(fields).length) await A.repo.apply({ update: [{ table: 'assets', id, revision: now.revision, fields }] });
+      f.done[id] = 'saved'; forget(id); ok += 1;
+    } catch { /* stays waiting; said below */ }
+  }
+  f.busy = '';
+  if (live() && A.form === f) drawFetchReview();
   render();
-  if (n < todo.length) failed(`${n} saved. ${todo.length - n} didn’t save; they’re still in the list to try again.`);
-  else toast(`${n} photo${n === 1 ? '' : 's'} saved`);
+  if (ok < ids.length) failed(`${ok} saved. ${ids.length - ok} didn’t save; they’re still waiting.`);
+  else toast(`Saved ${ok} as ${kind === 'model' ? 'on a model' : 'shop photos'}`);
+};
+actions['fr-not'] = () => {
+  const f = A.form, ids = [...f.picked];
+  const rows = ids.map(id => A.repo.data.assets.find(a => a.id === id)).filter(Boolean);
+  send(A.repo.apply({ update: rows.map(a => ({ table: 'assets', id: a.id, revision: a.revision, fields: { deleted: true } })) }));
+  for (const id of ids) f.done[id] = 'removed';
+  f.picked = new Set(); drawFetchReview();
+  toast(`Took away ${ids.length} link${ids.length === 1 ? '' : 's'}`, () => {
+    const back = ids.map(id => A.repo.data.assets.find(a => a.id === id)).filter(Boolean);
+    send(A.repo.apply({ update: back.map(a => ({ table: 'assets', id: a.id, revision: a.revision, fields: { deleted: false } })) }));
+    for (const id of ids) delete f.done[id];
+    if (live() && A.form === f) drawFetchReview();
+  });
 };
 actions['fetch-photo'] = el => openFetchReview([el.dataset.id]);
 actions['fetch-all-photos'] = el => openFetchReview(el.dataset.ids ? el.dataset.ids.split(',') : []);

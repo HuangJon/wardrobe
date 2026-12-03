@@ -12,7 +12,7 @@ import { unit, setUnit } from './prefs.js';
 import { openMeasureForm } from './measure-form.js';
 import { openAlterationForm } from './alteration-form.js';
 import { openGarmentForm } from './garment-form.js';
-import { pickPhotos, PRODUCT, fetchable, openLinkAdd } from './photos.js';
+import { pickPhotos, PRODUCT, fetchable, openLinkAdd, loadPreviews, onPreview, tilePic, openFetchReview } from './photos.js';
 import { photoImg } from './images.js';
 import { mainPhoto, PHOTO_TYPES, VIEWS, photoGroups, PHOTO_GROUPS } from '../core/photos.js';
 import { evidenceFor, AIMS } from '../core/evidence.js';
@@ -49,8 +49,8 @@ function photos(g) {
       <div class="thumbs" role="list" aria-label="${title}">${list.map(({ l, a }) => `<button type="button" class="thumb" role="listitem" data-action="open-photo" data-id="${a.id}">
         ${photoImg(a.thumb_key, `${a.ref_id}: ${PHOTO_TYPES[a.type] || a.type}`)}<span class="thumb-cap">${esc(a.ref_id)}${a.type === 'model' && (a.model_height_mm || a.size_shown) ? ` · ${[a.model_height_mm ? `${a.model_height_mm / 10} cm` : '', a.size_shown ? `size ${esc(a.size_shown)}` : ''].filter(Boolean).join(', ')}` : l.view ? ` · ${esc(VIEWS[l.view] || l.view)}` : ''}${others(a).length ? ` · +${others(a).length}` : ''}</span></button>`).join('')}</div></div>`).join('')}
     ${busy.length ? `<div class="stack tight refs">${busy.map(({ a }) => waitingRow(a, others)).join('')}</div>` : ''}
-    ${linked.length ? `<div class="note-row small waiting-line" data-testid="links-waiting"><span>${linked.length} photo link${linked.length === 1 ? '' : 's'} waiting${fetchNow.length ? '' : ': see Photo links below'}</span>
-      ${fetchNow.length ? `<button type="button" class="btn small" data-action="fetch-all-photos" data-ids="${fetchNow.map(a => a.id).join(',')}">${fetchNow.length === 1 ? 'Preview it' : `Preview ${fetchNow.length}`}</button>` : ''}</div>` : ''}
+    ${reviewStrip(g, fetchNow)}
+    ${linked.length > fetchNow.length ? `<p class="small muted" data-testid="links-by-hand">${linked.length - fetchNow.length} more link${linked.length - fetchNow.length === 1 ? '' : 's'} to save by hand: see Photo links below.</p>` : ''}
     ${viewSlots(g, items)}
     <div class="row wrap gap8" data-testid="add-photos">${pickPhotos({ garmentId: g.id, label: ready.length ? 'Add more photos' : 'Add photos' })}
       <button type="button" class="btn" data-action="link-add" data-id="${g.id}" data-testid="link-add-open">${svg(ICON.upload)}Add photo links</button></div>`;
@@ -169,7 +169,8 @@ function measurements(g) {
       ${dims.map(d => `<div class="mrow" role="row"><span role="cell" class="mdim">${esc(DIMENSIONS[d] || d)}${keys.includes(d) && !r[d] ? '<span class="tiny nudge block">Needed</span>' : ''}</span>
         <span role="cell">${measurementCell(r[d]?.listed, u, d, 'listed', g)}</span><span role="cell">${measurementCell(r[d]?.physical, u, d, 'physical', g)}</span></div>${otherRow(d)}`).join('')}
     </div>` : '<p class="small muted">Nothing to measure on this kind of piece. You can still add a measurement.</p>'}
-    <button type="button" class="btn" data-action="add-measure" data-id="${g.id}">${svg(ICON.ruler)} Add a measurement</button>
+    <div class="row wrap gap8"><button type="button" class="btn" data-action="size-chart" data-id="${g.id}" data-testid="size-chart">${svg(ICON.ruler)} Add from a size chart</button>
+      <button type="button" class="btn" data-action="add-measure" data-id="${g.id}">Add one measurement</button></div>
   </section>`;
 }
 
@@ -289,7 +290,7 @@ function wishPanel(g) {
   const pick = refs.find(r => r.g.id === A.compareWith[`fit:${g.id}`]) || refs[0];
   const hasListed = A.repo.data.measurements.some(m => m.garment_id === g.id && !m.deleted);
   const fit = !hasListed
-    ? `<p class="small muted">Add the shop’s size chart to see how it compares with what you own.</p><button type="button" class="btn small" data-action="add-measure" data-id="${g.id}" data-evidence="listed">Add from the size chart</button>`
+    ? `<p class="small muted">Add the shop’s size chart to see how it compares with what you own.</p><button type="button" class="btn small" data-action="size-chart" data-id="${g.id}">Add from the size chart</button>`
     : !pick ? '<p class="small muted">None of your pieces of this kind has a matching measurement yet. Measure one you like the fit of to compare.</p>'
     : `<label class="row gap8 small"><span>Against</span><select data-change="fit-with" data-id="${g.id}" aria-label="Compare with" data-testid="fit-with">${refs.map(r => `<option value="${r.g.id}" ${r.g.id === pick.g.id ? 'selected' : ''}>${esc(r.g.catalogue_id)} ${esc(r.g.name)}</option>`).join('')}</select></label>
       <div class="panel list" data-testid="fit-rows">${pick.rows.filter(r => r.comparable).map(r => `<div class="crow"><span class="grow">${esc(DIMENSIONS[r.dim] || r.dim)}</span><b>${esc(fitWords(r.dim, r.delta, u))}</b></div>`).join('')}</div>
@@ -350,3 +351,26 @@ actions['bought-save'] = el => {
     toast(`${g.catalogue_id} is on its way`, undo);
   }
 };
+actions['size-chart'] = el => startIntake('measure', [el.dataset.id], { evidence: 'listed', more: true });
+
+/* ---------- Photos to review, right on the piece ---------- */
+const STRIP = 12;
+function reviewStrip(g, list) {
+  if (!list.length) return '';
+  const ids = list.map(a => a.id);
+  loadPreviews(ids.slice(0, STRIP));
+  return `<section class="stack tight" data-testid="review-section" aria-labelledby="rv-${g.id}">
+    <div class="row between"><span class="flabel" id="rv-${g.id}">Photos to review <span class="tiny muted">${list.length}</span></span>
+      <button type="button" class="btn small primary" data-action="fetch-all-photos" data-ids="${ids.join(',')}" data-testid="review-all">Review ${list.length === 1 ? 'it' : `all ${list.length}`}</button></div>
+    <p class="tiny muted">Found at links, not saved yet. Tap one to look closer and pick the ones to keep.</p>
+    <div class="review-strip" data-testid="review-strip">${list.slice(0, STRIP).map(a => `<button type="button" class="fr-tile-pic" data-action="review-open" data-id="${a.id}" data-ids="${ids.join(',')}" aria-label="Look at ${esc(a.ref_id || 'photo')}">${tilePic(a)}</button>`).join('')}
+      ${list.length > STRIP ? `<button type="button" class="fr-tile-pic more-tile" data-action="fetch-all-photos" data-ids="${ids.join(',')}"><span class="small">+${list.length - STRIP}</span></button>` : ''}</div>
+  </section>`;
+}
+actions['review-open'] = el => openFetchReview(el.dataset.ids.split(','), { big: el.dataset.id });
+// Each preview shows on the page as it arrives (one redraw per frame at most).
+let stripSoon = 0;
+onPreview(id => {
+  if (stripSoon || A.sheet || !document.querySelector(`[data-testid=review-strip] [data-id="${id}"]`)) return;
+  stripSoon = requestAnimationFrame(() => { stripSoon = 0; render(); });
+});

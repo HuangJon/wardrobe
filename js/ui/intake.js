@@ -77,15 +77,16 @@ actions['intake-start'] = () => {
 };
 actions['intake-resume'] = () => openStep();
 /** Starts a short list straight away, for pieces picked elsewhere (a piece that just arrived). */
-export function startIntake(task, ids) {
-  session = newSession(task, '', ids, new Date().toISOString());
+export function startIntake(task, ids, start = null) {
+  // start: how each piece's form opens (a size chart: listed numbers, every measurement showing).
+  session = { ...newSession(task, '', ids, new Date().toISOString()), ...(start ? { start } : {}) };
   keep();
   openStep();
 }
 
 /* ---------- One piece at a time ---------- */
 function freshForm() {
-  return { entries: {}, evidence: 'physical', unit: unit(), measured_on: today(), more: false, facts: {}, problems: [] };
+  return { entries: {}, evidence: 'physical', unit: unit(), measured_on: today(), more: false, facts: {}, problems: [], ...(session?.start || {}) };
 }
 function openStep() {
   openChild({ kind: 'intake-step' }, drawStep, freshForm());

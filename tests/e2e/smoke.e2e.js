@@ -88,7 +88,7 @@ await page.locator('.seg.mini [data-u=in]').click();
 /* ---------- Adding a measurement: the method is required ---------- */
 await page.goto(`${url}#g-TE-03`);
 await page.getByRole('heading', { name: 'Faded band-style tee' }).waitFor();
-await page.locator('.btn', { hasText: 'Add a measurement' }).click();
+await page.locator('.btn', { hasText: 'Add one measurement' }).click();
 await dialog.waitFor();
 if (await page.locator('#mfDim').inputValue() !== 'chest_flat') await fail('A new measurement starts with the first one still needed');
 await page.locator('#mfValue').fill('22.5');
@@ -515,8 +515,11 @@ await page.locator('[data-action=closet-tag][data-key=rockstar]').click();
   await dialog.locator('[data-testid=dry-run]').waitFor();
   await save();
   await page.goto(`${url}#g-DN-01`);
-  await eventually(async () => /2 photo links waiting/.test(await page.locator('[data-testid=links-waiting]').innerText().catch(() => '')), 'The piece says two links wait, in one line near its photos');
-  if (!(await page.locator('[data-testid=links-waiting] [data-action=fetch-all-photos]').innerText()).includes('Preview it')) await fail('The line offers to preview the one it can');
+  await eventually(async () => /Photos to review\s*1/.test(await page.locator('[data-testid=review-section]').innerText().catch(() => '')), 'The piece has a Photos to review section near its photos');
+  await page.locator('[data-testid=review-strip] img').first().waitFor({ timeout: 20000 });
+  if ((await page.locator('[data-testid=review-all]').innerText()).trim() !== 'Review it') await fail('The section offers to review the one it can');
+  if (!/1 more link to save by hand/.test(await page.locator('[data-testid=links-by-hand]').innerText())) await fail('The link it can’t fetch is pointed to below');
+  await shot('piece-review-strip');
   if ((await page.locator('[data-testid=photo-links] .ref-row').count()) !== 2) await fail('Photo links lists both links below the facts');
   if (!(await page.locator('[data-testid=photo-links]').innerText()).includes('Open the shop’s image')) await fail('A shop image link reads as words, not an address');
   await page.goto(`${url}#closet`);
@@ -529,18 +532,22 @@ await page.locator('[data-action=closet-waiting]').click();
   await eventually(async () => /1 photo link waiting/.test(await page.locator('[data-testid=fetch-count]').innerText()), 'Settings counts the link it can fetch');
   if (!(await page.locator('main, #app').first().innerText()).includes('1 other link')) await fail('Settings says one link has to be saved by hand');
   await page.locator('[data-action=fetch-all-photos]').click();
-  // Review first: the piece's name (not just an ID), what kind of photo, where it's from, a preview, and a way to open the link.
-  await dialog.locator('[data-testid=fr-row] img').waitFor({ timeout: 20000 });
-  const fr = await dialog.locator('[data-testid=fr-row]').innerText();
-  if (!/Straight selvedge jeans/.test(fr) || !/Shop product photo/.test(fr) || !/from cdn\.shopify\.com/.test(fr)) await fail(`The review says which piece, what kind and where from: ${fr}`);
-  if (!(await dialog.locator('[data-testid=fr-row] a', { hasText: 'Open link' }).count())) await fail('Each photo can be opened at its source');
+  // A grid of previews under the piece's name; the big view says what kind, where from, and opens the link.
+  await dialog.locator('[data-testid=fr-tile] img').waitFor({ timeout: 20000 });
+  if (!/DN-01 Straight selvedge jeans/.test(await dialogText())) await fail('The grid says which piece');
+  if (!/Tap photos to pick them/.test(await dialog.locator('.sheet-foot').innerText())) await fail('Nothing is picked to start with');
+  await dialog.locator('.fr-zoom').first().click();
+  await dialog.locator('[data-testid=fr-big] img').waitFor();
+  const big = await dialog.locator('[data-testid=fr-big]').innerText();
+  if (!/Shop product photo/.test(big) || !/from cdn\.shopify\.com/.test(big) || !/Open link/.test(big)) await fail(`The big view says what kind, where from, and opens the link: ${big}`);
+  await dialog.locator('[data-testid=fr-big-pick]').click();
+  await dialog.locator('[data-action=fr-grid]').click();
+  await eventually(async () => /1 picked/.test(await dialog.locator('[data-testid=fr-bar]').innerText().catch(() => '')), 'Picked in the big view, it shows as picked in the grid');
   await shot('fetch-review');
-  if ((await dialog.locator('.sheet-foot .btn.primary').innerText()).trim() !== 'Save all 1 left') await fail('The footer can save all that are left');
-  await dialog.locator('[data-change=fr-kind]').selectOption('model');
-  await dialog.locator('[data-testid=fr-one]').click();
-  await eventually(async () => (await dialog.locator('[data-testid=fr-row][data-state=saved]').count()) === 1, 'Save on one row saves just that photo, and the row says Saved', 20);
-  if (!/All done/.test(await dialog.locator('.sheet-foot').innerText())) await fail('With nothing left, the footer says so');
-  await shot('fetch-review-saved');
+  await dialog.locator('[data-testid=fr-ask-model]').click();
+  await dialog.locator('[data-testid=fr-model-ask]').waitFor();
+  await dialog.locator('[data-testid=fr-save-model]').click();
+  await eventually(async () => /Saved 1 as on a model/.test(await page.locator('#toast').innerText()) && /All done here/.test(await dialogText()), 'Saved as on a model, and the grid says it’s done', 20);
   await page.keyboard.press('Escape');
   await page.goto(`${url}#g-DN-01`);
   await eventually(async () => (await page.locator('[data-testid=photos-model] .thumb').count()) === 1, 'Marked as worn by a model in the review, it’s on DN-01 under On a model', 20);
@@ -555,8 +562,10 @@ await page.locator('[data-action=closet-waiting]').click();
   if (!/1 line isn’t a web link\. 1 already on this piece/.test(await dialogText())) await fail('It says which lines were left out');
   await shot('link-add');
   await dialog.locator('[data-testid=link-save]').click();
-  await dialog.locator('[data-testid=fr-row] img').waitFor({ timeout: 20000 });
-  if ((await dialog.locator('[data-testid=fr-row]').count()) !== 1) await fail('The review shows just the pasted link');
+  await dialog.locator('[data-testid=fr-tile] img').waitFor({ timeout: 20000 });
+  if ((await dialog.locator('[data-testid=fr-tile]').count()) !== 1) await fail('The review shows just the pasted link');
+  await page.keyboard.press('Escape');
+  await eventually(async () => /Photos to review\s*1/.test(await page.locator('[data-testid=review-section]').innerText().catch(() => '')), 'A photo left untouched stays waiting on the piece');
   await page.goto(`${url}#closet`);
   await eventually(async () => /Photos to review/.test(await page.locator('[data-testid=review-chip]').innerText().catch(() => '')), 'The Closet has a Photos to review chip');
   await page.locator('[data-testid=review-chip]').click();
@@ -564,12 +573,13 @@ await page.locator('[data-action=closet-waiting]').click();
   await page.locator('[data-testid=review-chip]').click();
   await page.locator('[data-action=add-garment]').click();
   await dialog.locator('[data-testid=add-menu-review]').click();
-  await dialog.locator('[data-testid=fr-row] img').first().waitFor({ timeout: 20000 });
-  const before = await dialog.locator('[data-testid=fr-row]').count();
-  await dialog.locator('[data-testid=fr-row]').first().locator('[data-action=fr-not]').click();
-  await eventually(async () => (await dialog.locator('[data-testid=fr-row]').count()) === before - 1, '“Not it” takes that link out of the list');
+  await dialog.locator('[data-testid=fr-tile] img').first().waitFor({ timeout: 20000 });
+  const before = await dialog.locator('[data-testid=fr-tile]').count();
+  await dialog.locator('[data-testid=fr-tile] .fr-tile-pic').first().click();
+  await dialog.locator('[data-testid=fr-not]').click();
+  await eventually(async () => (await dialog.locator('[data-testid=fr-tile]').count()) === before - 1, '“Not these” takes the picked link out of the grid');
   await dialog.locator('#toast [data-action=undo]').click();
-  await eventually(async () => (await dialog.locator('[data-testid=fr-row]').count()) === before, 'Undo puts it back');
+  await eventually(async () => (await dialog.locator('[data-testid=fr-tile]').count()) === before, 'Undo puts it back');
   await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
 }
 
@@ -761,6 +771,15 @@ await eventually(async () => (await page.locator('[data-action=closet-tag][data-
 await page.locator('#toast [data-action=undo]').click();
 await eventually(async () => !(await page.locator('[data-action=closet-tag][data-key="smoke vibe"]').count()), 'Undo takes the vibe off both');
 if (await page.locator('[data-testid=select-bar]').count()) await fail('Picking ends after the change');
+
+/* ---------- A size chart in one go ---------- */
+await page.goto(`${url}#g-TL-01`);
+await page.locator('[data-testid=size-chart]').click();
+await eventually(async () => /1 of 1/.test(await dialog.locator('.sheet-head h2').innerText().catch(() => '')), 'Add from a size chart opens one form for this piece');
+if ((await dialog.locator('[data-action=im-evidence][aria-pressed=true]').innerText()).trim() !== 'Listed') await fail('It starts as listed numbers');
+if (!(await dialog.locator('#imSource').count()) || (await dialog.locator('[data-testid=m-row]').count()) < 4) await fail('It asks where from, and shows every measurement for the kind');
+await shot('size-chart');
+await page.keyboard.press('Escape');
 
 /* ---------- It's here ---------- */
 await page.goto(`${url}#g-KN-01`);
