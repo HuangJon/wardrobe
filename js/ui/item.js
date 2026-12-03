@@ -43,7 +43,7 @@ function photos(g) {
         ${photoImg(a.thumb_key, `${a.ref_id}: ${PHOTO_TYPES[a.type] || a.type}`)}<span class="thumb-cap">${esc(a.ref_id)}${a.type === 'model' && (a.model_height_mm || a.size_shown) ? ` · ${[a.model_height_mm ? `${a.model_height_mm / 10} cm` : '', a.size_shown ? `size ${esc(a.size_shown)}` : ''].filter(Boolean).join(', ')}` : l.view ? ` · ${esc(VIEWS[l.view] || l.view)}` : ''}${others(a).length ? ` · +${others(a).length}` : ''}</span></button>`).join('')}</div></div>`).join('')}
     ${busy.length ? `<div class="stack tight refs">${busy.map(({ a }) => waitingRow(a, others)).join('')}</div>` : ''}
     ${linked.length ? `<div class="note-row small waiting-line" data-testid="links-waiting"><span>${linked.length} photo link${linked.length === 1 ? '' : 's'} waiting${fetchNow.length ? '' : ': see Photo links below'}</span>
-      ${fetchNow.length ? `<button type="button" class="btn small" data-action="fetch-all-photos" data-ids="${fetchNow.map(a => a.id).join(',')}">Fetch ${fetchNow.length === 1 ? 'it' : fetchNow.length === linked.length ? `all ${fetchNow.length}` : fetchNow.length}</button>` : ''}</div>` : ''}
+      ${fetchNow.length ? `<button type="button" class="btn small" data-action="fetch-all-photos" data-ids="${fetchNow.map(a => a.id).join(',')}">${fetchNow.length === 1 ? 'Preview it' : `Preview ${fetchNow.length}`}</button>` : ''}</div>` : ''}
     ${viewSlots(g, items)}
     <div class="row" data-testid="add-photos">${pickPhotos({ garmentId: g.id, label: ready.length ? 'Add more photos' : 'Add photos' })}</div>`;
 }
@@ -54,7 +54,7 @@ function waitingRow(a, others) {
     <span class="grow small">${esc(PHOTO_TYPES[a.type] || a.type)}${a.view ? ` · ${esc(VIEWS[a.view] || a.view)}` : ''}${others(a).length ? ` · also shows ${others(a).map(id => `<a href="#g-${esc(id)}">${esc(id)}</a>`).join(', ')}` : ''}
       <span class="tiny muted block">${a.ingestion_state === 'failed' ? 'Upload didn’t finish' : a.ingestion_state === 'uploading' ? 'Uploading…' : web ? '' : 'File not added yet'}${a.source_url && !web ? ` · ${esc(a.source_url)}` : ''}</span>
       ${web && a.ingestion_state === 'placeholder' ? `<a class="tiny block" href="${esc(a.source_url)}" target="_blank" rel="noopener noreferrer">${esc(siteName(a.source_url))}</a>` : ''}</span>
-    ${fetchable(a) ? `<button type="button" class="btn small" data-action="fetch-photo" data-id="${a.id}">Fetch</button>` : ''}
+    ${fetchable(a) ? `<button type="button" class="btn small" data-action="fetch-photo" data-id="${a.id}">Preview</button>` : ''}
     ${a.ingestion_state === 'uploading' ? '' : pickPhotos({ assetId: a.id, multiple: false, label: fetchable(a) ? 'Add file' : 'Add the file', cls: 'btn small' })}</div>`;
 }
 /** "Open on example.com", or "Open the shop’s image" for a shop's image server, instead of a long address. */
@@ -96,7 +96,7 @@ function photoLinks(g) {
     .map(l => A.repo.data.garments.find(x => x.id === l.garment_id)?.catalogue_id).filter(Boolean);
   const can = list.some(fetchable);
   return `<section class="stack" aria-labelledby="plh" data-testid="photo-links"><h2 id="plh">Photo links</h2>
-    <p class="small muted">${can ? '“Fetch” copies the photo into the app. Links that can’t be fetched: open, save the image, then “Add the file”.' : 'Open each link, save the image, then “Add the file”.'}</p>
+    <p class="small muted">${can ? '“Preview” shows the photo before it’s saved into the app. Links that can’t be previewed: open them, save the image, then “Add the file”.' : 'Open each link, save the image, then “Add the file”.'}</p>
     <div class="stack tight refs">${list.map(a => waitingRow(a, others)).join('')}</div></section>`;
 }
 

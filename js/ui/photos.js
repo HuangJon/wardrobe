@@ -352,41 +352,100 @@ const canFetch = link => (A.repo?.fetchPhoto ? /^https:\/\//i.test(link || '') :
 export const fetchable = a => !a.deleted && a.ingestion_state !== 'ready' && a.ingestion_state !== 'uploading' && canFetch(a.source_url);
 /** A waiting reference with a link the app can't fetch: open it and save it by hand. */
 export const byHand = a => !a.deleted && a.ingestion_state === 'placeholder' && /^https?:\/\//i.test(a.source_url || '') && !canFetch(a.source_url);
-/**
- * Downloads a reference's photo from its link and stores it. Works where the shop's image server
- * allows it (Shopify shops do); otherwise says to open the link and save it by hand.
- */
-export async function fetchFromLink(asset) {
-  if (!canFetch(asset.source_url)) throw Object.assign(new Error('host'), { reason: 'This shop’s photos can’t be fetched by the app yet. Open the photo, save it, then add the file.' });
+/** Downloads a link's image into memory (nothing stored yet). Throws with a plain `reason`. */
+async function downloadLink(asset) {
+  if (!canFetch(asset.source_url)) throw Object.assign(new Error('host'), { reason: 'This shop’s photos can’t be fetched by the app. Open the link, save the photo, then add the file.' });
   let blob;
-  if (A.repo.fetchPhoto) blob = await A.repo.fetchPhoto(asset.source_url);
+  if (A.repo.fetchPhoto) blob = await A.repo.fetchPhoto(asset.source_url).catch(() => { throw Object.assign(new Error('fetch'), { reason: 'The shop didn’t send the photo. Open the link to check it.' }); });
   else try {
     const res = await fetch(asset.source_url, { mode: 'cors', credentials: 'omit', referrerPolicy: 'no-referrer', cache: 'no-store' });
     if (!res.ok) throw new Error(String(res.status));
     blob = await res.blob();
-  } catch { throw Object.assign(new Error('fetch'), { reason: 'The shop didn’t send the photo. Open the photo, save it, then add the file.' }); }
-  if (!/^image\//.test(blob.type)) throw Object.assign(new Error('type'), { reason: 'That link isn’t a photo.' });
+  } catch { throw Object.assign(new Error('fetch'), { reason: 'The shop didn’t send the photo. Open the link to check it.' }); }
+  if (!/^image\//.test(blob.type)) throw Object.assign(new Error('type'), { reason: 'That link isn’t a photo (it may be a product page).' });
   if (blob.size > 25 * 1024 * 1024) throw Object.assign(new Error('size'), { reason: 'That photo is too large.' });
-  const ext = (blob.type.split('/')[1] || 'jpg').replace('jpeg', 'jpg');
-  const prep = await preparePhoto(new File([blob], `${asset.ref_id || 'photo'}.${ext}`, { type: blob.type }));
+  return blob;
+}
+/** Stores a downloaded image as the reference's photo (resized like any other photo). */
+export async function fetchFromLink(asset, blob = null) {
+  const b = blob || await downloadLink(asset);
+  const ext = (b.type.split('/')[1] || 'jpg').replace('jpeg', 'jpg');
+  const prep = await preparePhoto(new File([b], `${asset.ref_id || 'photo'}.${ext}`, { type: b.type }));
   await fillPhoto(A.repo.data.assets.find(a => a.id === asset.id), prep);
 }
-actions['fetch-photo'] = async el => {
-  const a = A.repo.data.assets.find(x => x.id === el.dataset.id);
-  if (!a) return;
-  el.disabled = true; el.textContent = 'Fetching…';
-  try { await fetchFromLink(a); render(); toast(`${a.ref_id} added`); } catch (e) { el.disabled = false; el.textContent = 'Fetch'; failed(e.reason || 'The photo couldn’t be fetched.'); }
-};
-actions['fetch-all-photos'] = async el => {
-  const only = el.dataset.ids ? new Set(el.dataset.ids.split(',')) : null;
-  const list = A.repo.data.assets.filter(a => fetchable(a) && (!only || only.has(a.id)));
-  el.disabled = true;
+
+/* Review before saving: what each photo is, which piece, where from, a preview, keep or not. */
+const hostOf = url => { try { return new URL(url).hostname.replace(/^www\./, ''); } catch { return 'the link'; } };
+function piecesOf(asset) {
+  return A.repo.data.garment_assets.filter(l => l.asset_id === asset.id && !l.deleted)
+    .map(l => ({ g: A.repo.data.garments.find(g => g.id === l.garment_id), view: l.view })).filter(x => x.g && !x.g.deleted);
+}
+/** Opens the review for these waiting photos (all the app can fetch, when ids is empty). */
+export function openFetchReview(ids = []) {
+  const want = new Set(ids);
+  const list = A.repo.data.assets.filter(a => fetchable(a) && (!want.size || want.has(a.id))).map(a => a.id);
+  if (!list.length) { toast('No photo links to fetch'); return; }
+  openChild({ kind: 'fetch-review' }, drawFetchReview, { ids: list, preview: {}, keep: {}, saving: false });
+  loadPreviews();
+}
+async function loadPreviews() {
+  const f = A.form, queue = f.ids.filter(id => !f.preview[id]);
+  for (const id of queue) f.preview[id] = { state: 'loading' };
+  drawFetchReview();
+  // A few at a time, so a long list doesn't flood the shop.
+  const work = async () => {
+    while (queue.length) {
+      const id = queue.shift(), a = A.repo.data.assets.find(x => x.id === id);
+      try { const blob = await downloadLink(a); f.preview[id] = { state: 'ok', blob, url: URL.createObjectURL(blob) }; f.keep[id] = true; }
+      catch (e) { f.preview[id] = { state: 'fail', reason: e.reason || 'Couldn’t load it.' }; }
+      if (A.sheet?.kind === 'fetch-review' && A.form === f) drawFetchReview();
+    }
+  };
+  await Promise.all([work(), work(), work()]);
+}
+function drawFetchReview() {
+  const f = A.form;
+  const rows = f.ids.map(id => A.repo.data.assets.find(a => a.id === id)).filter(Boolean);
+  const n = rows.filter(a => f.keep[a.id] && f.preview[a.id]?.state === 'ok').length;
+  const loading = rows.filter(a => f.preview[a.id]?.state === 'loading').length;
+  openSheet(`<div class="sheet">${sheetHead(`Photos from links · ${rows.length}`)}
+    <div class="sheet-body">
+      <p class="small muted">Check each one is the exact piece before keeping it. Untick any that aren’t; they stay waiting.</p>
+      <div class="stack" data-testid="fetch-review">${rows.map(a => {
+        const p = f.preview[a.id] || {}, pieces = piecesOf(a);
+        const first = pieces[0];
+        const title = first ? `${first.g.name}${pieces.length > 1 ? ` + ${pieces.length - 1} more` : ''}` : 'No piece';
+        return `<div class="fr-row" data-testid="fr-row">
+          <div class="fr-pic">${p.state === 'ok' ? `<img src="${p.url}" alt="Preview: ${esc(PHOTO_TYPES[a.type] || a.type)} of ${esc(title)}">` : `<span class="tiny muted">${p.state === 'fail' ? 'No preview' : 'Loading…'}</span>`}</div>
+          <div class="grow stack tight">
+            <b class="small">${esc(title)}</b>
+            <span class="tiny muted">${esc(PHOTO_TYPES[a.type] || a.type)}${first?.view ? ` · ${esc(VIEWS[first.view] || first.view)}` : ''}${a.type === 'model' && (a.model_height_mm || a.size_shown) ? ` · model ${[a.model_height_mm ? `${a.model_height_mm / 10} cm` : '', a.size_shown ? `size ${esc(a.size_shown)}` : ''].filter(Boolean).join(', ')}` : ''}</span>
+            <span class="tiny muted">${esc(first ? first.g.catalogue_id : '')} · ${esc(a.ref_id || '')} · from ${esc(hostOf(a.source_url))}</span>
+            ${p.state === 'fail' ? `<span class="tiny nudge">${esc(p.reason)}</span>` : ''}
+            <div class="row wrap gap8"><a class="btn small" href="${esc(a.source_url)}" target="_blank" rel="noopener noreferrer">Open link</a>
+              ${p.state === 'ok' ? `<label class="check small"><input type="checkbox" data-change="fr-keep" data-id="${a.id}" ${f.keep[a.id] ? 'checked' : ''}> Keep</label>` : ''}</div>
+          </div></div>`;
+      }).join('')}</div>
+    </div>
+    <div class="sheet-foot"><button type="button" class="btn primary" data-action="fr-save" ${n && !f.saving ? '' : 'disabled'}>${f.saving ? 'Saving…' : n ? `Save ${n} photo${n === 1 ? '' : 's'}` : loading ? 'Loading previews…' : 'Tick the ones to keep'}</button></div>
+  </div>`);
+}
+registerSheet('fetch-review', drawFetchReview);
+changes['fr-keep'] = el => { A.form.keep[el.dataset.id] = el.checked; drawFetchReview(); };
+actions['fr-save'] = async () => {
+  const f = A.form;
+  const keep = f.ids.filter(id => f.keep[id] && f.preview[id]?.state === 'ok');
+  f.saving = true; drawFetchReview();
   let done = 0; const left = [];
-  for (const [i, a] of list.entries()) {
-    el.textContent = `Fetching ${i + 1} of ${list.length}…`;
-    try { await fetchFromLink(a); done += 1; } catch { left.push(a.ref_id); }
+  for (const id of keep) {
+    const a = A.repo.data.assets.find(x => x.id === id);
+    try { await fetchFromLink(a, f.preview[id].blob); done += 1; } catch { left.push(a.ref_id); }
   }
+  for (const p of Object.values(f.preview)) if (p.url) URL.revokeObjectURL(p.url);
+  finishSheet();
   render();
-  if (left.length) failed(`${done} added. ${left.length} couldn’t be fetched (${left.slice(0, 6).join(', ')}${left.length > 6 ? '…' : ''}): open each one’s link from its piece and add the file.`);
-  else toast(`${done} product photo${done === 1 ? '' : 's'} added`);
+  if (left.length) failed(`${done} saved. ${left.length} couldn’t be saved (${left.join(', ')}); try again from its piece.`);
+  else toast(`${done} photo${done === 1 ? '' : 's'} saved`);
 };
+actions['fetch-photo'] = el => openFetchReview([el.dataset.id]);
+actions['fetch-all-photos'] = el => openFetchReview(el.dataset.ids ? el.dataset.ids.split(',') : []);

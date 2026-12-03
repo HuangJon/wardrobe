@@ -105,7 +105,7 @@ function productPhotos() {
   return `<section class="panel pad stack" aria-labelledby="pp">
     <h2 id="pp">Product photos</h2>
     ${waiting.length ? `<p class="small" data-testid="fetch-count">${waiting.length} photo link${waiting.length === 1 ? '' : 's'} waiting. The app fetches them from the shop and stores them like your own photos.</p>
-      <button type="button" class="btn" data-action="fetch-all-photos">Fetch ${waiting.length} photo${waiting.length === 1 ? '' : 's'}</button>` : '<p class="small muted">No photo links the app can fetch. Import photo links, or ask Claude or ChatGPT to find product photos.</p>'}
+      <button type="button" class="btn" data-action="fetch-all-photos">Review ${waiting.length} photo${waiting.length === 1 ? '' : 's'}</button>` : '<p class="small muted">No photo links the app can fetch. Import photo links, or ask Claude or ChatGPT to find product photos.</p>'}
     ${manual ? `<p class="tiny muted">${manual} other link${manual === 1 ? '' : 's'} from shops that don’t allow it: open each from its piece, save the photo, then add the file.</p>` : ''}
     ${pickPhotos({ label: 'Add photos named by ID', byName: true })}
     <p class="tiny muted">Name each file with its piece’s ID (TR-05_front.jpg) or its reference (REF-0011.jpg).</p>

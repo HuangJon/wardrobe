@@ -84,7 +84,8 @@ await step('import photo links', async () => { await importFile('references', 'm
 await step('fetch product photos', async () => {
   await page.goto(`${url}#settings`); await page.locator('[data-action=fetch-all-photos]').waitFor(); await wait(2500); await page.locator('[data-action=fetch-all-photos]').scrollIntoViewIfNeeded(); await shot('settings-fetch');
   await page.locator('[data-action=fetch-all-photos]').click();
-  await page.waitForFunction(() => /product photo/.test(document.querySelector('#toast')?.innerText || ''), null, { timeout: 30000 });
+  await dialog.locator('[data-testid=fr-row] img').first().waitFor({ timeout: 20000 }); await wait(1500); await shot('fetch-review'); await save();
+  await page.waitForFunction(() => /photos? saved/.test(document.querySelector('#toast')?.innerText || ''), null, { timeout: 30000 });
   notes.push(`after Fetch all, toast: "${await page.locator('#toast').innerText()}"`);
 });
 await step('my photos, a batch named by ID', async () => {
