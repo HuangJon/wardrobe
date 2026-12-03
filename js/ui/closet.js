@@ -59,7 +59,7 @@ function card(g, gaps) {
   const open = sel ? `<button type="button" class="card pickable" data-action="closet-pick" data-id="${g.id}" aria-pressed="${sel.has(g.id)}" data-testid="card">` : `<a class="card" href="#g-${esc(g.catalogue_id)}" data-testid="card">`;
   return `${open}
     <div class="card-pic tone-${esc(groupOf(g.category))}">${main ? photoImg(main.thumb_key, '') : svg(SHAPE[groupOf(g.category)])}<span class="card-id">${esc(g.catalogue_id)}</span>${A.select ? `<span class="pick-box" aria-hidden="true">${A.select.has(g.id) ? svg('<path d="M5 12l5 5 9-10"/>') : ''}</span>` : ''}</div>
-    <div class="card-text"><b class="card-name">${esc(g.name)}</b><span class="tiny muted">${esc([g.brand, g.size_label, g.colour].filter(Boolean).join(' · '))}</span>${g.status === 'wishlist' && g.wish_why ? `<span class="tiny wish-why">${esc(g.wish_why)}</span>` : ''}</div>
+    <div class="card-text"><b class="card-name">${esc(g.name)}</b><span class="tiny muted">${esc([g.brand, g.size_label, g.colour].filter(Boolean).join(' · '))}</span></div>
     ${badges ? `<div class="badges">${badges}</div>` : ''}
   ${sel ? '</button>' : '</a>'}`;
 }

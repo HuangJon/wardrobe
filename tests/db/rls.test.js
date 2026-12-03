@@ -322,11 +322,6 @@ test('official product name: kept up to 300 characters, longer refused', async (
     assert.equal((await db.query("select product_name from public.garments where catalogue_id = 'TR-78'")).rows[0].product_name, 'MADE-UP LINEN/COTTON ZIGZAG PANTS');
   });
   await as(OWNER, async () => { await refused(apply({ insert: { garments: [{ catalogue_id: 'TR-79', category: 'TR', name: 'Long', product_name: 'x'.repeat(301) }] } }), /product_name/); });
-  await as(OWNER, async () => {
-    await apply({ insert: { garments: [{ catalogue_id: 'TR-77', category: 'TR', name: 'Wished-for pants', status: 'wishlist', wish_why: 'Replaces TR-78' }] } });
-    assert.equal((await db.query("select wish_why from public.garments where catalogue_id = 'TR-77'")).rows[0].wish_why, 'Replaces TR-78');
-  });
-  await as(OWNER, async () => { await refused(apply({ insert: { garments: [{ catalogue_id: 'TR-76', category: 'TR', name: 'Long why', wish_why: 'x'.repeat(201) }] } }), /wish_why/); });
 });
 
 test('worn how on a measurement, and jobs that don’t apply to a piece: known values kept, others refused', async () => {

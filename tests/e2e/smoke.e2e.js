@@ -802,11 +802,6 @@ await eventually(async () => !(await page.locator('[data-testid=same-prompt]').c
 await page.goto(`${url}#g-BG-02`);
 await page.locator('[data-testid=wish-panel]').waitFor();
 if (!/Add from the size chart/.test(await page.locator('[data-testid=wish-panel]').innerText())) await fail('With no measurements, Will it fit? asks for the size chart');
-await page.locator('[data-testid=wish-panel] [data-action=edit-garment]').click();
-await dialog.locator('#gf-wish_why').fill('Replaces BG-01 for work');
-await dialog.locator('#gf-wish_why').blur();
-await save();
-await eventually(async () => (await page.locator('[data-testid=wish-why] a[href="#g-BG-01"]').count()) === 1, 'Why I want it shows, with BG-01 as a link');
 await shot('wishlist-piece');
 await page.locator('[data-testid=wish-try]').click();
 await eventually(async () => (await dialog.locator('#lookName').inputValue().catch(() => '')) === 'Trying Black leather tote' && /Wishlist/.test(await dialog.locator('[data-testid=look-slots]').innerText()), 'Try it in a look starts a look with it, marked Wishlist');
@@ -820,9 +815,6 @@ await eventually(async () => /BG-02 is on its way/.test(await page.locator('#toa
 if (!/\$240/.test(await page.locator('main').innerText())) await fail('The price paid is saved');
 await page.locator('#toast [data-action=undo]').click();
 await page.locator('[data-testid=wish-panel]').waitFor();
-await page.goto(`${url}#closet`);
-await page.locator('[data-action=closet-tab][data-key=wishlist]').click();
-await eventually(async () => /Replaces BG-01 for work/.test(await page.locator('[data-testid=card]').first().innerText()), 'The wishlist card says why');
 
 /* ---------- Back up, then restore on a fresh device ---------- */
 await page.goto(`${url}#settings`);

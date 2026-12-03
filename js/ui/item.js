@@ -20,7 +20,7 @@ import { pictureHtml } from './looks.js';
 import { NOT_NEEDED } from '../core/intake.js';
 import { LOOK_STATUS, isStudyIdea } from '../core/looks.js';
 import { samePrompt } from './merge.js';
-import { fitReferences, fitWords, idsIn, boughtFields } from '../core/wishlist.js';
+import { fitReferences, fitWords, boughtFields } from '../core/wishlist.js';
 import { wearStats } from '../core/wear.js';
 import { openLookForm } from './looks.js';
 import { parseMoney } from '../core/units.js';
@@ -134,7 +134,7 @@ function facts(g) {
   const rows = [
     ['Brand', g.brand], ['Size on label', g.size_label], ['Colour', g.colour], ['Quantity', g.qty > 1 ? String(g.qty) : null],
     ['Season', g.season], ['Bought', [g.year, g.price_cents != null ? fmtMoney(g.price_cents) : null].filter(Boolean).join(' · ') || null],
-    ['Made of', g.materials], ['Bought for', g.status !== 'wishlist' ? g.wish_why : null], ['Measurements from', g.measurement_source], ['Bought from', g.bought_from], ['Product code', g.product_code],
+    ['Made of', g.materials], ['Measurements from', g.measurement_source], ['Bought from', g.bought_from], ['Product code', g.product_code],
   ].filter(([, v]) => v);
   return `<dl class="facts">${rows.map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join('')}
     ${g.product_url ? `<div><dt>Product page</dt><dd><a href="${esc(/^https?:\/\//i.test(g.product_url) ? g.product_url : '#')}" target="_blank" rel="noopener noreferrer">Open</a></dd></div>` : ''}
@@ -277,12 +277,7 @@ actions['arrived-task'] = el => startIntake(el.dataset.task, [el.dataset.id]);
 registerSheet('arrived', () => drawArrived(A.form.id));
 actions['link-add'] = el => openLinkAdd(el.dataset.id);
 
-/* ---------- Wishlist: why, will it fit, try it, bought it ---------- */
-const linkIds = text => {
-  let out = esc(text);
-  for (const id of idsIn(text)) if (A.repo.garmentByCatalogueId(id)) out = out.replace(new RegExp(`\\b${id}\\b`, 'gi'), `<a href="#g-${id}">${id}</a>`);
-  return out;
-};
+/* ---------- Wishlist: will it fit, try it, bought it ---------- */
 function wishPanel(g) {
   if (g.deleted || g.status !== 'wishlist') return '';
   const u = unit();
@@ -297,7 +292,6 @@ function wishPanel(g) {
       <p class="tiny muted">${esc(g.catalogue_id)} compared with ${esc(pick.g.catalogue_id)}${refs.length > 1 && pick === refs[0] ? ', the piece of this kind you can compare on most measurements' : ''}. Only readings taken the same way are compared${pick.rows.some(r => !r.comparable) ? `; ${pick.rows.filter(r => !r.comparable).length} more can’t be` : ''}.</p>`;
   return `<section class="panel pad stack" data-testid="wish-panel" aria-labelledby="wh">
     <h2 id="wh" class="label">On your wishlist</h2>
-    ${g.wish_why ? `<p class="small" data-testid="wish-why">${linkIds(g.wish_why)}</p>` : `<button type="button" class="linkish small" data-action="edit-garment" data-id="${g.id}">Add what it would replace or add</button>`}
     <div class="row wrap gap8"><button type="button" class="btn primary" data-action="bought-open" data-id="${g.id}" data-testid="bought-open">Bought it</button>
       <button type="button" class="btn" data-action="wish-try" data-id="${g.id}" data-testid="wish-try">Try it in a look</button></div>
     <div class="stack tight"><span class="flabel">Will it fit?</span>${fit}</div>

@@ -1,5 +1,5 @@
 // Copied from js/core/wishlist.js by tools/sync-functions.mjs. Edit the original, then run it again.
-/** The wishlist: will it fit, what it's for, and buying it. */
+/** The wishlist: will it fit, and buying it. */
 import { compare } from './measure.js';
 import { groupOf, compareIds } from './ids.js';
 import { fmtLength } from './units.js';
@@ -31,9 +31,6 @@ export function fitReferences(g, data, worn = new Map()) {
     .sort((a, b) => (b.g.category === g.category) - (a.g.category === g.category) || b.common - a.common
       || (worn.get(b.g.id)?.count || 0) - (worn.get(a.g.id)?.count || 0) || compareIds(a.g.catalogue_id, b.g.catalogue_id));
 }
-
-/** Catalogue IDs named in a "why I want it" line, so they can be shown as links. */
-export const idsIn = text => [...new Set(String(text || '').toUpperCase().match(/\b[A-Z]{2}-\d{2,4}\b/g) || [])];
 
 /**
  * The change for "Bought it": on its way (arriving) or already here (owned), with the price paid

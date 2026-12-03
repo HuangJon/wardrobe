@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { fitWords, fitReferences, idsIn, boughtFields } from '../../js/core/wishlist.js';
+import { fitWords, fitReferences, boughtFields } from '../../js/core/wishlist.js';
 import { lookPieces, lookReadiness } from '../../js/core/looks.js';
 import { referenceConfidence } from '../../js/core/focused.js';
 
@@ -26,8 +26,7 @@ test('a wished-for piece is compared with owned pieces of its kind, most compara
   assert.equal(refs[1].rows.find(r => r.dim === 'inseam').delta, 20);
 });
 
-test('why I want it: IDs found; bought it: on its way or here, with price', () => {
-  assert.deepEqual(idsIn('Replaces tr-04 and goes with CT-01'), ['TR-04', 'CT-01']);
+test('bought it: on its way or here, with price', () => {
   assert.deepEqual(boughtFields({ year: null }, { price_cents: 24000, bought_from: ' Made-up Shop ', year: 2026 }).fields, { status: 'arriving', price_cents: 24000, bought_from: 'Made-up Shop', year: 2026 });
   assert.deepEqual(boughtFields({ year: 2025 }, { here: true, year: 2026 }).fields, { status: 'owned' }, 'a year already set stays');
 });

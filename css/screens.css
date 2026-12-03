@@ -231,4 +231,3 @@ a.pill { display:inline-flex; align-items:center; min-height:32px; padding-inlin
 .merge-pair { display:grid; grid-template-columns:1fr 1fr; gap:8px }
 .merge-side { min-width:0; overflow-wrap:anywhere }
 body:has(.select-bar) #toast { bottom:calc(148px + env(safe-area-inset-bottom,0px)) }
-.wish-why { color:var(--accent) }
