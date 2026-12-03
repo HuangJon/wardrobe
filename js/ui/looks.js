@@ -84,7 +84,7 @@ export function lookScreen(lookId) {
       <ol class="look-pieces" data-testid="look-pieces">${pieces.map(x => {
         const m = x.g && mainPhoto(x.g.id, d().garment_assets, d().assets);
         const how = howWorn(x.item, mm => fmtLength(mm, u));
-        return `<li class="look-piece">${x.g ? `<a class="lp-pic tone-${esc(groupOf(x.g.category))}" href="#g-${esc(x.g.catalogue_id)}">${m ? photoImg(m.thumb_key, '') : svg(SHAPE[groupOf(x.g.category)])}</a>` : '<span class="lp-pic tone-acc"></span>'}
+        return `<li class="look-piece">${x.g ? `<a class="lp-pic tone-${esc(groupOf(x.g.category))}" href="#g-${esc(x.g.catalogue_id)}" aria-label="${esc(x.g.catalogue_id)} ${esc(x.g.name)}">${m ? photoImg(m.thumb_key, '') : svg(SHAPE[groupOf(x.g.category)])}</a>` : '<span class="lp-pic tone-acc"></span>'}
           <div class="stack tight grow"><span class="tiny muted">${esc(ROLE_NAMES[x.item.role] || x.item.role)}</span>
             <span>${x.g ? `<a href="#g-${esc(x.g.catalogue_id)}"><b>${esc(x.g.catalogue_id)}</b></a> ${esc(x.g.name)}` : `<b>${esc(x.item.aspirational)}</b>`} ${STATE_PILL[x.state]}</span>
             ${how ? `<span class="tiny">${esc(how)}</span>` : ''}</div></li>`;

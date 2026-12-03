@@ -280,12 +280,12 @@ actions['open-photo'] = el => openPhoto(el.dataset.id);
 export function openAddMenu() {
   openChild({ kind: 'add-menu' }, () => openSheet(`<div class="sheet">${sheetHead('Add')}
     <div class="sheet-body">
-      <button type="button" class="btn big-choice primary-choice" data-action="outfit-photo">${svg(ICON.camera)}<span>Today’s outfit</span></button>
-      <p class="tiny muted">One photo of what you’re wearing, then tap the pieces. That’s your wear log. <button type="button" class="linkish" data-action="worn-today">No photo today</button></p>
-      ${pickPhotos({ cls: 'btn big-choice', label: 'Photos of pieces' })}
-      ${pickPhotos({ cls: 'btn big-choice', label: 'Photos named by ID', byName: true })}
-      <p class="tiny muted">For a batch saved from shops or your computer: name each file with its ID, like TR-05_front.jpg, and they find their pieces.</p>
-      <p class="tiny muted">Pick one or several; then say which pieces each shows. Body photos need no piece.</p>
+      <div class="stack tight"><button type="button" class="btn big-choice primary-choice" data-action="outfit-photo">${svg(ICON.camera)}<span>Today’s outfit</span></button>
+        <p class="tiny muted">One photo of what you’re wearing, then tap the pieces. That’s your wear log. <button type="button" class="linkish" data-action="worn-today">No photo today</button></p></div>
+      <div class="stack tight">${pickPhotos({ cls: 'btn big-choice', label: 'Photos of pieces' })}
+        <p class="tiny muted">Pick one or several, then say which pieces each shows. Body photos need no piece.</p></div>
+      <div class="stack tight">${pickPhotos({ cls: 'btn big-choice', label: 'Photos named by ID', byName: true })}
+        <p class="tiny muted">A batch saved from shops or your computer, each named with its ID (TR-05_front.jpg), finds its pieces.</p></div>
       <button type="button" class="btn big-choice" data-action="add-garment-form">${svg(ICON.plus)}<span>New piece</span></button>
     </div></div>`));
 }

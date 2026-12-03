@@ -25,7 +25,7 @@ button { cursor:pointer; -webkit-tap-highlight-color:transparent } label[for] { 
 .btn.danger { color:var(--warn); border-color:var(--warn); background:transparent }
 .btn.small { padding:5px 12px; min-height:36px; font-size:.875rem }
 .btn:disabled { opacity:.5; cursor:default }
-.link { background:none; border:0; padding:0; color:var(--accent); font-weight:600; text-align:left; min-height:32px }
+.link { background:none; border:0; padding:0; color:var(--accent); font-weight:600; text-align:left; min-height:44px }
 .icon-btn { width:44px; height:44px; border-radius:22px; border:1px solid var(--line); background:var(--surface); display:grid; place-items:center; flex:none; color:inherit }
 .icon-btn svg { width:20px; height:20px }
 .panel { background:var(--surface); border:1px solid var(--line); border-radius:16px; box-shadow:var(--card-shadow) }
@@ -39,7 +39,7 @@ input:disabled { opacity:.5 }
 textarea { min-height:80px; resize:vertical }
 label.f { display:grid; gap:4px; min-width:0 }
 label.f>span:first-child,.flabel { font-size:.84rem; font-weight:600; color:var(--muted) }
-.optional { font-weight:500; opacity:.8 }
+.optional { font-weight:500; color:var(--muted) }
 .grid2 { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px }
 .grid3 { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:10px }
 .grid-len { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:12px; align-items:end }
@@ -58,7 +58,7 @@ label.f>span:first-child,.flabel { font-size:.84rem; font-weight:600; color:var(
 .seg { display:flex; background:var(--sunken); padding:3px; border-radius:12px; gap:2px }
 .seg button { border:0; background:none; padding:7px 10px; border-radius:9px; font-weight:500; font-size:.875rem; white-space:nowrap; flex:1 1 0; color:var(--muted); min-height:40px }
 .seg button[aria-pressed="true"] { background:var(--surface); color:var(--ink); font-weight:600; box-shadow:0 1px 2px rgba(0,0,0,.08) }
-.seg.mini button { min-height:34px; padding:4px 12px; flex:none }
+.seg.mini button { min-height:40px; padding:4px 14px; flex:none }
 .track { height:6px; background:var(--sunken); border-radius:3px; overflow:hidden }
 .fill { height:100%; background:var(--accent); border-radius:3px }
 .list { display:grid; grid-template-columns:minmax(0,1fr) }
@@ -67,7 +67,7 @@ label.f>span:first-child,.flabel { font-size:.84rem; font-weight:600; color:var(
 .tap:hover { background:var(--sunken) }
 ul.plain { margin:8px 0 0; padding:0; list-style:none; display:grid; gap:6px; font-size:.875rem }
 details { border-top:1px solid var(--line); padding-top:10px }
-summary { cursor:pointer; min-height:32px; display:flex; align-items:center; gap:6px }
+summary { cursor:pointer; min-height:44px; display:flex; align-items:center; gap:6px }
 #toast { pointer-events:none; position:fixed; z-index:50; left:50%; transform:translateX(-50%); bottom:calc(84px + env(safe-area-inset-bottom,0px)); background:var(--ink); color:var(--ground); padding:10px 14px; border-radius:10px; display:flex; gap:14px; align-items:center; font-size:.9rem; max-width:calc(100vw - 32px); width:max-content }
 #toast button { background:none; border:0; color:inherit; text-decoration:underline; font-weight:600; pointer-events:auto; min-height:32px }
 .update-bar { position:fixed; z-index:40; left:16px; right:16px; top:calc(8px + env(safe-area-inset-top,0px)); max-width:680px; margin:0 auto; display:flex; justify-content:space-between; align-items:center; gap:12px; padding:8px 12px; background:var(--accent-soft); border-radius:12px; font-size:.9rem }

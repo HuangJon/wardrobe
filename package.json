@@ -8,9 +8,11 @@
     "test": "node --test \"tests/unit/*.test.js\"",
     "test:smoke": "node tests/e2e/smoke.e2e.js",
     "test:db": "node tests/db/rls.test.js && node tests/db/connector.test.js",
-    "preview": "node tools/build-preview.mjs . preview.html"
+    "preview": "node tools/build-preview.mjs . preview.html",
+    "audit": "node tools/audit.mjs"
   },
   "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
     "esbuild": "^0.28.2",
     "pg": "^8.23.1",
     "playwright": "^1.65.2",

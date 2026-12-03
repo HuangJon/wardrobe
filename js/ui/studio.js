@@ -30,7 +30,8 @@ export function studioScreen() {
       <h2>Whole-wardrobe overview</h2>
       <p class="small">The cheap first pass. Every piece goes into the written brief with its measurements; photos go on a few labelled sheets. Paste it into ChatGPT, then paste its reply back here.</p>
       <p class="tiny muted">${owned.length} pieces you own · ${owned.filter(p => p.photo).length} with photos</p>
-      <button type="button" class="btn primary" data-action="open-overview">Prepare the overview</button>
+      <button type="button" class="btn primary" data-action="open-overview" ${A.repo.data.garments.some(g => !g.deleted) ? '' : 'disabled'}>Prepare the overview</button>
+      ${A.repo.data.garments.some(g => !g.deleted) ? '' : '<p class="tiny muted">Add or import your pieces first.</p>'}
     </section>
     <section class="panel pad stack">
       <h2>Focused study</h2>

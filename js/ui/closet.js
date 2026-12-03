@@ -88,18 +88,24 @@ export function closetScreen() {
     <div class="seg" role="group" aria-label="Status">
       ${STATUS_TABS.map(t => `<button type="button" data-action="closet-tab" data-key="${t.key}" aria-pressed="${t.key === tab.key}">${t.label} <span class="count">${all.filter(g => t.statuses.includes(g.status)).length}</span></button>`).join('')}
     </div>
-    <label class="search">${svg(ICON.search)}<input id="closetSearch" type="search" placeholder="Search: pants, black, TE-01…" value="${esc(f.q)}" data-input="closet-q" enterkeyhint="search" aria-label="Search the closet"></label>
+    ${all.length ? `    <label class="search">${svg(ICON.search)}<input id="closetSearch" type="search" placeholder="Search: pants, black, TE-01…" value="${esc(f.q)}" data-input="closet-q" enterkeyhint="search" aria-label="Search the closet"></label>
     <div class="chips scroll" role="group" aria-label="Kind">
       <button type="button" class="chip" data-action="closet-group" data-key="all" aria-pressed="${f.group === 'all'}">All</button>
       ${GROUPS.map(g => `<button type="button" class="chip" data-action="closet-group" data-key="${g.key}" aria-pressed="${f.group === g.key}">${g.label}</button>`).join('')}
     </div>
-    <div class="chips scroll" role="group" aria-label="More filters">
-      ${[['any', 'Has a photo'], ['mine', 'My photo'], ['product', 'Product photo'], ['none', 'No photo']].map(([k, label]) => `<button type="button" class="chip small-chip" data-action="closet-photo" data-key="${k}" aria-pressed="${f.photo === k}">${label} <span class="count">${inTab.filter(g => photoFilter(g, k)).length}</span></button>`).join('')}
-      ${allTags(A.repo.data).slice(0, 24).map(({ tag, count }) => `<button type="button" class="chip small-chip vibe" data-action="closet-tag" data-key="${esc(tag)}" aria-pressed="${f.tag === tag}">${esc(tag)} <span class="count">${count}</span></button>`).join('')}
-    </div>
-    ${tab.key === 'owned' || tab.key === 'arriving' ? `<div class="chips" role="group" aria-label="What it needs">
-      ${Object.entries(GAPS).filter(([k]) => FEATURES.photos || k !== 'photo').map(([k, label]) => `<button type="button" class="chip small-chip" data-action="closet-gap" data-key="${k}" aria-pressed="${f.gap === k}" ${gapCounts[k] ? '' : 'disabled'}>${esc(label)} <span class="count">${gapCounts[k]}</span></button>`).join('')}
-    </div>` : ''}
+` : ''}
+    ${(() => {
+      // Only filters that would show something (or are on) appear, so an empty closet isn't a wall of zeros.
+      const photo = [['any', 'Has a photo'], ['mine', 'My photo'], ['product', 'Product photo'], ['none', 'No photo']].map(([k, label]) => ({ k, label, n: inTab.filter(g => photoFilter(g, k)).length })).filter(x => x.n || f.photo === x.k);
+      const vibes = allTags(A.repo.data).slice(0, 24).filter(({ tag, count }) => count || f.tag === tag);
+      const needs = (tab.key === 'owned' || tab.key === 'arriving') ? Object.entries(GAPS).filter(([k]) => FEATURES.photos || k !== 'photo').filter(([k]) => gapCounts[k] || f.gap === k) : [];
+      if (inTab.length < 2 && !f.photo && !f.tag && f.gap === 'all') return '';
+      return `${photo.length > 1 || vibes.length ? `<div class="chips scroll" role="group" aria-label="More filters">
+        ${photo.length > 1 || f.photo ? photo.map(x => `<button type="button" class="chip small-chip" data-action="closet-photo" data-key="${x.k}" aria-pressed="${f.photo === x.k}">${x.label} <span class="count">${x.n}</span></button>`).join('') : ''}
+        ${vibes.map(({ tag, count }) => `<button type="button" class="chip small-chip vibe" data-action="closet-tag" data-key="${esc(tag)}" aria-pressed="${f.tag === tag}">${esc(tag)} <span class="count">${count}</span></button>`).join('')}
+      </div>` : ''}
+      ${needs.length ? `<div class="chips" role="group" aria-label="What it needs">${needs.map(([k, label]) => `<button type="button" class="chip small-chip" data-action="closet-gap" data-key="${k}" aria-pressed="${f.gap === k}">${esc(label)} <span class="count">${gapCounts[k]}</span></button>`).join('')}</div>` : ''}`;
+    })()}
     ${shown.length ? `<div class="cards" data-testid="cards">${shown.map(x => card(x.g, x.gaps)).join('')}</div>`
       : `<section class="panel empty"><h2>${inTab.length ? 'Nothing matches' : `Nothing ${tab.key === 'past' ? 'in the past' : `in ${esc(tab.label)}`} yet`}</h2>
         <p class="muted">${inTab.length ? 'Try another filter.' : tab.key === 'owned' ? 'Add your first piece with the + below, or import your catalogue in Settings.' : 'Pieces show here when their status is ' + esc(tab.statuses.map(s => STATUSES[s]).join(' or ')) + '.'}</p>

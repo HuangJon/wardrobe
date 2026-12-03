@@ -55,9 +55,9 @@ function evidencePanel(g) {
   const e = evidenceFor(g, A.repo.data);
   const cell = (n, [lo, hi], label) => `<div class="ev ${n >= lo ? 'ok' : ''}"><b>${n}</b><span>${label}</span><span class="tiny muted">aim ${lo}–${hi}</span></div>`;
   return `<section class="panel pad stack tight" data-testid="evidence" aria-labelledby="evh">
-    <div class="row between"><h2 id="evh" class="small-h">Evidence for studies</h2><span class="tiny ${e.ready ? 'muted' : 'nudge'}">${e.ready ? 'Enough to render' : 'Thin: renders will be approximate'}</span></div>
-    <div class="ev-row">${cell(e.fit, AIMS.fit, 'On me')}${cell(e.product, AIMS.product, 'Product')}${cell(e.model, AIMS.model, 'On a model')}
-      <div class="ev ${e.measurements.listed + e.measurements.mine ? 'ok' : ''}"><b>${e.measurements.mine}<span class="tiny">/</span>${e.measurements.listed}</b><span>Measured</span><span class="tiny muted">mine / listed</span></div></div>
+    <div class="evidence-head"><h2 id="evh" class="small-h">For studies</h2><span class="tiny ${e.ready ? 'muted' : 'nudge'}">${e.ready ? 'Enough to render' : 'Thin: renders will guess'}</span></div>
+    <div class="ev-row">${cell(e.fit, AIMS.fit, 'On me')}${cell(e.product, AIMS.product, 'Product')}${cell(e.model, AIMS.model, 'Model')}
+      <div class="ev ${e.measurements.listed + e.measurements.mine ? 'ok' : ''}"><b>${e.measurements.mine + e.measurements.listed}</b><span>Measured</span><span class="tiny muted">${e.measurements.mine} mine</span></div></div>
     ${e.gaps.length ? `<p class="tiny muted">${esc(e.gaps.join(' · '))}${e.links_waiting ? ` · ${e.links_waiting} link${e.links_waiting === 1 ? '' : 's'} waiting to be fetched` : ''}</p>` : ''}
   </section>`;
 }

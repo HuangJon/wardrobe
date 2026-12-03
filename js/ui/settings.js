@@ -70,8 +70,8 @@ function body() {
   const shots = A.repo.data.assets.filter(a => a.type === 'body' && !a.deleted && a.ingestion_state === 'ready');
   return `<section class="panel pad stack" aria-labelledby="bh">
     <h2 id="bh">Body reference</h2>
-    <p class="small">Front, side and three-quarter photos of you, for studies. They show no piece.</p>
-    ${shots.length ? `<div class="thumbs">${shots.map(a => `<button type="button" class="thumb" data-action="open-photo" data-id="${a.id}">${photoImg(a.thumb_key, `${a.ref_id} body reference`)}<span class="thumb-cap">${esc(a.ref_id)}</span></button>`).join('')}</div>` : ''}
+    <p class="small">Photos of you for studies: front, side, three-quarter and back, same distance and light. Open one and tick “Use as the body for renders” to make it the editing canvas (BODY-01); a sheet of all four views works well.</p>
+    ${shots.length ? `<div class="thumbs">${shots.map(a => `<button type="button" class="thumb" data-action="open-photo" data-id="${a.id}">${photoImg(a.thumb_key, `${a.ref_id} body reference`)}<span class="thumb-cap">${esc(a.ref_id)}${a.canvas ? ' · canvas' : ''}</span></button>`).join('')}</div>` : ''}
     ${pickPhotos({ label: 'Add body photos' })}
     <p class="tiny muted">Choose “Body reference” as the kind of photo.</p>
   </section>`;

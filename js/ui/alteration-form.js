@@ -32,7 +32,7 @@ function problems() {
   if (f.cost && parseMoney(f.cost) == null) out.push('The cost isn’t an amount.');
   return out;
 }
-const label = () => (A.sheet.id ? 'Save this change' : `Plan: ${A.form.description.trim() || 'this change'}`.slice(0, 48));
+const label = () => (A.sheet.id ? 'Save this change' : A.form.description.trim() ? `Plan: ${A.form.description.trim()}`.slice(0, 48) : 'Plan the change');
 function updateFoot() {
   const btn = document.getElementById('afSave'), why = document.getElementById('afWhy');
   if (!btn) return;
@@ -53,7 +53,7 @@ function draw() {
       </div>
       ${f.dimension ? `<label class="f"><span>How the target is measured</span><select id="afMethod" data-change="af-method"><option value="">Choose how</option>${methodsFor(f.dimension).map(k => `<option value="${k}" ${k === f.method ? 'selected' : ''}>${esc(METHODS[k])}</option>`).join('')}</select>
         ${current ? `<span class="tiny muted">Now ${esc(fmtLength(current.value_mm, f.unit))} (${esc(current.evidence === 'physical' ? 'measured by you' : 'listed')}${current.method ? `, ${esc(METHODS[current.method].toLowerCase())}` : ''}).</span>` : ''}</label>` : ''}
-      <div class="stack tight"><span class="flabel">Where it is</span><div class="seg" role="group">${Object.entries(ALTERATION_STATUSES).map(([k, v]) => `<button type="button" data-action="af-status" data-v="${k}" aria-pressed="${f.status === k}">${esc(v)}</button>`).join('')}</div>
+      <div class="stack tight"><span class="flabel">Where it is</span><div class="seg" role="group">${Object.entries(ALTERATION_STATUSES).map(([k, v]) => `<button type="button" data-action="af-status" data-v="${k}" aria-pressed="${f.status === k}" aria-label="${esc(v)}">${esc(k === 'validated' ? 'Checked' : v)}</button>`).join('')}</div>
         <span class="tiny muted">${f.status === 'done' || f.status === 'validated' ? 'Marking it done doesn’t change any measurement. Add a new “measured by me” reading once it’s back.' : 'A planned target is never shown as done.'}</span></div>
       <div class="grid2"><label class="f"><span>Cost <span class="optional">(optional)</span></span><input id="afCost" inputmode="decimal" value="${esc(f.cost)}" data-input="af" data-field="cost" placeholder="$15"></label>
         <label class="f"><span>Done on <span class="optional">(optional)</span></span><input id="afDone" type="date" value="${esc(f.done_on)}" data-input="af" data-field="done_on"></label></div>
