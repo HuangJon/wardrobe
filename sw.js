@@ -5,7 +5,7 @@
  * When you add a file under css/ or js/, add it to APP_FILES (a unit test checks this), and bump
  * CACHE together with APP_VERSION in js/config/app.js for every live release.
  */
-const CACHE = 'form-v5';
+const CACHE = 'form-v6';
 const APP_FILES = [
   './', './index.html', './manifest.webmanifest',
   './icons/icon-180.png', './icons/icon-192.png', './icons/icon-512.png',
