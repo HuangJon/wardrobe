@@ -14,7 +14,8 @@ import { toMm, parseMoney } from './core/units.js';
 import { cleanTags, sameTags } from './core/tags.js';
 import { matchesQuery } from './core/search.js';
 import { PHOTO_TYPES, VIEWS, nextRefId, mainPhoto } from './core/photos.js';
-import { dimensionFrom, methodFrom } from './core/measurement-import.js';
+import { dimensionFrom, methodFrom, planMeasurementImport } from './core/measurement-import.js';
+import { planCatalogueImport, planReferenceImport } from './core/catalogue-import.js';
 import { lookPieces, newLookWrites, LOOK_STATUS, ROLE_NAMES, roleFor } from './core/looks.js';
 import { nextLookId } from './core/handoff.js';
 import { wearStats } from './core/wear.js';
@@ -334,6 +335,40 @@ export const TOOLS = [
       w.insert.activity = [activity('create_look', `Saved ${look_id} ${name}`, { delete: [...w.insert.outfit_items.map(r => ({ table: 'outfit_items', id: r.id })), { table: 'outfits', id }] })];
       await store.apply(w);
       return text(`Saved ${look_id} ${name} as an idea, with ${list.length} piece${list.length === 1 ? '' : 's'}.`);
+    },
+  },
+  {
+    name: 'import_rows', readOnly: false,
+    description: 'Import many rows at once with the app’s own importer, keeping catalogue IDs exactly (unlike add_piece, which picks the next free ID). kind: catalogue (columns like ID, Name, Brand, Size, Colour, Status, Materials, Product code, Bought from, Vibes…), measurements (ID, Measurement, Value, Unit, Method, Listed or mine, From, Date, Note, Worn how) or references (Reference ID, Garment IDs, Type, Path or URL, View). Pass the CSV text with its header row. Always call first with save false and show the owner the preview (new, changed with the new values, skipped with reasons); call again with save true only after they agree. Running the same rows twice adds nothing twice. Saved imports can be undone in the app.',
+    input: z => z.object({ kind: z.enum(['catalogue', 'measurements', 'references']), csv: z.string().min(1).max(400000), save: z.boolean().default(false) }),
+    async run({ kind, csv, save = false }, store) {
+      const tables = { catalogue: ['garments', 'alterations'], measurements: ['garments', 'measurements'], references: ['garments', 'assets', 'garment_assets'] }[kind];
+      const data = await store.load(tables);
+      const plan = { catalogue: planCatalogueImport, measurements: planMeasurementImport, references: planReferenceImport }[kind](csv, data);
+      if (plan.missing.length) return fail(`The rows have no ${plan.missing.join(' or ')} column. Their columns are: ${plan.headers.join(', ')}.`);
+      const by = k => plan.items.filter(i => i.kind === k);
+      const report = {
+        counts: plan.counts,
+        new: by('new').map(i => `${i.id}${i.name ? ` ${i.name}` : ''}`).slice(0, 200),
+        changed: by('changed').map(i => ({ id: i.id, ...(i.values ? { set: i.values } : { fields: i.changes }) })).slice(0, 100),
+        skipped: by('skipped').map(i => `${i.id}: ${i.problems.join('; ')}`).slice(0, 100),
+        to_check: plan.items.filter(i => i.warnings?.length).map(i => `${i.id}: ${i.warnings.join('; ')}`).slice(0, 100),
+        columns_used: plan.mapped, columns_ignored: plan.unmapped,
+      };
+      const n = plan.counts.new + plan.counts.changed;
+      if (!save) return json(`Preview only, nothing saved: ${plan.counts.new} new, ${plan.counts.changed} changed, ${plan.counts.same} already there, ${plan.counts.skipped} skipped. Show this to the owner and call again with save: true once they agree.`, report);
+      if (!n) return json('Nothing new to save; everything is already there or was skipped.', report);
+      // Undo: take inserted rows away; put changed fields back as they were.
+      const undo = { delete: [], restore: [] };
+      for (const [table, rows] of Object.entries(plan.writes.insert || {})) for (const r of rows) undo.delete.push({ table, id: r.id });
+      for (const u of plan.writes.update || []) {
+        const before = (data[u.table] || []).find(r => r.id === u.id) || {};
+        undo.restore.push({ table: u.table, id: u.id, fields: Object.fromEntries(Object.keys(u.fields).map(f => [f, before[f] ?? (f === 'tags' || f === 'not_needed' ? [] : f === 'deleted' ? false : null)])) });
+      }
+      const what = { catalogue: 'pieces', measurements: 'measurements', references: 'photo links' }[kind];
+      const summary = `Imported ${what}: ${plan.counts.new} new, ${plan.counts.changed} changed`;
+      await store.apply({ insert: { ...plan.writes.insert, activity: [activity('import_rows', summary, undo)] }, update: plan.writes.update || [] });
+      return json(`${summary}. Saved; the owner can undo it in Settings → Changes from Claude.`, report);
     },
   },
   {

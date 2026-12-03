@@ -118,6 +118,32 @@ test('adding: a piece, measurements (with how), photo links and a look; each und
   assert.equal(await left('measurements'), 0); assert.equal(await left('outfits'), 0); assert.equal(await left('assets'), 1); assert.equal(await left('garments'), 2);
 });
 
+test('importing many rows keeps catalogue IDs exactly: preview first, save on request, once, undoable', async () => {
+  const csv = 'ID,Name,Brand,Size,Colour,Status,Materials\nTR-07,Made-up cargo trousers,Made-up Co,M,Olive,Owned,100% Cotton\nKN-04,Made-up knit,,L,Grey,Owned,\nTR-01,Made-up wide trousers,,,Charcoal,Owned,\nZZ-01,Not a kind,,,,,\n';
+  const preview = said(await run('import_rows', { kind: 'catalogue', csv }));
+  assert.match(preview, /Preview only, nothing saved: 2 new, 1 changed/);
+  assert.match(preview, /"colour": "Charcoal"/, 'the preview shows the new value');
+  assert.match(preview, /ZZ-01/, 'a bad row is listed as skipped');
+  const count = async sql => (await as(OWNER, sql)).rows[0].n;
+  assert.equal(await count("select count(*)::int as n from public.garments where catalogue_id in ('TR-07', 'KN-04')"), 0, 'a preview saves nothing');
+  assert.match(said(await run('import_rows', { kind: 'catalogue', csv, save: true })), /Imported pieces: 2 new, 1 changed/);
+  assert.deepEqual((await as(OWNER, "select catalogue_id from public.garments where not deleted order by catalogue_id")).rows.map(r => r.catalogue_id), ['KN-04', 'TE-01', 'TR-01', 'TR-07'], 'IDs kept exactly, gaps and all');
+  assert.match(said(await run('import_rows', { kind: 'catalogue', csv, save: true })), /Nothing new to save/, 'the same rows twice add nothing');
+  const m = 'ID,Measurement,Value,Unit,Method,Listed or mine,From,Worn how\nTR-07,Waist,40,cm,Laid flat,Listed,Made-up chart,\nTR-07,Waist,36,cm,Laid flat,Mine,,Cinched\n';
+  assert.match(said(await run('import_rows', { kind: 'measurements', csv: m, save: true })), /Imported measurements: 2 new/);
+  const r = 'Reference ID,Garment IDs,Type,Path or URL,View\nREF-0040,TR-07,Product photo,https://cdn.shopify.com/s/files/made-up/c.jpg,Front\n';
+  assert.match(said(await run('import_rows', { kind: 'references', csv: r, save: true })), /Imported photo links: 1 new/);
+  assert.ok((await run('import_rows', { kind: 'measurements', csv: 'Name\nx\n' })).isError, 'missing columns are refused');
+  // Undo the three imports, newest first: everything added goes, the changed colour comes back.
+  for (const a of (await as(OWNER, "select * from public.activity where tool = 'import_rows' and not undone order by created_at desc")).rows) {
+    await store.apply(undoWrites(a, await store.load(['garments', 'alterations', 'measurements', 'assets', 'garment_assets', 'activity'])));
+  }
+  assert.equal(await count("select count(*)::int as n from public.garments where catalogue_id in ('TR-07', 'KN-04') and not deleted"), 0);
+  assert.equal(await count("select count(*)::int as n from public.measurements where not deleted"), 0);
+  assert.equal(await count("select count(*)::int as n from public.assets where ref_id = 'REF-0040' and not deleted"), 0);
+  assert.equal((await as(OWNER, "select colour from public.garments where catalogue_id = 'TR-01'")).rows[0].colour, 'Black');
+});
+
 test('a stranger’s connector sees and changes nothing of the owner’s', async () => {
   const theirs = storeFor(STRANGER);
   assert.match(said(await run('overview', {}, theirs)), /0 pieces/);
