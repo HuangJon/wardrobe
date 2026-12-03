@@ -215,3 +215,19 @@ a.pill { display:inline-flex; align-items:center; min-height:32px; padding-inlin
 .fr-pic img { width:100%; height:100%; object-fit:contain }
 .check { display:inline-flex; gap:6px; align-items:center; min-height:40px }
 .check input { width:20px; height:20px }
+/* Closet: filters, sort, and picking several pieces */
+.closet-selects { display:grid; grid-template-columns:1fr 1fr; gap:8px }
+.closet-selects .photo-filter { display:grid; gap:2px; min-width:0 }
+.closet-selects select { width:100%; min-width:0 }
+.closet-selects .span2 { grid-column:1 / -1 }
+.card.pickable { background:none; border:0; padding:0; font:inherit; text-align:left; cursor:pointer }
+.card.pickable[aria-pressed="true"] .card-pic { outline:3px solid var(--accent); outline-offset:-1px }
+.pick-box { position:absolute; right:8px; top:8px; width:26px; height:26px; border-radius:99px; border:2px solid #fff; background:rgba(0,0,0,.3); box-shadow:0 0 0 1px rgba(0,0,0,.25); display:grid; place-items:center }
+.card.pickable[aria-pressed="true"] .pick-box { background:var(--accent); border-color:var(--accent); color:var(--accent-ink) }
+.pick-box svg { width:16px; height:16px; stroke-width:2.6 }
+.select-bar { position:sticky; bottom:calc(76px + env(safe-area-inset-bottom,0px)); z-index:5; display:flex; align-items:center; gap:8px; padding:10px 12px; border-radius:14px; background:var(--surface); border:1px solid var(--line); box-shadow:0 6px 20px rgba(0,0,0,.14) }
+.select-bar > span { flex:1 }
+/* Merge: the two entries side by side */
+.merge-pair { display:grid; grid-template-columns:1fr 1fr; gap:8px }
+.merge-side { min-width:0; overflow-wrap:anywhere }
+body:has(.select-bar) #toast { bottom:calc(148px + env(safe-area-inset-bottom,0px)) }

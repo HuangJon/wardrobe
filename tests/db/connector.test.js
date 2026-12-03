@@ -5,6 +5,8 @@ import { readFileSync, readdirSync } from 'node:fs';
 import pg from 'pg';
 import { z } from 'zod';
 import { TOOLS, undoWrites, INSTRUCTIONS } from '../../supabase/functions/_shared/form/connector.js';
+import { planMerge, undoMerge } from '../../js/core/merge.js';
+const PIECE_TABLES_ALL = ['garments', 'measurements', 'alterations', 'garment_assets', 'outfit_items', 'wear_event_garments'];
 
 const base = process.env.DATABASE_URL || 'postgres://postgres@127.0.0.1:54329/postgres';
 const DB = 'form_connector_test';
@@ -142,6 +144,27 @@ test('importing many rows keeps catalogue IDs exactly: preview first, save on re
   assert.equal(await count("select count(*)::int as n from public.measurements where not deleted"), 0);
   assert.equal(await count("select count(*)::int as n from public.assets where ref_id = 'REF-0040' and not deleted"), 0);
   assert.equal((await as(OWNER, "select colour from public.garments where catalogue_id = 'TR-01'")).rows[0].colour, 'Black');
+});
+
+test('merging two entries goes through the database whole, can be undone, and the connector points to the kept one', async () => {
+  const id = n => `aaaaaaaa-0000-0000-0000-0000000009${n}`;
+  await store.apply({ insert: {
+    garments: [{ id: id('01'), catalogue_id: 'TR-90', category: 'TR', name: 'Made-up pair', notes: 'Same as TR-91?' }, { id: id('02'), catalogue_id: 'TR-91', category: 'TR', name: 'Made-up pair', colour: 'Navy' }],
+    measurements: [{ id: id('11'), garment_id: id('02'), dimension: 'waist', value_mm: 400, method: 'flat', evidence: 'physical' }],
+    garment_assets: [{ id: id('21'), garment_id: id('02'), asset_id: 'aaaaaaaa-0000-0000-0000-0000000000a1', view: 'front' }],
+  } });
+  const plan = planMerge(id('02'), id('01'), await store.load(PIECE_TABLES_ALL));
+  await store.apply(plan.writes);
+  const kept = (await as(OWNER, "select * from public.garments where catalogue_id = 'TR-90'")).rows[0];
+  assert.equal(kept.colour, 'Navy');
+  assert.equal((await as(OWNER, 'select count(*)::int n from public.measurements where garment_id = $1 and not deleted', [id('01')])).rows[0].n, 1);
+  assert.equal((await as(OWNER, 'select count(*)::int n from public.garment_assets where garment_id = $1 and not deleted', [id('01')])).rows[0].n, 1);
+  assert.match(said(await run('get_piece', { id: 'TR-91' })), /TR-91 was merged into TR-90\. Use TR-90\./);
+  assert.ok((await run('update_piece', { id: 'TR-91', changes: { colour: 'Red' } })).isError);
+  await store.apply(undoMerge(plan.undo, await store.load(PIECE_TABLES_ALL)));
+  const back = (await as(OWNER, "select * from public.garments where catalogue_id in ('TR-90', 'TR-91') order by catalogue_id")).rows;
+  assert.equal(back[0].colour, null); assert.equal(back[1].deleted, false); assert.equal(back[1].notes, null);
+  assert.equal((await as(OWNER, 'select count(*)::int n from public.measurements where garment_id = $1 and not deleted', [id('02')])).rows[0].n, 1);
 });
 
 test('a stranger’s connector sees and changes nothing of the owner’s', async () => {

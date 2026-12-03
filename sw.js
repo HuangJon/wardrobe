@@ -5,7 +5,7 @@
  * When you add a file under css/ or js/, add it to APP_FILES (a unit test checks this), and bump
  * CACHE together with APP_VERSION in js/config/app.js for every live release.
  */
-const CACHE = 'form-v7';
+const CACHE = 'form-v8';
 const APP_FILES = [
   './', './index.html', './manifest.webmanifest',
   './icons/icon-180.png', './icons/icon-192.png', './icons/icon-512.png',
@@ -35,6 +35,8 @@ const APP_FILES = [
   './js/core/units.js',
   './js/core/wear.js',
   './js/core/intake.js',
+  './js/core/merge.js',
+  './js/core/closet.js',
   './js/core/zip.js',
   './js/data/backend-local.js',
   './js/data/backend-supabase.js',
@@ -65,6 +67,7 @@ const APP_FILES = [
   './js/ui/updates.js',
   './js/ui/wear.js',
   './js/ui/intake.js',
+  './js/ui/merge.js',
 ];
 /** Public code and fonts from other sites that the app needs offline. Never the database. */
 const isPublicCdn = url => (url.hostname === 'cdn.jsdelivr.net' && url.pathname.startsWith('/npm/@supabase/'))

@@ -21,3 +21,11 @@ export const rememberMethod = (dim, method) => { if (method) write(`form:method:
 /** Where you are in a "work through a list" run, so you can carry on later. */
 export const loadIntake = () => { try { return JSON.parse(read('form:intake') || 'null'); } catch { return null; } };
 export const saveIntake = s => write('form:intake', JSON.stringify(s ?? null));
+
+/** Pairs you said are two different pieces, so "might be the same" stops asking. */
+export const notSamePairs = () => { try { return JSON.parse(read('form:notSame') || '[]'); } catch { return []; } };
+export const addNotSame = key => write('form:notSame', JSON.stringify([...new Set([...notSamePairs(), key])]));
+
+/** How the Closet is sorted. */
+export const closetSort = () => read('form:sort') || 'id';
+export const setClosetSort = s => write('form:sort', s);

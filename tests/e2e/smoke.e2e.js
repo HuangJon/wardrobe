@@ -708,6 +708,69 @@ await page.keyboard.press('Escape'); await page.keyboard.press('Escape'); await 
 await page.goto(`${url}#g-${askId}`);
 await eventually(async () => /Made-up 80% wool/.test(await page.locator('main').innerText()) && !/Other Co/.test(await page.locator('main').innerText()), 'The piece has the new fact and keeps its brand');
 
+/* ---------- Sort, brand, change several at once ---------- */
+await page.goto(`${url}#closet`);
+await page.locator('[data-action=closet-tab][data-key=owned]').click();
+await page.locator('[data-testid=brand-filter]').selectOption('linea works');
+await eventually(async () => { const t = await page.locator('[data-testid=card] .card-text').allInnerTexts(); return t.length > 1 && t.every(x => /Linea Works/.test(x)); }, 'The brand filter shows only that brand');
+await page.locator('[data-testid=sort]').selectOption('price');
+await eventually(async () => (await page.locator('[data-testid=card] .card-id').first().innerText()) === 'CG-01', 'Sorted by price, the dearest Linea piece comes first');
+await noSideways('Closet with brand and sort');
+await page.locator('[data-testid=sort]').selectOption('id');
+await page.locator('[data-testid=brand-filter]').selectOption('');
+await page.locator('[data-testid=select-toggle]').click();
+await page.locator('[data-testid=card]', { hasText: 'TE-02' }).click();
+await page.locator('[data-testid=card]', { hasText: 'TE-03' }).click();
+await eventually(async () => /2 selected/.test(await page.locator('[data-testid=select-bar]').innerText()), 'Two pieces picked');
+if (!/#closet/.test(page.url())) await fail('Picking a card doesn’t open it');
+await shot('closet-select');
+await page.locator('[data-testid=bulk-open]').click();
+await dialog.locator('[data-testid=bulk-add-tag]').fill('smoke vibe');
+await dialog.locator('[data-testid=bulk-add-tag]').blur();
+await eventually(async () => (await dialog.locator('[data-testid=bulk-save]').innerText()).trim() === 'Change 2 pieces', 'The button says how many pieces change');
+await shot('bulk-change');
+await save();
+await eventually(async () => (await page.locator('[data-action=closet-tag][data-key="smoke vibe"] .count').innerText().catch(() => '')) === '2', 'Both pieces have the new vibe');
+await page.locator('#toast [data-action=undo]').click();
+await eventually(async () => !(await page.locator('[data-action=closet-tag][data-key="smoke vibe"]').count()), 'Undo takes the vibe off both');
+if (await page.locator('[data-testid=select-bar]').count()) await fail('Picking ends after the change');
+
+/* ---------- It's here ---------- */
+await page.goto(`${url}#g-KN-01`);
+await page.locator('[data-testid=arrived-prompt] [data-action=mark-arrived]').click();
+await dialog.locator('[data-testid=arrived-sheet]').waitFor();
+await eventually(async () => /Owned/.test(await page.locator('main .pill').first().innerText()), 'The piece is Owned now');
+await shot('arrived');
+await dialog.locator('[data-action=arrived-task][data-task=measure]').click();
+await eventually(async () => /Measure.*1 of 1/i.test(await dialog.locator('.sheet-head h2').innerText()), 'Measure it starts a one-piece list');
+await dialog.locator('[data-action=sheet-back]').first().click();
+await dialog.locator('[data-testid=arrived-sheet]').waitFor();
+await dialog.locator('.sheet-foot [data-action=sheet-back]').click();
+
+/* ---------- Two entries, one piece ---------- */
+await page.goto(`${url}#g-TE-03`);
+await page.locator('[data-action=edit-garment]').click();
+await dialog.locator('#gf-notes').fill('Bought at a fair. Might be the same as TE-02.');
+await dialog.locator('#gf-notes').blur();
+await save();
+await page.keyboard.press('Escape');
+await page.locator('[data-testid=same-prompt]').waitFor();
+await page.locator('[data-testid=same-prompt] [data-action=merge-open]').click();
+await eventually(async () => /TE-03 is retired\. Moving to TE-02/.test(await dialogText()), 'The older ID stays by default, and it says what moves');
+await shot('merge');
+if (!/^Merge TE-03 into TE-02$/.test((await dialog.locator('[data-testid=merge-save]').innerText()).trim())) await fail('The button says which merges into which');
+await dialog.locator('[data-testid=merge-save]').click();
+await eventually(async () => /#g-TE-02$/.test(page.url()) && /Merged TE-03 into TE-02/.test(await page.locator('#toast').innerText()), 'The kept piece opens, with Undo');
+await eventually(async () => /From TE-03: Bought at a fair/.test(await page.locator('main').innerText()), 'The merged piece’s notes come along');
+await page.locator('#toast [data-action=undo]').click();
+await page.goto(`${url}#g-TE-03`);
+await eventually(async () => (await page.locator('[data-testid=same-prompt]').count()) === 1 && !(await page.locator('[data-testid=merged-notice]').count()), 'Undo brings TE-03 back as its own piece');
+await page.goto(`${url}#g-TE-02`);
+await eventually(async () => !/From TE-03/.test(await page.locator('main').innerText()), 'Undo takes the copied notes off TE-02');
+await page.goto(`${url}#g-TE-03`);
+await page.locator('[data-testid=same-prompt] [data-action=not-same]').click();
+await eventually(async () => !(await page.locator('[data-testid=same-prompt]').count()), '“Not the same” stops asking');
+
 /* ---------- Back up, then restore on a fresh device ---------- */
 await page.goto(`${url}#settings`);
 const [dl] = await Promise.all([page.waitForEvent('download', { timeout: 30000 }), page.locator('[data-action=backup-zip]').click()]);

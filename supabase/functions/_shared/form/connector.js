@@ -22,6 +22,7 @@ import { wearStats } from './core/wear.js';
 import { STATUSES, LIMITS } from './config/app.js';
 import { evidenceFor } from './core/evidence.js';
 import { undoWrites } from './core/activity.js';
+import { mergedInto } from './core/merge.js';
 
 export const INSTRUCTIONS = `FORM is a personal wardrobe catalogue. Each piece has a permanent catalogue ID (TE-01, TR-05): never invent one; use find_pieces to look IDs up.
 Measurements always carry how they were measured (method) and whether they are listed (from a shop or brand chart) or mine (measured by the owner). Never guess a method: use "other" with a note saying what is unknown. Lengths stay in the unit given.
@@ -53,6 +54,11 @@ function brief(data, g) {
   };
 }
 const findPiece = (data, id) => { const cid = normalizeId(id); return cid ? data.garments.find(g => g.catalogue_id === cid && !g.deleted) : null; };
+/** Why an ID isn't there: merged into another piece, or never in the closet. */
+const notThere = (data, id) => {
+  const cid = normalizeId(id), to = cid && mergedInto(data.garments.find(g => g.catalogue_id === cid));
+  return to ? `${cid} was merged into ${to}. Use ${to}.` : `${id} isn't in the closet. Use find_pieces to look it up.`;
+};
 const activity = (tool, summary, undo) => ({ id: uuid(), actor: 'connector', tool, summary: summary.slice(0, 400), undo });
 
 /* ---------- Fields a tool may set on a piece ---------- */
@@ -132,7 +138,7 @@ export const TOOLS = [
     async run({ id }, store) {
       const data = await store.load(PIECE_TABLES);
       const g = findPiece(data, id);
-      if (!g) return fail(`${id} isn't in the closet. Use find_pieces to look it up.`);
+      if (!g) return fail(notThere(data, id));
       const ms = live(data.measurements).filter(m => m.garment_id === g.id).map(m => ({
         what: DIMENSIONS[m.dimension], value: m.original_unit ? `${Number(m.original_value)} ${m.original_unit}` : fmtLen(m.value_mm, 'cm'),
         how: METHODS[m.method] || 'not recorded', source: EVIDENCE[m.evidence], from: m.source || undefined, note: m.note || undefined, date: m.measured_on || undefined,
@@ -195,7 +201,7 @@ export const TOOLS = [
     async run({ id, changes }, store) {
       const data = await store.load(['garments']);
       const g = findPiece(data, id);
-      if (!g) return fail(`${id} isn't in the closet.`);
+      if (!g) return fail(notThere(data, id));
       const { fields, problems } = pieceFields(changes, g);
       if (problems.length) return fail(problems.join('. '));
       const changed = Object.fromEntries(Object.entries(fields).filter(([k, v]) => (k === 'tags' ? !sameTags(v, g.tags) : (g[k] ?? null) !== (v ?? null))));

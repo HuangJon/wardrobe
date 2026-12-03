@@ -2,7 +2,7 @@
 /** Tunable values and lists. Nothing here touches the page or storage. */
 export const SCHEMA_VERSION = 1;
 /** Shown in Settings and error reports; bump together with CACHE in sw.js for every live release. */
-export const APP_VERSION = 'form-v7';
+export const APP_VERSION = 'form-v8';
 export const APP_NAME = 'FORM';
 
 /** Statuses a garment can have, in the order the Closet shows them. */

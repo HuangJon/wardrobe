@@ -1,7 +1,7 @@
 /** One piece: its facts, photos, measurements (with how each was taken), comparisons and planned changes. */
 import { wearLine } from './wear.js';
 import { A, actions, changes, render } from './state.js';
-import { esc, svg, ICON, SHAPE, toast, send } from './dom.js';
+import { esc, svg, ICON, SHAPE, toast, send, openSheet, openChild, sheetHead, closeSheet, registerSheet } from './dom.js';
 import { groupOf, PREFIXES, compareIds } from '../core/ids.js';
 import { DIMENSIONS, METHODS, CONFIGS, dimsFor, keyDimsFor, readings, otherReadings, compare } from '../core/measure.js';
 import { fmtLength, fmtDelta, fmtMoney } from '../core/units.js';
@@ -19,6 +19,9 @@ import { evidenceFor, AIMS } from '../core/evidence.js';
 import { pictureHtml } from './looks.js';
 import { NOT_NEEDED } from '../core/intake.js';
 import { LOOK_STATUS, isStudyIdea } from '../core/looks.js';
+import { samePrompt } from './merge.js';
+import { mergedInto } from '../core/merge.js';
+import { startIntake } from './intake.js';
 
 function photos(g) {
   const links = A.repo.data.garment_assets.filter(l => l.garment_id === g.id && !l.deleted);
@@ -202,7 +205,10 @@ export function itemScreen(catalogueId) {
       <span class="grow label">${esc(g.catalogue_id)} · ${esc(PREFIXES[g.category])}</span>
       <button type="button" class="btn small" data-action="edit-garment" data-id="${g.id}">Edit</button>
     </header>
-    ${g.deleted ? `<div class="notice note-row"><span>This piece was deleted. Its ID stays reserved.</span><button type="button" class="btn small" data-action="restore-garment" data-id="${g.id}">Bring it back</button></div>` : ''}
+    ${g.deleted && mergedInto(g) ? `<div class="notice note-row" data-testid="merged-notice"><span>${esc(g.catalogue_id)} was merged into ${esc(mergedInto(g))}. Its ID stays retired.</span><a class="btn small primary" href="#g-${esc(mergedInto(g))}">Go to ${esc(mergedInto(g))}</a></div>`
+      : g.deleted ? `<div class="notice note-row"><span>This piece was deleted. Its ID stays reserved.</span><button type="button" class="btn small" data-action="restore-garment" data-id="${g.id}">Bring it back</button></div>` : ''}
+    ${!g.deleted && g.status === 'arriving' ? `<div class="notice note-row" data-testid="arrived-prompt"><span>Has it arrived?</span><button type="button" class="btn small primary" data-action="mark-arrived" data-id="${g.id}">It’s here</button></div>` : ''}
+    ${samePrompt(g)}
     ${photos(g)}
     <div class="stack tight">
       <h1 class="detail-title">${esc(g.name)}</h1>
@@ -220,6 +226,7 @@ export function itemScreen(catalogueId) {
     ${measurements(g)}
     ${comparison(g)}
     ${alterations(g)}
+    ${g.deleted ? '' : `<button type="button" class="btn" data-action="merge-open" data-id="${g.id}" data-testid="merge-button">Same piece as another entry? Merge</button>`}
     ${g.deleted ? '' : `<button type="button" class="btn danger" data-action="remove-garment" data-id="${g.id}">Delete ${esc(g.catalogue_id)}</button>
     <p class="tiny muted">Use Delete only for entries that were never real. For pieces you’ve sold or given away, change the status instead, so the history stays.</p>`}`;
 }
@@ -238,3 +245,27 @@ actions['remove-garment'] = el => {
   toast(`Deleted ${g.catalogue_id}`, () => send(A.repo.restoreGarment(g.id).then(() => { location.hash = `#g-${g.catalogue_id}`; })));
 };
 actions['restore-garment'] = el => send(A.repo.restoreGarment(el.dataset.id));
+
+/* ---------- It's arrived ---------- */
+actions['mark-arrived'] = el => {
+  const g = A.repo.data.garments.find(x => x.id === el.dataset.id);
+  send(A.repo.updateGarment(g.id, { status: 'owned' }));
+  openChild({ kind: 'arrived' }, () => drawArrived(g.id), { id: g.id });
+  toast(`${g.catalogue_id} moved to Owned`, () => { closeSheet(); send(A.repo.updateGarment(g.id, { status: 'arriving' })); });
+};
+function drawArrived(id) {
+  const g = A.repo.data.garments.find(x => x.id === id);
+  const off = new Set(g.not_needed || []);
+  openSheet(`<div class="sheet">${sheetHead('It’s here')}
+    <div class="sheet-body stack" data-testid="arrived-sheet">
+      <p><b>${esc(g.catalogue_id)}</b> ${esc(g.name)} is in your closet now.</p>
+      <p class="small muted">While it’s in your hands is the best time to measure it and check the label. Listed sizes and real pieces often differ.</p>
+      ${off.has('measure') ? '' : `<button type="button" class="btn primary block" data-action="arrived-task" data-task="measure" data-id="${g.id}">Measure it</button>`}
+      ${off.has('photo') ? '' : pickPhotos({ garmentId: g.id, view: 'fit', label: 'Add photos of me in it', cls: 'btn block' })}
+      ${off.has('facts') ? '' : `<button type="button" class="btn block" data-action="arrived-task" data-task="facts" data-id="${g.id}">Check the label: size, materials, codes</button>`}
+    </div>
+    <div class="sheet-foot"><button type="button" class="btn block" data-action="sheet-back">Later</button></div>
+  </div>`);
+}
+actions['arrived-task'] = el => startIntake(el.dataset.task, [el.dataset.id]);
+registerSheet('arrived', () => drawArrived(A.form.id));

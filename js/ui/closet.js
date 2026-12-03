@@ -11,6 +11,10 @@ import { matchesQuery } from '../core/search.js';
 import { allTags } from '../core/tags.js';
 import { wearBanner } from './wear.js';
 import { fetchable } from './photos.js';
+import { SORTS, sortPieces, brandList, brandKey, bulkWrites, bulkUndo } from '../core/closet.js';
+import { wearStats } from '../core/wear.js';
+import { closetSort, setClosetSort } from './prefs.js';
+import { openSheet, openChild, sheetHead, closeSheet, toast, send, registerSheet } from './dom.js';
 
 const live = () => A.repo.data.garments.filter(g => !g.deleted);
 export const ctx = () => ({ measurements: A.repo.data.measurements, links: A.repo.data.garment_assets.filter(l => !l.deleted), assets: A.repo.data.assets, requirePhoto: FEATURES.photos });
@@ -51,11 +55,13 @@ function card(g, gaps) {
     ...gaps.slice(0, 2).map(k => `<span class="pill warn">${esc(GAPS[k])}</span>`),
     gaps.length > 2 ? `<span class="pill warn">+${gaps.length - 2}</span>` : '',
   ].join('');
-  return `<a class="card" href="#g-${esc(g.catalogue_id)}" data-testid="card">
-    <div class="card-pic tone-${esc(groupOf(g.category))}">${main ? photoImg(main.thumb_key, '') : svg(SHAPE[groupOf(g.category)])}<span class="card-id">${esc(g.catalogue_id)}</span></div>
+  const sel = A.select;
+  const open = sel ? `<button type="button" class="card pickable" data-action="closet-pick" data-id="${g.id}" aria-pressed="${sel.has(g.id)}" data-testid="card">` : `<a class="card" href="#g-${esc(g.catalogue_id)}" data-testid="card">`;
+  return `${open}
+    <div class="card-pic tone-${esc(groupOf(g.category))}">${main ? photoImg(main.thumb_key, '') : svg(SHAPE[groupOf(g.category)])}<span class="card-id">${esc(g.catalogue_id)}</span>${A.select ? `<span class="pick-box" aria-hidden="true">${A.select.has(g.id) ? svg('<path d="M5 12l5 5 9-10"/>') : ''}</span>` : ''}</div>
     <div class="card-text"><b class="card-name">${esc(g.name)}</b><span class="tiny muted">${esc([g.brand, g.size_label, g.colour].filter(Boolean).join(' · '))}</span></div>
     ${badges ? `<div class="badges">${badges}</div>` : ''}
-  </a>`;
+  ${sel ? '</button>' : '</a>'}`;
 }
 
 export function closetScreen() {
@@ -72,12 +78,18 @@ export function closetScreen() {
     .filter(({ g }) => matches(g, f.q))
     .filter(({ g }) => !f.photo || photoFilter(g, f.photo))
     .filter(({ g }) => !f.tag || (g.tags || []).includes(f.tag))
-    .sort((a, b) => compareIds(a.g.catalogue_id, b.g.catalogue_id));
+    .filter(({ g }) => !f.brand || brandKey(g) === f.brand);
+  const sortKey = closetSort();
+  const order = sortPieces(shown.map(x => x.g), sortKey, sortKey === 'worn' || sortKey === 'least' ? wearStats(A.repo.data) : undefined);
+  const pos = new Map(order.map((g, i) => [g.id, i]));
+  shown.sort((a, b) => pos.get(a.g.id) - pos.get(b.g.id));
+  A.shownIds = shown.map(x => x.g.id);
   const gapCounts = Object.fromEntries(Object.keys(GAPS).map(k => [k, withGaps.filter(x => x.gaps.includes(k)).length]));
   const counted = all.filter(g => ['owned', 'arriving', 'to_sell'].includes(g.status)).length;
 
   return `<header class="screen-head">
       <div><span class="label">${counted} pieces</span><h1>Closet</h1></div>
+      ${all.length ? `<button type="button" class="btn small" data-action="closet-select" data-testid="select-toggle">${A.select ? 'Done' : 'Select'}</button>` : ''}
     </header>
     ${backupDue() ? `<div class="notice note-row"><span>${lastBackup() ? 'It’s been over a month since your last full backup.' : 'No full backup yet. Save one now that your pieces are in.'}</span><a class="btn small" href="#settings">Back up</a></div>` : ''}
     ${progress(data)}
@@ -98,10 +110,18 @@ export function closetScreen() {
       const photo = PHOTO_FILTERS.map(([k, label]) => ({ k, label, n: inTab.filter(g => hasPhotoKind(groups.get(g.id), k)).length }));
       const vibes = allTags(A.repo.data).slice(0, 24).filter(({ tag, count }) => count || f.tag === tag);
       const needs = (tab.key === 'owned' || tab.key === 'arriving') ? Object.entries(GAPS).filter(([k]) => FEATURES.photos || k !== 'photo').filter(([k]) => gapCounts[k] || f.gap === k) : [];
-      if (inTab.length < 2 && !f.photo && !f.tag && f.gap === 'all') return '';
+      const brands = brandList(inTab);
+      if (inTab.length < 2 && !f.photo && !f.tag && !f.brand && f.gap === 'all') return '';
       // Photos: always there once the closet has pieces, so it's findable even before any photo is in.
-      return `<label class="photo-filter row gap8"><span class="small">Photos</span><select data-change="closet-photo-select" aria-label="Filter by photos" data-testid="photo-filter">
+      return `<div class="closet-selects">
+        <label class="photo-filter"><span class="tiny muted">Photos</span><select data-change="closet-photo-select" aria-label="Filter by photos" data-testid="photo-filter">
         <option value="">All pieces</option>${photo.map(x => `<option value="${x.k}" ${f.photo === x.k ? 'selected' : ''}>${esc(x.label)} (${x.n})</option>`).join('')}</select></label>
+        <label class="photo-filter"><span class="tiny muted">Brand</span><select data-change="closet-brand" aria-label="Filter by brand" data-testid="brand-filter">
+        <option value="">All brands</option>${brands.map(b => `<option value="${esc(b.key)}" ${f.brand === b.key ? 'selected' : ''}>${esc(b.label)} (${b.count})</option>`).join('')}
+        ${f.brand && !brands.some(b => b.key === f.brand) ? `<option value="${esc(f.brand)}" selected>${esc(f.brand)} (0)</option>` : ''}</select></label>
+        <label class="photo-filter span2"><span class="tiny muted">Sort</span><select data-change="closet-sort" aria-label="Sort the closet" data-testid="sort">
+        ${Object.entries(SORTS).map(([k, v]) => `<option value="${k}" ${sortKey === k ? 'selected' : ''}>${esc(v)}</option>`).join('')}</select></label>
+      </div>
       ${vibes.length ? `<div class="chips scroll" role="group" aria-label="Vibes">
         ${vibes.map(({ tag, count }) => `<button type="button" class="chip small-chip vibe" data-action="closet-tag" data-key="${esc(tag)}" aria-pressed="${f.tag === tag}">${esc(tag)} <span class="count">${count}</span></button>`).join('')}
       </div>` : ''}
@@ -111,17 +131,20 @@ export function closetScreen() {
       : `<section class="panel empty"><h2>${inTab.length ? 'Nothing matches' : `Nothing ${tab.key === 'past' ? 'in the past' : `in ${esc(tab.label)}`} yet`}</h2>
         <p class="muted">${inTab.length ? 'Try another filter.' : tab.key === 'owned' ? 'Add your first piece with the + below, or import your catalogue in Settings.' : 'Pieces show here when their status is ' + esc(tab.statuses.map(s => STATUSES[s]).join(' or ')) + '.'}</p>
         ${inTab.length ? '<button type="button" class="btn" data-action="closet-clear">Show everything</button>' : ''}
-        ${!all.length ? '<button type="button" class="btn primary" data-action="open-import" data-kind="catalogue">Import my catalogue</button>' : ''}</section>`}`;
+        ${!all.length ? '<button type="button" class="btn primary" data-action="open-import" data-kind="catalogue">Import my catalogue</button>' : ''}</section>`}
+    ${A.select ? selectBar(shown.length) : ''}`;
 }
 
 actions['closet-tab'] = el => { A.closet = { ...A.closet, tab: el.dataset.key, gap: 'all' }; render(); };
 actions['closet-group'] = el => { A.closet.group = el.dataset.key; render(); };
 actions['closet-gap'] = el => { A.closet.gap = A.closet.gap === el.dataset.key ? 'all' : el.dataset.key; render(); };
-actions['closet-clear'] = () => { A.closet = { ...A.closet, group: 'all', gap: 'all', q: '', photo: '', tag: '' }; render(); };
+actions['closet-clear'] = () => { A.closet = { ...A.closet, group: 'all', gap: 'all', q: '', photo: '', tag: '', brand: '' }; render(); };
+changes['closet-brand'] = el => { A.closet.brand = el.value; render(); };
+changes['closet-sort'] = el => { setClosetSort(el.value); render(); };
 actions['closet-photo'] = el => { A.closet.photo = A.closet.photo === el.dataset.key ? '' : el.dataset.key; render(); };
 changes['closet-photo-select'] = el => { A.closet.photo = el.value; render(); };
 actions['closet-tag'] = el => { A.closet.tag = A.closet.tag === el.dataset.key ? '' : el.dataset.key; render(); };
-actions['closet-by-tag'] = el => { A.closet = { ...A.closet, tab: 'owned', group: 'all', gap: 'all', q: '', photo: '', tag: el.dataset.tag }; location.hash = '#closet'; };
+actions['closet-by-tag'] = el => { A.closet = { ...A.closet, tab: 'owned', group: 'all', gap: 'all', q: '', photo: '', brand: '', tag: el.dataset.tag }; location.hash = '#closet'; };
 actions['open-next'] = () => { const n = nextToDo(); if (n) location.hash = `#g-${n.g.catalogue_id}`; };
 inputs['closet-q'] = el => { A.closet.q = el.value; render(); };
 
@@ -133,3 +156,58 @@ function linksBanner() {
     <button type="button" class="btn small primary" data-action="fetch-all-photos">Review</button></div>`;
 }
 actions['closet-waiting'] = () => { A.closet.photo = 'waiting'; render(); };
+
+/* ---------- Select several and change them at once ---------- */
+function selectBar(shownCount) {
+  const n = A.select.size;
+  const all = n && A.shownIds.every(id => A.select.has(id));
+  return `<div class="select-bar" data-testid="select-bar">
+    <span class="small"><b>${n}</b> selected</span>
+    <button type="button" class="btn small" data-action="closet-pick-all" ${shownCount ? '' : 'disabled'}>${all ? 'Clear' : `All ${shownCount} shown`}</button>
+    <button type="button" class="btn small primary" data-action="bulk-open" ${n ? '' : 'disabled'} data-testid="bulk-open">Change ${n || ''}</button>
+  </div>`;
+}
+actions['closet-select'] = () => { A.select = A.select ? null : new Set(); render(); };
+actions['closet-pick'] = el => { const id = el.dataset.id; A.select.has(id) ? A.select.delete(id) : A.select.add(id); render(); };
+actions['closet-pick-all'] = () => {
+  const all = A.shownIds.length && A.shownIds.every(id => A.select.has(id));
+  A.select = all ? new Set() : new Set([...A.select, ...A.shownIds]);
+  render();
+};
+
+function drawBulk() {
+  const f = A.form, n = f.ids.length;
+  const pieces = f.ids.map(id => A.repo.data.garments.find(g => g.id === id)).filter(Boolean);
+  const r = bulkWrites(A.repo.data.garments, f.ids, f.change);
+  const tagsOn = [...new Set(pieces.flatMap(g => g.tags || []))].sort();
+  openSheet(`<div class="sheet">${sheetHead(`Change ${n} piece${n === 1 ? '' : 's'}`)}
+    <div class="sheet-body stack" data-testid="bulk-sheet">
+      <p class="tiny muted">${esc(pieces.map(g => g.catalogue_id).join(', '))}</p>
+      <label class="field"><span>Status</span><select id="bulkStatus" data-change="bulk-field" data-key="status" data-testid="bulk-status">
+        <option value="">Leave as it is</option>${Object.entries(STATUSES).map(([k, v]) => `<option value="${k}" ${f.change.status === k ? 'selected' : ''}>${esc(v)}</option>`).join('')}</select></label>
+      <label class="field"><span>Add a vibe</span><input id="bulkAdd" list="bulkVibes" value="${esc(f.change.addTag || '')}" data-input="bulk-field" data-key="addTag" placeholder="e.g. quiet tailoring" autocomplete="off" enterkeyhint="done" data-testid="bulk-add-tag">
+        <datalist id="bulkVibes">${allTags(A.repo.data).map(t => `<option value="${esc(t.tag)}">`).join('')}</datalist></label>
+      ${tagsOn.length ? `<label class="field"><span>Take a vibe off</span><select id="bulkRemove" data-change="bulk-field" data-key="removeTag">
+        <option value="">None</option>${tagsOn.map(t => `<option value="${esc(t)}" ${f.change.removeTag === t ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></label>` : ''}
+      <label class="field"><span>Season</span><input id="bulkSeason" value="${esc(f.change.season || '')}" data-input="bulk-field" data-key="season" placeholder="Leave as it is, or e.g. 26FW" autocomplete="off" maxlength="20" enterkeyhint="done"></label>
+    </div>
+    <div class="sheet-foot"><button type="button" class="btn primary block" data-action="bulk-save" data-testid="bulk-save" ${r.changed ? '' : 'disabled'}>${r.changed ? `Change ${r.changed} piece${r.changed === 1 ? '' : 's'}` : 'Pick a change first'}</button></div>
+  </div>`);
+}
+actions['bulk-open'] = () => openChild({ kind: 'bulk' }, drawBulk, { ids: [...A.select], change: {} });
+changes['bulk-field'] = el => { A.form.change[el.dataset.key] = el.value; drawBulk(); };
+// Typing doesn't redraw (that would move the cursor); the button catches up when the box is left.
+inputs['bulk-field'] = el => {
+  A.form.change[el.dataset.key] = el.value;
+  const r = bulkWrites(A.repo.data.garments, A.form.ids, A.form.change), b = document.querySelector('[data-action=bulk-save]');
+  if (b) { b.disabled = !r.changed; b.textContent = r.changed ? `Change ${r.changed} piece${r.changed === 1 ? '' : 's'}` : 'Pick a change first'; }
+};
+actions['bulk-save'] = () => {
+  const r = bulkWrites(A.repo.data.garments, A.form.ids, A.form.change);
+  if (!r.changed) return;
+  closeSheet();
+  A.select = null;
+  send(A.repo.apply(r.writes));
+  toast(`Changed ${r.changed} piece${r.changed === 1 ? '' : 's'}`, () => send(A.repo.apply(bulkUndo(r.undo, A.repo.data.garments))));
+};
+registerSheet('bulk', drawBulk);
