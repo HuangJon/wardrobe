@@ -3,6 +3,7 @@
  * after another, with Save and next, Skip, and stopping to carry on later. Everything here is
  * worked out from the records; the only thing kept is where you are in the list (on this device).
  */
+import { HANDOFF_FORMAT } from './bringin.js';
 import { GROUPS, groupOfId, compareIds } from './ids.js';
 import { DIMENSIONS, dimsFor, keyDimsFor, readings } from './measure.js';
 import { evidenceFor } from './evidence.js';
@@ -174,7 +175,9 @@ ${RESEARCH_HEADERS.references}
 - Reference IDs: number them from ${firstRef} upwards.
 - Type is Product photo, or Model photo when worn by a model. View is front, back, side, detail or label.
 
-After the blocks, add a line per piece saying which pages you used.`;
+After the blocks, add a line per piece saying which pages you used.
+
+${HANDOFF_FORMAT}`;
 }
 
 /** Finds the CSV blocks in a pasted reply and says which import each one is for: [{ kind, text, rows }]. */

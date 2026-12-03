@@ -10,6 +10,7 @@ import { PHOTO_TYPES, VIEWS } from './photos.js';
 import { evidenceFor } from './evidence.js';
 import { STATUSES } from '../config/app.js';
 import { RESEARCH_HEADERS } from './intake.js';
+import { HANDOFF_FORMAT } from './bringin.js';
 import { totalCost, EXTRA_COSTS } from './units.js';
 
 const money = c => (Number.isInteger(c) ? (c / 100).toFixed(2) : '');
@@ -100,6 +101,8 @@ ${RESEARCH_HEADERS.references},Notes
 - Reference IDs from ${firstRef} upwards. Type is Product photo, or Model photo when worn by a model. View is front, back, side, detail or label. In Notes, say why it's better and, for a model photo, the model's height and the size worn.
 
 After the blocks, list the pages you used for each piece.
+
+${HANDOFF_FORMAT}
 
 \`\`\`csv
 ${auditCsv(data, filter).trim()}

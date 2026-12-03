@@ -1,7 +1,7 @@
 /** Settings: units, importing, exporting everything, and signing out. */
 import { A, actions, changes } from './state.js';
 import { esc, svg, ICON, downloadFile, today, toast, failed, openSheet, openChild, sheetHead, registerSheet } from './dom.js';
-import { unit, setUnit } from './prefs.js';
+import { unit, setUnit, setActivitySeen } from './prefs.js';
 import { openImport } from './import.js';
 import { APP_VERSION, SCHEMA_VERSION } from '../config/app.js';
 import { exampleData } from '../data/example.js';
@@ -26,8 +26,10 @@ export function settingsScreen() {
       <p class="tiny muted">How lengths show on this device. Everything is stored the same way, so switching changes nothing saved.</p>
     </section>
     <section class="panel pad stack">
-      <h2>Bring your catalogue in</h2>
-      <p class="small">Import the catalogue first, then measurements and photo links. Each shows what would change before anything is saved.</p>
+      <h2>Bring things in</h2>
+      <p class="small">Anything from ChatGPT or Claude (a .zip, tables, photos named by ID, a pasted reply) goes through one door: you see which piece each thing goes to before anything is saved.</p>
+      <button type="button" class="btn primary" data-action="bring-in" data-testid="settings-bring-in">${svg(ICON.upload)} Bring things in</button>
+      <p class="tiny muted">Or one table at a time:</p>
       <div class="row wrap gap8"><button type="button" class="btn" data-action="open-import" data-kind="catalogue">${svg(ICON.upload)} Import catalogue</button>
         <button type="button" class="btn" data-action="open-import" data-kind="measurements" ${d.garments.length ? '' : 'disabled'}>${svg(ICON.ruler)} Import measurements</button>
         <button type="button" class="btn" data-action="open-import" data-kind="references" ${d.garments.length ? '' : 'disabled'}>${svg(ICON.upload)} Import photo links</button></div>
@@ -88,6 +90,8 @@ function body() {
 /** Claude's connector: the address to add in Claude, and every change made through it, with Undo. */
 function connector() {
   const list = recentActivity(A.repo.data.activity || [], 30);
+  // Looking here counts as having seen them, so the Closet stops listing them as new.
+  setActivitySeen(list.map(x => String(x.created_at || '')).sort().pop());
   const address = SUPABASE_URL ? `${SUPABASE_URL}/functions/v1/mcp` : '';
   return `<section class="panel pad stack" aria-labelledby="cc">
     <h2 id="cc">Claude</h2>

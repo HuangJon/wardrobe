@@ -29,3 +29,7 @@ export const addNotSame = key => write('form:notSame', JSON.stringify([...new Se
 /** How the Closet is sorted. */
 export const closetSort = () => read('form:sort') || 'id';
 export const setClosetSort = s => write('form:sort', s);
+
+/** When Changes from Claude was last looked at on this device, so the Closet can say what's new. */
+export const activitySeen = () => read('form:activitySeen') || '';
+export const setActivitySeen = ts => { if (ts && ts > activitySeen()) write('form:activitySeen', ts); };

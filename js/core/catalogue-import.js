@@ -12,7 +12,7 @@ import { cleanTags, sameTags } from './tags.js';
 const norm = h => h.toLowerCase().replace(/[_\s]+/g, ' ').replace(/[^a-z0-9 ]/g, '').trim();
 
 /** Header names the importer understands for each garment field. */
-const GARMENT_COLUMNS = {
+export const GARMENT_COLUMNS = {
   catalogue_id: ['id', 'catalogue id', 'catalog id', 'item id'],
   name: ['name', 'item', 'item name', 'description'],
   brand: ['brand', 'maker'],
@@ -20,7 +20,7 @@ const GARMENT_COLUMNS = {
   colour: ['colour', 'color'],
   status: ['status'],
   qty: ['quantity', 'qty', 'count'],
-  price: ['price paid', 'price', 'paid', 'cost'],
+  price: ['price paid', 'price', 'paid', 'cost', 'item price', 'listed item price', 'listed item price usd', 'price usd', 'listed price'],
   year: ['year', 'year bought', 'purchase year'],
   raw_measurements_text: ['key measurements', 'measurements'],
   alteration_target: ['alteration target', 'target'],
@@ -37,7 +37,7 @@ const GARMENT_COLUMNS = {
   materials: ['materials', 'material', 'fabric', 'composition', 'made of'],
   product_name: ['product name', 'official name', 'official product name', 'listing title', 'product title'],
 };
-const REF_COLUMNS = {
+export const REF_COLUMNS = {
   ref_id: ['reference id', 'ref id', 'ref', 'id', 'reference'],
   garment_ids: ['garment ids', 'garment id', 'garments', 'ids', 'items'],
   type: ['type', 'photo type'],
@@ -78,7 +78,7 @@ const TYPE_WORDS = [
 ];
 export const typeFrom = text => TYPE_WORDS.find(([re]) => re.test(String(text ?? '')))?.[1] || null;
 const VIEWS = ['front', 'side', 'three_quarter', 'back', 'detail', 'label', 'fit'];
-const viewFrom = text => { const t = norm(String(text ?? '')).replace(/ /g, '_').replace('34', 'three_quarter'); return VIEWS.includes(t) ? t : null; };
+export const viewFrom = text => { const t = norm(String(text ?? '')).replace(/ /g, '_').replace('34', 'three_quarter'); return VIEWS.includes(t) ? t : null; };
 
 const clip = (s, n) => (s ? String(s).slice(0, n) : null);
 const FIELDS = ['name', 'brand', 'size_label', 'colour', 'status', 'qty', 'price_cents', 'year', 'season', 'product_url', 'notes', 'raw_measurements_text', 'verification', 'measurement_source', 'tags', 'product_code', 'bought_from', 'materials', 'product_name'];

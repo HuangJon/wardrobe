@@ -214,8 +214,9 @@ export function reopenStudyFiles(code) {
 }
 
 /* ---------- Bringing a reply back ---------- */
-export function openImportReply(studyCode = '') {
-  openChild({ kind: 'reply' }, drawReply, { text: '', parsed: null, plan: null, error: '', studyCode, renders: [] });
+export function openImportReply(studyCode = '', text = '') {
+  openChild({ kind: 'reply' }, drawReply, { text, parsed: null, plan: null, error: '', studyCode, renders: [] });
+  if (text) check();
 }
 async function check() {
   const f = A.form;

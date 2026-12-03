@@ -282,3 +282,16 @@ html.lightbox-open, html.lightbox-open body { overflow:hidden }
 .lb-arrow { position:absolute; top:50%; transform:translateY(-50%); padding:0; background:rgba(0,0,0,.5); box-shadow:0 0 0 1px rgba(255,255,255,.25) }
 .lb-arrow.prev { left:max(8px, env(safe-area-inset-left,0px)) } .lb-arrow.next { right:max(8px, env(safe-area-inset-right,0px)) }
 .lb-hint { opacity:.6 }
+/* Bring things in */
+.bi-row { display:grid; gap:4px; padding:10px 0; border-bottom:1px solid var(--line) }
+.bi-row select { min-width:0; flex:1; min-height:40px }
+.bi-files { display:grid; grid-template-columns:repeat(2, minmax(0,1fr)); gap:8px }
+.bi-file { display:flex; gap:8px; align-items:flex-start; min-width:0 }
+.bi-file img { width:64px; height:80px; object-fit:cover; border-radius:8px; background:var(--sunken); flex:none }
+.bi-more summary { cursor:pointer; padding:6px 0; color:var(--accent) }
+.bi-more ul { margin:4px 0 0; padding-left:18px; display:grid; gap:2px }
+.bi-note { white-space:pre-wrap; overflow-wrap:anywhere; font:inherit; font-size:.8rem; background:var(--sunken); border-radius:8px; padding:8px; max-height:240px; overflow:auto }
+/* Needs you */
+.needs-row { display:flex; align-items:center; gap:10px; padding:6px 0; border-top:1px solid var(--line) }
+.needs-row:first-of-type { border-top:0 }
+.needs .label { margin:0 }

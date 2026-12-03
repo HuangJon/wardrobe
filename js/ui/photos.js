@@ -286,8 +286,8 @@ export function openAddMenu() {
         <p class="tiny muted">Pick one or several, then say which pieces each shows. Body photos need no piece.</p></div>
       <div class="stack tight">${pickPhotos({ cls: 'btn big-choice', label: 'Photos named by ID', byName: true })}
         <p class="tiny muted">A batch saved from shops or your computer, each named with its ID (TR-05_front.jpg), finds its pieces.</p></div>
-      <div class="stack tight"><button type="button" class="btn big-choice" data-action="open-import" data-kind="references">${svg(ICON.upload)}<span>Photo links from a file</span></button>
-        <p class="tiny muted">A list from ChatGPT or Claude. To paste links for one piece, use “Add photo links” on its page.</p></div>
+      <div class="stack tight"><button type="button" class="btn big-choice" data-action="bring-in" data-testid="add-menu-bring-in">${svg(ICON.upload)}<span>Bring things in</span></button>
+        <p class="tiny muted">From ChatGPT or Claude: a .zip, tables, photos named by ID, or a pasted reply. You check where everything goes first.</p></div>
       ${(() => { const n = A.repo.data.assets.filter(fetchable).length; return n ? `<button type="button" class="btn big-choice" data-action="fetch-all-photos" data-testid="add-menu-review">${svg(ICON.camera)}<span>Review ${n} photo${n === 1 ? '' : 's'} from links</span></button>` : ''; })()}
       <button type="button" class="btn big-choice" data-action="add-garment-form">${svg(ICON.plus)}<span>New piece</span></button>
     </div></div>`));

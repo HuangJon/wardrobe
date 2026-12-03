@@ -39,6 +39,7 @@ const APP_FILES = [
   './js/core/closet.js',
   './js/core/wishlist.js',
   './js/core/audit.js',
+  './js/core/bringin.js',
   './js/core/zip.js',
   './js/data/backend-local.js',
   './js/data/backend-supabase.js',
@@ -71,6 +72,7 @@ const APP_FILES = [
   './js/ui/intake.js',
   './js/ui/merge.js',
   './js/ui/lightbox.js',
+  './js/ui/bringin.js',
 ];
 /** Public code and fonts from other sites that the app needs offline. Never the database. */
 const isPublicCdn = url => (url.hostname === 'cdn.jsdelivr.net' && url.pathname.startsWith('/npm/@supabase/'))

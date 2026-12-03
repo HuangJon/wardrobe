@@ -9,6 +9,7 @@ import './ui/focused.js';
 import './ui/wear.js';
 import './ui/intake.js';
 import './ui/restore.js';
+import './ui/bringin.js';
 import { pendingConsent, startConsent, consentView } from './ui/consent.js';
 import { lookbookScreen, lookScreen } from './ui/looks.js';
 import { signInView } from './ui/account.js';

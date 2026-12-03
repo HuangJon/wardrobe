@@ -10,6 +10,8 @@ import { backupDue, lastBackup } from './backup.js';
 import { matchesQuery } from '../core/search.js';
 import { allTags } from '../core/tags.js';
 import { wearBanner } from './wear.js';
+import { toTag } from '../core/wear.js';
+import { activitySeen } from './prefs.js';
 import { fetchable } from './photos.js';
 import { SORTS, sortPieces, brandList, brandKey, bulkWrites, bulkUndo } from '../core/closet.js';
 import { wearStats } from '../core/wear.js';
@@ -91,10 +93,9 @@ export function closetScreen() {
       <div><span class="label">${counted} pieces</span><h1>Closet</h1></div>
       ${all.length ? `<button type="button" class="btn small" data-action="closet-select" data-testid="select-toggle">${A.select ? 'Done' : 'Select'}</button>` : ''}
     </header>
-    ${backupDue() ? `<div class="notice note-row"><span>${lastBackup() ? 'It’s been over a month since your last full backup.' : 'No full backup yet. Save one now that your pieces are in.'}</span><a class="btn small" href="#settings">Back up</a></div>` : ''}
+    ${needsYou(all)}
     ${progress(data)}
     ${wearBanner()}
-    ${linksBanner()}
     <div class="seg" role="group" aria-label="Status">
       ${STATUS_TABS.map(t => `<button type="button" data-action="closet-tab" data-key="${t.key}" aria-pressed="${t.key === tab.key}">${t.label} <span class="count">${all.filter(g => t.statuses.includes(g.status)).length}</span></button>`).join('')}
     </div>
@@ -151,13 +152,30 @@ actions['closet-by-tag'] = el => { A.closet = { ...A.closet, tab: 'owned', group
 actions['open-next'] = () => { const n = nextToDo(); if (n) location.hash = `#g-${n.g.catalogue_id}`; };
 inputs['closet-q'] = el => { A.closet.q = el.value; render(); };
 
-/** Photos waiting at their links, right where you'll see them: review them, or see which pieces they're for. */
-function linksBanner() {
-  const n = A.repo.data.assets.filter(fetchable).length;
-  if (!n) return '';
-  return `<div class="notice note-row" data-testid="links-banner"><span>${n} photo${n === 1 ? '' : 's'} waiting from links.<br><button type="button" class="linkish tiny" data-action="closet-waiting">Which pieces?</button></span>
-    <button type="button" class="btn small primary" data-action="fetch-all-photos">Review</button></div>`;
+/**
+ * Needs you: everything waiting on you, in one list, each with the button that deals with it.
+ * Gone when you're caught up.
+ */
+function needsYou(all) {
+  const d = A.repo.data, items = [];
+  if (backupDue()) items.push({ key: 'backup', text: lastBackup() ? 'Over a month since your last full backup' : 'No full backup yet', button: '<a class="btn small" href="#settings">Back up</a>' });
+  const review = d.assets.filter(fetchable).length;
+  if (review) items.push({ key: 'review', text: `${review} photo${review === 1 ? '' : 's'} to review <button type="button" class="linkish tiny" data-action="closet-waiting">Which pieces?</button>`, button: '<button type="button" class="btn small primary" data-action="fetch-all-photos">Review</button>' });
+  const tag = toTag(d).length;
+  if (tag) items.push({ key: 'tag', text: `${tag} outfit photo${tag === 1 ? '' : 's'} to tag`, button: '<button type="button" class="btn small" data-action="open-to-tag">Tag</button>' });
+  const data = ctx();
+  const confirm = all.filter(g => ['owned', 'arriving', 'to_sell'].includes(g.status) && gapsFor(g, data).includes('confirm')).length;
+  if (confirm) items.push({ key: 'confirm', text: `${confirm} piece${confirm === 1 ? '' : 's'} to confirm`, button: '<button type="button" class="btn small" data-action="needs-confirm">Show</button>' });
+  const seen = activitySeen();
+  const fresh = (d.activity || []).filter(a => !a.deleted && !a.undone && String(a.created_at || '') > seen).length;
+  if (fresh) items.push({ key: 'claude', text: `${fresh} new change${fresh === 1 ? '' : 's'} from Claude`, button: '<a class="btn small" href="#settings" data-testid="needs-claude">See</a>' });
+  if (!items.length) return '';
+  return `<section class="panel pad stack tight needs" data-testid="needs-you" aria-labelledby="ny">
+    <h2 id="ny" class="label">Needs you</h2>
+    ${items.map(x => `<div class="needs-row" data-testid="needs-${x.key}"><span class="small grow">${x.text}</span>${x.button}</div>`).join('')}
+  </section>`;
 }
+actions['needs-confirm'] = () => { A.closet = { ...A.closet, tab: 'owned', group: 'all', gap: 'confirm', q: '', photo: '', tag: '', brand: '' }; render(); };
 actions['closet-waiting'] = () => { A.closet.photo = 'waiting'; render(); };
 
 /* ---------- Select several and change them at once ---------- */

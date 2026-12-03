@@ -118,7 +118,6 @@ export function wearBanner() {
   if (!waiting && !d().wear_events.some(e => !e.deleted)) return '';
   return `<section class="panel pad row between wear-banner" data-testid="wear-banner">
     <span class="small">Logged <b>${c.logged}</b> of the last ${c.days} days</span>
-    ${waiting ? `<button type="button" class="btn small" data-action="open-to-tag">${waiting} to tag</button>` : ''}
   </section>`;
 }
 

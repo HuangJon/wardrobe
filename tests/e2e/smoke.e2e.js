@@ -7,6 +7,7 @@ import { readFileSync, writeFileSync, mkdtempSync, utimesSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { pathToFileURL } from 'node:url';
 import { resolve, join } from 'node:path';
+import { makeZip } from '../../js/core/zip.js';
 
 execFileSync('node', ['tools/build-preview.mjs', '.', 'preview.html']);
 writeFileSync('preview-test.html', `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">\n${readFileSync('preview.html', 'utf8')}`);
@@ -400,7 +401,7 @@ await choose(dialog.locator('[data-action=outfit-photo]'), TROUSERS);
 await eventually(async () => (await dialogText()).includes('Save the photo, tag later'), 'An untagged photo can wait', 15);
 await eventually(async () => (await dialog.locator('.same-as').count()) === 1, 'Yesterday’s set is offered as “same as”');
 await save();
-await page.locator('[data-testid=wear-banner] [data-action=open-to-tag]').waitFor({ timeout: 15000 });
+await page.locator('[data-testid=needs-tag] [data-action=open-to-tag]').waitFor({ timeout: 15000 });
 await page.locator('[data-action=open-to-tag]').click();
 await dialog.locator('[data-action=tag-event]').first().click();
 await dialog.locator('.same-as').first().click().catch(() => {});
@@ -560,7 +561,7 @@ await page.locator('[data-action=closet-tag][data-key=rockstar]').click();
   if ((await page.locator('[data-testid=photo-links] .ref-row').count()) !== 2) await fail('Photo links lists both links below the facts');
   if (!(await page.locator('[data-testid=photo-links]').innerText()).includes('Open the shop’s image')) await fail('A shop image link reads as words, not an address');
   await page.goto(`${url}#closet`);
-  await eventually(async () => /1 photo waiting from links/.test(await page.locator('[data-testid=links-banner]').innerText().catch(() => '')), 'The Closet says a photo is waiting, with Review');
+  await eventually(async () => /1 photo to review/.test(await page.locator('[data-testid=needs-review]').innerText().catch(() => '')), 'Needs you says a photo is waiting, with Review');
   await shot('closet-links-waiting');
 await page.locator('[data-action=closet-waiting]').click();
   await eventually(async () => (await page.locator('[data-testid=card] .card-id').allInnerTexts()).includes('DN-01'), 'Which pieces? filters to the ones with links waiting');
@@ -884,6 +885,51 @@ await page.locator('[data-testid=cost] summary').click();
 if (!/Price\s+\$240[\s\S]*Shipping\s+\$20/.test(await page.locator('[data-testid=cost]').innerText())) await fail('Opening it shows the price and shipping');
 await page.locator('#toast [data-action=undo]').click();
 await page.locator('[data-testid=wish-panel]').waitFor();
+
+/* ---------- Bring things in: one door, with the sender's own IDs sorted out ---------- */
+{
+  // A made-up handoff whose sender numbered pieces its own way: its TE-01 is really your TE-02.
+  const zip = makeZip([
+    { name: 'pack/pieces.csv', data: 'ID,Name,Brand,Product name,Size,Colour,Materials,Product code,Product link,Price,Status,Notes\nTE-01,Boxy cotton tee,Linea Works,,,,100% made-up cotton,,,,,\nTE-90,Striped long tee,Made-up Co,,M,Navy stripe,,,,40,Owned,From a made-up shop\n' },
+    { name: 'pack/measurements.csv', data: 'ID,Measurement,Value,Unit,Method,Listed or mine,From,Date,Note\nTE-90,length,71,cm,other,Listed,Made-up shop,,Chart doesn’t say how\n' },
+    { name: 'pack/photos.csv', data: 'Pieces,Kind,View,File or link,Model height cm,Size shown,Notes\nTE-90,On me,front,tee.png,,,\n' },
+    { name: 'pack/photos/tee.png', data: new Uint8Array(Buffer.concat([readFileSync(TEE), Buffer.from('made-up-bring-in')])) },
+    { name: 'pack/notes.md', data: 'Read me.\n```csv\nID,Problem,Suggested fix,How sure\nTE-01,Made-up problem,Made-up fix,low\n```\n' },
+  ]);
+  await page.goto(`${url}#closet`);
+  await page.locator('[data-action=add-garment]').click();
+  await dialog.locator('[data-testid=add-menu-bring-in]').click();
+  await dialog.locator('#biFile').setInputFiles({ name: 'handoff.zip', mimeType: 'application/zip', buffer: Buffer.from(zip) });
+  await dialog.locator('[data-testid=bi-check]').waitFor({ timeout: 15000 });
+  const rows = dialog.locator('[data-testid=bi-row]');
+  if ((await rows.count()) !== 2) await fail('Both pieces in the handoff are listed');
+  if (!/Different ID: your TE-02/.test(await rows.nth(0).innerText())) await fail(`Its TE-01 is recognised as your TE-02: ${await rows.nth(0).innerText()}`);
+  if (!/New: TE-\d+/.test(await rows.nth(1).innerText())) await fail('The striped tee is a new piece, with the ID it will get');
+  if (!/Findings to read · 1/.test(await dialogText())) await fail('Findings are listed to read');
+  if (!/TE-90|On me/.test(await dialog.locator('[data-testid=bi-file]').innerText())) await fail('The photo shows where it will go');
+  const saveLabel = (await dialog.locator('[data-testid=bi-save]').innerText()).trim();
+  if (saveLabel !== 'Bring in: add 1 piece, fill in 1 piece, 1 measurement, 1 photo') await fail(`The button says what it will do: ${saveLabel}`);
+  await shot('bring-in-check');
+  await dialog.locator('[data-testid=bi-save]').click();
+  await dialog.locator('[data-testid=bi-done]').waitFor({ timeout: 20000 });
+  const added = (await dialog.locator('[data-testid=bi-done] a').first().innerText()).trim();
+  if (!/^TE-\d+$/.test(added) || added === 'TE-90') await fail(`The new piece gets a real ID, not the sender’s: ${added}`);
+  await shot('bring-in-done');
+  await dialog.locator('[data-testid=bi-done] a').first().click();
+  await page.getByRole('heading', { name: 'Striped long tee' }).waitFor();
+  await eventually(async () => (await page.locator('[data-testid=photos-on_me] .thumb').count()) === 1, 'The photo is on the new piece, as On me', 20);
+  if (!/71 cm|27.95″|28″/.test(await page.locator('main').innerText())) await fail('The listed length is on the new piece');
+  await page.goto(`${url}#g-TE-02`);
+  await eventually(async () => /100% made-up cotton/.test(await page.locator('main').innerText()), 'Your TE-02 got the materials it was missing');
+  // Pasting works through the same door.
+  await page.goto(`${url}#settings`);
+  await page.locator('[data-testid=settings-bring-in]').click();
+  await dialog.locator('[data-testid=bi-paste]').fill('Here you go:\n```csv\nID,Brand,Product name,Size,Colour,Materials,Product code,Product link\nHW-01,,MADE-UP BEANIE,,,,,\n```');
+  await dialog.locator('[data-testid=bi-paste]').blur();
+  await dialog.locator('#biRead').click();
+  await eventually(async () => (await dialog.locator('[data-testid=bi-save]').innerText().catch(() => '')).trim() === 'Bring in: fill in 1 piece', 'A pasted reply is read the same way');
+  await page.keyboard.press('Escape');
+}
 
 /* ---------- Audit with ChatGPT ---------- */
 await page.goto(`${url}#settings`);
