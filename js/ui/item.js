@@ -14,7 +14,7 @@ import { openAlterationForm } from './alteration-form.js';
 import { openGarmentForm } from './garment-form.js';
 import { pickPhotos, PRODUCT, fetchable } from './photos.js';
 import { photoImg } from './images.js';
-import { mainPhoto, PHOTO_TYPES, VIEWS } from '../core/photos.js';
+import { mainPhoto, PHOTO_TYPES, VIEWS, photoGroups, PHOTO_GROUPS } from '../core/photos.js';
 import { evidenceFor, AIMS } from '../core/evidence.js';
 import { pictureHtml } from './looks.js';
 import { NOT_NEEDED } from '../core/intake.js';
@@ -34,7 +34,11 @@ function photos(g) {
     .map(l => A.repo.data.garments.find(x => x.id === l.garment_id)?.catalogue_id).filter(Boolean);
   return `${main ? `<button type="button" class="pic-hero has-photo" data-action="open-photo" data-id="${main.id}" aria-label="Open ${esc(main.ref_id)}">${photoImg(main.object_key, `${g.catalogue_id} ${g.name}`)}</button>`
       : `<div class="pic-hero tone-${esc(groupOf(g.category))}">${svg(SHAPE[groupOf(g.category)])}<span class="tiny">No photo yet</span></div>`}
-    ${[['My photos', ready.filter(x => !PRODUCT(x.a.type) && x.a.type !== 'model'), 'mine'], ['Product photos', ready.filter(x => PRODUCT(x.a.type)), 'product'], ['On a model', ready.filter(x => x.a.type === 'model'), 'model']].filter(([, list]) => list.length).map(([title, list, key]) => `<div class="stack tight" data-testid="photos-${key}"><span class="flabel">${title} <span class="tiny muted">${list.length}</span></span>
+    ${(() => {
+      const kinds = photoGroups(g.id, A.repo.data);
+      const linkOf = a => items.find(x => x.a.id === a.id)?.l || {};
+      return Object.entries(PHOTO_GROUPS).map(([key, def]) => [def.label, kinds[key].map(a => ({ a, l: linkOf(a) })), key]);
+    })().filter(([, list]) => list.length).map(([title, list, key]) => `<div class="stack tight" data-testid="photos-${key}"><span class="flabel">${title} <span class="tiny muted">${list.length}</span></span>
       <div class="thumbs" role="list" aria-label="${title}">${list.map(({ l, a }) => `<button type="button" class="thumb" role="listitem" data-action="open-photo" data-id="${a.id}">
         ${photoImg(a.thumb_key, `${a.ref_id}: ${PHOTO_TYPES[a.type] || a.type}`)}<span class="thumb-cap">${esc(a.ref_id)}${a.type === 'model' && (a.model_height_mm || a.size_shown) ? ` · ${[a.model_height_mm ? `${a.model_height_mm / 10} cm` : '', a.size_shown ? `size ${esc(a.size_shown)}` : ''].filter(Boolean).join(', ')}` : l.view ? ` · ${esc(VIEWS[l.view] || l.view)}` : ''}${others(a).length ? ` · +${others(a).length}` : ''}</span></button>`).join('')}</div></div>`).join('')}
     ${busy.length ? `<div class="stack tight refs">${busy.map(({ a }) => waitingRow(a, others)).join('')}</div>` : ''}

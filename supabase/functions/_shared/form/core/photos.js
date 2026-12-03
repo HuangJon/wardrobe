@@ -12,7 +12,7 @@ export const PHOTO = {
   maxUploadBytes: 3 * 1024 * 1024,
 };
 export const PHOTO_TYPES = {
-  fit: 'On me', flat_lay: 'Flat lay', product: 'Product photo', retailer: 'Retailer photo', model: 'On a model',
+  fit: 'On me', flat_lay: 'My product shot', product: 'Shop product photo', retailer: 'Resale or other-shop photo', model: 'On a model',
   outfit: 'Outfit', body: 'Body reference', inspiration: 'Inspiration', render: 'Render',
 };
 export const VIEWS = { front: 'Front', back: 'Back', side: 'Side', three_quarter: 'Three-quarter', detail: 'Detail', label: 'Label', fit: 'On me' };
@@ -71,3 +71,52 @@ export function dateFromFile(lastModified) {
 
 /** Storage paths: the owner's folder, then the photo's own id. The database's rules check the folder. */
 export const photoKeys = (ownerId, assetId) => ({ object_key: `${ownerId}/${assetId}.jpg`, thumb_key: `${ownerId}/${assetId}-thumb.jpg` });
+
+/**
+ * The kinds of photo a piece can have, in the order they're shown. Used by the Closet's photo filter
+ * and the piece page, so both always agree. Body photos, inspiration and renders are never a piece's photos.
+ */
+export const PHOTO_GROUPS = {
+  on_me: { label: 'On me', types: ['fit'] },
+  outfit: { label: 'In an outfit', types: ['outfit'] },
+  shop: { label: 'Shop product photos', types: ['product', 'retailer'] },
+  model: { label: 'On a model', types: ['model'] },
+  my_product: { label: 'My product shots', types: ['flat_lay'] },
+};
+
+/**
+ * A piece's photos by kind: { on_me: [asset], outfit: [...], shop, model, my_product, waiting }.
+ * "In an outfit" also takes today's-outfit photos the piece was tagged in. `waiting` counts links not fetched yet.
+ */
+export function photoGroups(garmentId, data) {
+  const out = Object.fromEntries(Object.keys(PHOTO_GROUPS).map(k => [k, []]));
+  const byId = new Map((data.assets || []).filter(a => !a.deleted).map(a => [a.id, a]));
+  const seen = new Set();
+  let waiting = 0;
+  const add = (key, a) => { if (!seen.has(a.id)) { seen.add(a.id); out[key].push(a); } };
+  for (const l of data.garment_assets || []) {
+    if (l.garment_id !== garmentId || l.deleted) continue;
+    const a = byId.get(l.asset_id);
+    if (!a) continue;
+    if (a.ingestion_state === 'placeholder') { waiting += 1; continue; }
+    if (a.ingestion_state !== 'ready') continue;
+    const key = Object.keys(PHOTO_GROUPS).find(k => PHOTO_GROUPS[k].types.includes(a.type));
+    if (key) add(key, a);
+  }
+  const tagged = new Set((data.wear_event_garments || []).filter(x => x.garment_id === garmentId && !x.deleted).map(x => x.wear_event_id));
+  for (const e of data.wear_events || []) {
+    if (!tagged.has(e.id) || e.deleted || !e.asset_id) continue;
+    const a = byId.get(e.asset_id);
+    if (a && a.ingestion_state === 'ready') add('outfit', a);
+  }
+  return { ...out, waiting };
+}
+
+/** Does a piece match a photo filter: a kind above, 'any', 'none' (no photo yet) or 'waiting' (links not fetched)? */
+export function hasPhotoKind(groups, kind) {
+  const total = Object.keys(PHOTO_GROUPS).reduce((n, k) => n + groups[k].length, 0);
+  if (kind === 'any') return total > 0;
+  if (kind === 'none') return total === 0;
+  if (kind === 'waiting') return groups.waiting > 0;
+  return (groups[kind] || []).length > 0;
+}

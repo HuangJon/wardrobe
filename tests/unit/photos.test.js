@@ -69,3 +69,20 @@ print('|'.join(z.namelist())); print(z.read('manifest.json').decode())`, join(di
   assert.equal(out[0], 'manifest.json|photos/REF-0001.jpg|notes/ünïcode.txt');
   assert.deepEqual(JSON.parse(out[1]), { app: 'FORM', photos: 1 });
 });
+
+test('a piece’s photos fall into kinds the closet and the piece page share', async () => {
+  const { photoGroups, hasPhotoKind } = await import('../../js/core/photos.js');
+  const a = (id, type, state = 'ready') => ({ id, type, ingestion_state: state, deleted: false });
+  const data = {
+    assets: [a('p1', 'fit'), a('p2', 'product'), a('p3', 'retailer'), a('p4', 'model'), a('p5', 'flat_lay'), a('p6', 'outfit'), a('p7', 'product', 'placeholder'), a('p8', 'outfit'), a('p9', 'render')],
+    garment_assets: ['p1', 'p2', 'p3', 'p4', 'p5', 'p6', 'p7', 'p9'].map((asset_id, i) => ({ id: `l${i}`, garment_id: 'g1', asset_id, deleted: false })),
+    wear_events: [{ id: 'w1', asset_id: 'p8', deleted: false }],
+    wear_event_garments: [{ id: 'x1', wear_event_id: 'w1', garment_id: 'g1', deleted: false }],
+  };
+  const g = photoGroups('g1', data);
+  assert.deepEqual(Object.fromEntries(Object.entries(g).map(([k, v]) => [k, Array.isArray(v) ? v.map(x => x.id) : v])),
+    { on_me: ['p1'], outfit: ['p6', 'p8'], shop: ['p2', 'p3'], model: ['p4'], my_product: ['p5'], waiting: 1 }, 'a render is never one of the piece’s photos');
+  assert.ok(hasPhotoKind(g, 'outfit') && hasPhotoKind(g, 'waiting') && hasPhotoKind(g, 'any') && !hasPhotoKind(g, 'none'));
+  const empty = photoGroups('g2', data);
+  assert.ok(hasPhotoKind(empty, 'none') && !hasPhotoKind(empty, 'any'));
+});

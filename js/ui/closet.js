@@ -1,10 +1,10 @@
 /** The Closet: every piece as a card, filtered by status, kind and what it still needs. */
-import { A, actions, inputs, render } from './state.js';
+import { A, actions, inputs, changes, render } from './state.js';
 import { esc, svg, ICON, SHAPE } from './dom.js';
 import { GROUPS, groupOf, compareIds } from '../core/ids.js';
 import { gapsFor, summary, GAPS } from '../core/completeness.js';
 import { STATUS_TABS, STATUSES, FEATURES } from '../config/app.js';
-import { mainPhoto } from '../core/photos.js';
+import { mainPhoto, photoGroups, hasPhotoKind, PHOTO_GROUPS } from '../core/photos.js';
 import { photoImg } from './images.js';
 import { backupDue, lastBackup } from './backup.js';
 import { matchesQuery } from '../core/search.js';
@@ -15,15 +15,9 @@ const live = () => A.repo.data.garments.filter(g => !g.deleted);
 export const ctx = () => ({ measurements: A.repo.data.measurements, links: A.repo.data.garment_assets.filter(l => !l.deleted), assets: A.repo.data.assets, requirePhoto: FEATURES.photos });
 
 const matches = (g, q) => matchesQuery(g, q);
-/** Which photos a piece has: any, mine (taken by me), product (from a shop), or none. */
-function photoFilter(g, kind) {
-  const ids = new Set(A.repo.data.garment_assets.filter(l => l.garment_id === g.id && !l.deleted).map(l => l.asset_id));
-  const ready = A.repo.data.assets.filter(a => ids.has(a.id) && !a.deleted && a.ingestion_state === 'ready');
-  if (kind === 'mine') return ready.some(a => a.type !== 'product' && a.type !== 'retailer');
-  if (kind === 'product') return ready.some(a => a.type === 'product' || a.type === 'retailer');
-  if (kind === 'none') return !ready.length;
-  return ready.length > 0;
-}
+/** The photo filter's choices, in order: any photo, each kind, none yet, links waiting. */
+const PHOTO_FILTERS = [['any', 'Any photo'], ...Object.entries(PHOTO_GROUPS).map(([k, v]) => [k, v.label]), ['none', 'No photo yet'], ['waiting', 'Photo links waiting']];
+const photoFilter = (g, kind) => hasPhotoKind(photoGroups(g.id, A.repo.data), kind);
 
 /** The next piece that still needs something, in catalogue order. */
 export function nextToDo(data = ctx()) {
@@ -97,12 +91,15 @@ export function closetScreen() {
 ` : ''}
     ${(() => {
       // Only filters that would show something (or are on) appear, so an empty closet isn't a wall of zeros.
-      const photo = [['any', 'Has a photo'], ['mine', 'My photo'], ['product', 'Product photo'], ['none', 'No photo']].map(([k, label]) => ({ k, label, n: inTab.filter(g => photoFilter(g, k)).length })).filter(x => x.n || f.photo === x.k);
+      const groups = new Map(inTab.map(g => [g.id, photoGroups(g.id, A.repo.data)]));
+      const photo = PHOTO_FILTERS.map(([k, label]) => ({ k, label, n: inTab.filter(g => hasPhotoKind(groups.get(g.id), k)).length }));
       const vibes = allTags(A.repo.data).slice(0, 24).filter(({ tag, count }) => count || f.tag === tag);
       const needs = (tab.key === 'owned' || tab.key === 'arriving') ? Object.entries(GAPS).filter(([k]) => FEATURES.photos || k !== 'photo').filter(([k]) => gapCounts[k] || f.gap === k) : [];
       if (inTab.length < 2 && !f.photo && !f.tag && f.gap === 'all') return '';
-      return `${photo.length > 1 || vibes.length ? `<div class="chips scroll" role="group" aria-label="More filters">
-        ${photo.length > 1 || f.photo ? photo.map(x => `<button type="button" class="chip small-chip" data-action="closet-photo" data-key="${x.k}" aria-pressed="${f.photo === x.k}">${x.label} <span class="count">${x.n}</span></button>`).join('') : ''}
+      // Photos: always there once the closet has pieces, so it's findable even before any photo is in.
+      return `<label class="photo-filter row gap8"><span class="small">Photos</span><select data-change="closet-photo-select" aria-label="Filter by photos" data-testid="photo-filter">
+        <option value="">All pieces</option>${photo.map(x => `<option value="${x.k}" ${f.photo === x.k ? 'selected' : ''}>${esc(x.label)} (${x.n})</option>`).join('')}</select></label>
+      ${vibes.length ? `<div class="chips scroll" role="group" aria-label="Vibes">
         ${vibes.map(({ tag, count }) => `<button type="button" class="chip small-chip vibe" data-action="closet-tag" data-key="${esc(tag)}" aria-pressed="${f.tag === tag}">${esc(tag)} <span class="count">${count}</span></button>`).join('')}
       </div>` : ''}
       ${needs.length ? `<div class="chips" role="group" aria-label="What it needs">${needs.map(([k, label]) => `<button type="button" class="chip small-chip" data-action="closet-gap" data-key="${k}" aria-pressed="${f.gap === k}">${esc(label)} <span class="count">${gapCounts[k]}</span></button>`).join('')}</div>` : ''}`;
@@ -119,6 +116,7 @@ actions['closet-group'] = el => { A.closet.group = el.dataset.key; render(); };
 actions['closet-gap'] = el => { A.closet.gap = A.closet.gap === el.dataset.key ? 'all' : el.dataset.key; render(); };
 actions['closet-clear'] = () => { A.closet = { ...A.closet, group: 'all', gap: 'all', q: '', photo: '', tag: '' }; render(); };
 actions['closet-photo'] = el => { A.closet.photo = A.closet.photo === el.dataset.key ? '' : el.dataset.key; render(); };
+changes['closet-photo-select'] = el => { A.closet.photo = el.value; render(); };
 actions['closet-tag'] = el => { A.closet.tag = A.closet.tag === el.dataset.key ? '' : el.dataset.key; render(); };
 actions['closet-by-tag'] = el => { A.closet = { ...A.closet, tab: 'owned', group: 'all', gap: 'all', q: '', photo: '', tag: el.dataset.tag }; location.hash = '#closet'; };
 actions['open-next'] = () => { const n = nextToDo(); if (n) location.hash = `#g-${n.g.catalogue_id}`; };
