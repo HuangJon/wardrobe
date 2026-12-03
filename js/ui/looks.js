@@ -95,7 +95,16 @@ export function lookScreen(lookId) {
       <div class="scores two">${SCORES.map(([k, label]) => `<label class="f"><span>${label}</span><select id="lsc-${k}" data-change="look-score" data-id="${o.id}" data-k="${k}"><option value="">–</option>${Array.from({ length: 10 }, (_, i) => `<option value="${i + 1}" ${ev[k] === i + 1 ? 'selected' : ''}>${i + 1}</option>`).join('')}</select></label>`).join('')}</div>
       <p class="tiny muted">Kept apart on purpose. “How it really fits” only after wearing it; renders are scored on their study.</p>
     </section>
+    ${studiesOf(o)}
     ${o.notes ? `<p class="small">${esc(o.notes)}</p>` : ''}`;
+}
+
+/** The studies made from this look, newest first, with whether a reply came back. */
+function studiesOf(o) {
+  const list = d().studies.filter(s => !s.deleted && s.snapshot?.outfit_id === o.id).sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)));
+  if (!list.length) return '';
+  const replied = new Set(d().handoffs.filter(h => !h.deleted).map(h => h.study_id));
+  return `<section class="stack" aria-labelledby="lst"><h2 id="lst">Studies of this look</h2><div class="panel list" data-testid="look-studies">${list.map(s => `<a class="tap" href="#st-${esc(s.study_code)}"><span class="grow"><b class="block">${esc(s.study_code)}</b><span class="tiny muted">${esc((s.question || '').slice(0, 80))}${(s.question || '').length > 80 ? '…' : ''}</span></span>${replied.has(s.id) ? '' : '<span class="pill">No reply yet</span>'}${svg(ICON.next)}</a>`).join('')}</div></section>`;
 }
 
 changes['look-score'] = el => {

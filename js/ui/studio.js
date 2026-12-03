@@ -25,7 +25,10 @@ const slug = s => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, 
 export function studioScreen() {
   const studies = A.repo.data.studies.filter(s => !s.deleted).sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)));
   const owned = overviewPieces(A.repo.data);
+  const replied = new Set(A.repo.data.handoffs.filter(h => !h.deleted).map(h => h.study_id));
+  const waiting = studies.filter(s => !replied.has(s.id));
   return `<header class="screen-head"><div><span class="label">Studies with ChatGPT and Claude</span><h1>Studio</h1></div></header>
+    ${waiting.length ? `<section class="panel pad stack" data-testid="waiting"><h2>Waiting for a reply</h2>${waiting.slice(0, 3).map(s => `<div class="row gap8 wait-row"><a class="grow small" href="#st-${esc(s.study_code)}"><b class="block">${esc(s.study_code)}</b><span class="muted">${esc((s.question || '').slice(0, 60))}${(s.question || '').length > 60 ? '…' : ''}</span></a><button type="button" class="btn small" data-action="open-import-reply" data-study="${esc(s.study_code)}">Paste the reply</button></div>`).join('')}</section>` : ''}
     <section class="panel pad stack">
       <h2>Whole-wardrobe overview</h2>
       <p class="small">The cheap first pass. Every piece goes into the written brief with its measurements; photos go on a few labelled sheets. Paste it into ChatGPT, then paste its reply back here.</p>
@@ -47,7 +50,7 @@ export function studioScreen() {
       const obs = A.repo.data.observations.filter(o => o.study_id === s.id && !o.deleted && o.review_state === 'unreviewed').length;
       return `<a class="tap" href="#st-${esc(s.study_code)}"><span class="grow"><b class="block">${esc(s.study_code)} · ${s.mode === 'overview' ? 'Whole wardrobe' : 'Focused'}</b>
         <span class="tiny muted">${esc((s.question || '').slice(0, 90))}${(s.question || '').length > 90 ? '…' : ''}</span></span>
-        ${obs ? `<span class="pill warn">${obs} to review</span>` : ''}${svg(ICON.next)}</a>`;
+        ${obs ? `<span class="pill warn">${obs} to review</span>` : replied.has(s.id) ? '' : '<span class="pill">No reply yet</span>'}${svg(ICON.next)}</a>`;
     }).join('')}</div></section>` : ''}`;
 }
 
@@ -171,8 +174,8 @@ export function drawReady() {
           <div class="row wrap gap8">${canShare ? '<button type="button" class="btn" data-action="share-files">Share to ${who}…</button>' : ''}
             <button type="button" class="btn" data-action="download-files" ${f.files.length ? '' : 'disabled'}>Download all (.zip)</button></div>
           <p class="tiny muted">Tap an image to save it on its own.</p></li>
-        <li><b>When ${who} replies,</b> paste the whole reply back here.
-          <button type="button" class="btn" data-action="open-import-reply" data-study="${esc(f.code || '')}">Paste the reply</button></li>
+        <li><b>When ${who} replies,</b> paste the whole reply back here. You can close this; the study waits at the top of Studio.
+          <div class="row wrap gap8"><button type="button" class="btn" data-action="open-import-reply" data-study="${esc(f.code || '')}">Paste the reply</button></div></li>
       </ol>
     </div></div>`);
 }
@@ -331,7 +334,7 @@ export function studyScreen(code) {
       <span class="grow label">${esc(s.study_code)} · ${s.mode === 'overview' ? 'Whole wardrobe' : 'Focused'}</span></header>
     <div class="stack tight"><h1 class="detail-title ${s.mode === 'focused' ? 'question-title' : ''}">${s.mode === 'overview' ? 'Whole-wardrobe overview' : esc(s.question || 'Study')}</h1>
       ${s.mode === 'focused' ? `<div class="row wrap gap6">${(s.snapshot?.pieces || []).map(p => `<a class="pill" href="#g-${esc(p.catalogue_id)}">${esc(p.catalogue_id)}</a>`).join('')}${(s.snapshot?.aspirational || []).map(a => `<span class="pill">${esc(a)}</span>`).join('')}</div>${s.variable ? `<p class="small">Changing: ${esc(s.variable)}</p>` : ''}` : ''}
-      <p class="small muted">${esc(fmtDay(String(s.created_at).slice(0, 10)))} · ${(s.snapshot?.pieces || []).length} pieces · ${handoffs.length ? `${handoffs.length} repl${handoffs.length === 1 ? 'y' : 'ies'}` : 'no reply yet'}</p></div>
+      <p class="small muted">${esc(new Date(s.created_at).toLocaleDateString('en', { day: 'numeric', month: 'short', year: 'numeric' }))} · ${(s.snapshot?.pieces || []).length} pieces · ${handoffs.length ? `${handoffs.length} repl${handoffs.length === 1 ? 'y' : 'ies'}` : 'no reply yet'}</p></div>
     ${s.mode === 'overview' ? `<p class="small">${esc(s.question || '')}</p>` : ''}
     <div class="row wrap gap8"><button type="button" class="btn" data-action="study-files" data-code="${esc(s.study_code)}">Brief and images again</button>
       <button type="button" class="btn primary" data-action="open-import-reply" data-study="${esc(s.study_code)}">Paste a reply</button></div>

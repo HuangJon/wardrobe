@@ -428,6 +428,10 @@ const cbrief = await page.locator('textarea.brief').inputValue();
 if (!/Don't make images/.test(cbrief) || /Rules for renders/.test(cbrief)) await fail('The Claude brief asks for analysis, not renders');
 if (!(await dialogText()).includes('new Claude chat')) await fail('The steps name Claude');
 await page.keyboard.press('Escape');
+await dialog.waitFor({ state: 'detached' }).catch(() => {});
+await eventually(async () => /No reply yet/.test(await page.locator('[data-testid=look-studies]').innerText().catch(() => '')), 'The look lists its study, still waiting for a reply');
+await page.goto(`${url}#studio`);
+await eventually(async () => (await page.locator('[data-testid=waiting] [data-action=open-import-reply]').count()) >= 1, 'Studio puts the waiting study first, with Paste the reply');
 
 /* ---------- The data survives a reload ---------- */
 await page.goto(`${url}#g-KN-03`);

@@ -6,7 +6,7 @@ import { gapsFor, summary, GAPS } from '../core/completeness.js';
 import { STATUS_TABS, STATUSES, FEATURES } from '../config/app.js';
 import { mainPhoto } from '../core/photos.js';
 import { photoImg } from './images.js';
-import { backupDue } from './backup.js';
+import { backupDue, lastBackup } from './backup.js';
 import { matchesQuery } from '../core/search.js';
 import { allTags } from '../core/tags.js';
 import { wearBanner } from './wear.js';
@@ -82,7 +82,7 @@ export function closetScreen() {
   return `<header class="screen-head">
       <div><span class="label">${counted} pieces</span><h1>Closet</h1></div>
     </header>
-    ${backupDue() ? '<div class="notice note-row"><span>It’s been over a month since your last full backup.</span><a class="btn small" href="#settings">Back up</a></div>' : ''}
+    ${backupDue() ? `<div class="notice note-row"><span>${lastBackup() ? 'It’s been over a month since your last full backup.' : 'No full backup yet. Save one now that your pieces are in.'}</span><a class="btn small" href="#settings">Back up</a></div>` : ''}
     ${progress(data)}
     ${wearBanner()}
     <div class="seg" role="group" aria-label="Status">
@@ -109,7 +109,8 @@ export function closetScreen() {
     ${shown.length ? `<div class="cards" data-testid="cards">${shown.map(x => card(x.g, x.gaps)).join('')}</div>`
       : `<section class="panel empty"><h2>${inTab.length ? 'Nothing matches' : `Nothing ${tab.key === 'past' ? 'in the past' : `in ${esc(tab.label)}`} yet`}</h2>
         <p class="muted">${inTab.length ? 'Try another filter.' : tab.key === 'owned' ? 'Add your first piece with the + below, or import your catalogue in Settings.' : 'Pieces show here when their status is ' + esc(tab.statuses.map(s => STATUSES[s]).join(' or ')) + '.'}</p>
-        ${inTab.length ? '<button type="button" class="btn" data-action="closet-clear">Show everything</button>' : ''}</section>`}`;
+        ${inTab.length ? '<button type="button" class="btn" data-action="closet-clear">Show everything</button>' : ''}
+        ${!all.length ? '<button type="button" class="btn primary" data-action="open-import" data-kind="catalogue">Import my catalogue</button>' : ''}</section>`}`;
 }
 
 actions['closet-tab'] = el => { A.closet = { ...A.closet, tab: el.dataset.key, gap: 'all' }; render(); };

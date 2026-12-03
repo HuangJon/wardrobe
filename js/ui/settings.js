@@ -87,7 +87,7 @@ function connector() {
       : `<div class="row gap8"><input id="mcpAddress" class="grow" readonly value="${esc(address)}" aria-label="Connector address"><button type="button" class="btn small" data-action="copy-mcp">Copy</button></div>
          <p class="tiny muted">In Claude: Settings → Connectors → Add custom connector, paste this, then sign in and allow it here.</p>`}
     <div class="stack tight" data-testid="activity"><span class="flabel">Changes from Claude</span>
-      ${list.length ? list.map(a => `<div class="ref-row"><span class="grow small">${esc(a.summary)}<span class="tiny muted block">${esc(String(a.created_at || '').slice(0, 16).replace('T', ' '))}${a.undone ? ' · undone' : ''}</span></span>
+      ${list.length ? list.map(a => `<div class="ref-row"><span class="grow small">${esc(a.summary)}<span class="tiny muted block">${esc(a.created_at ? new Date(a.created_at).toLocaleString('en', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : '')}${a.undone ? ' · undone' : ''}</span></span>
         ${a.undone ? '' : `<button type="button" class="btn small" data-action="undo-activity" data-id="${a.id}">Undo</button>`}</div>`).join('') : '<p class="tiny muted">Nothing yet.</p>'}</div>
   </section>`;
 }

@@ -9,7 +9,8 @@
     "test:smoke": "node tests/e2e/smoke.e2e.js",
     "test:db": "node tests/db/rls.test.js && node tests/db/connector.test.js",
     "preview": "node tools/build-preview.mjs . preview.html",
-    "audit": "node tools/audit.mjs"
+    "audit": "node tools/audit.mjs",
+    "workflow": "node tools/workflow.mjs"
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.14.1",
