@@ -259,3 +259,26 @@ body:has(.select-bar) #toast { bottom:calc(148px + env(safe-area-inset-bottom,0p
 .more-tile { color:var(--muted) }
 .inline-icon svg { width:1em; height:1em; vertical-align:-.15em }
 .fr-actions .btn { padding-inline:6px; white-space:nowrap; font-size:.9rem }
+/* The piece's big photo: arrows, a count, and swipe */
+.hero { position:relative; touch-action:pan-y }
+.hero-arrow { position:absolute; top:50%; transform:translateY(-50%); width:44px; height:44px; border-radius:99px; border:0; background:rgba(0,0,0,.42); color:#fff; display:grid; place-items:center; cursor:pointer }
+.hero-arrow svg { width:22px; height:22px }
+.hero-arrow.prev { left:8px } .hero-arrow.next { right:8px }
+.hero-count, .hero-kind { position:absolute; bottom:10px; font-size:.75rem; padding:2px 8px; border-radius:99px; background:rgba(0,0,0,.5); color:#fff; pointer-events:none }
+.hero-count { right:10px } .hero-kind { left:10px }
+.hero .pic-hero img { -webkit-user-drag:none; user-select:none }
+/* Full-screen photo viewer */
+.lightbox { position:fixed; inset:0; z-index:60; background:#0b0b0a; color:#f4f2ee; display:grid; grid-template-rows:auto 1fr auto; padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px) }
+.lightbox[hidden] { display:none }
+html.lightbox-open, html.lightbox-open body { overflow:hidden }
+.lb-top, .lb-bottom { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:8px 12px; font-size:.85rem }
+.lb-title { opacity:.8; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+.lb-stage { position:relative; overflow:hidden; display:grid; place-items:center; touch-action:pan-y; cursor:zoom-in; min-height:0 }
+.lb-stage .lb-img { max-width:100%; max-height:100%; object-fit:contain; user-select:none; -webkit-user-drag:none; pointer-events:none }
+.lb-stage.zoomed { overflow:auto; display:block; touch-action:pan-x pan-y; cursor:zoom-out }
+.lb-stage.zoomed .lb-img { max-width:none; max-height:none; width:200%; height:auto }
+.lb-btn { min-width:44px; height:44px; border-radius:99px; border:0; background:rgba(255,255,255,.14); color:#fff; display:grid; place-items:center; cursor:pointer; font:inherit; padding:0 14px }
+.lb-btn svg { width:22px; height:22px }
+.lb-arrow { position:absolute; top:50%; transform:translateY(-50%); padding:0; background:rgba(0,0,0,.5); box-shadow:0 0 0 1px rgba(255,255,255,.25) }
+.lb-arrow.prev { left:max(8px, env(safe-area-inset-left,0px)) } .lb-arrow.next { right:max(8px, env(safe-area-inset-right,0px)) }
+.lb-hint { opacity:.6 }

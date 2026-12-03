@@ -12,14 +12,15 @@ import { unit, setUnit } from './prefs.js';
 import { openMeasureForm } from './measure-form.js';
 import { openAlterationForm } from './alteration-form.js';
 import { openGarmentForm } from './garment-form.js';
-import { pickPhotos, PRODUCT, fetchable, openLinkAdd, loadPreviews, onPreview, tilePic, openFetchReview } from './photos.js';
-import { photoImg } from './images.js';
+import { pickPhotos, PRODUCT, fetchable, openLinkAdd, loadPreviews, onPreview, tilePic, openFetchReview, openPhoto } from './photos.js';
+import { photoImg, showPhotos } from './images.js';
 import { mainPhoto, PHOTO_TYPES, VIEWS, photoGroups, PHOTO_GROUPS } from '../core/photos.js';
 import { evidenceFor, AIMS } from '../core/evidence.js';
 import { pictureHtml } from './looks.js';
 import { NOT_NEEDED } from '../core/intake.js';
 import { LOOK_STATUS, isStudyIdea } from '../core/looks.js';
 import { samePrompt } from './merge.js';
+import { openLightbox, lightboxOpen } from './lightbox.js';
 import { fitReferences, fitWords, boughtFields } from '../core/wishlist.js';
 import { wearStats } from '../core/wear.js';
 import { openLookForm } from './looks.js';
@@ -39,14 +40,14 @@ function photos(g) {
   const main = mainPhoto(g.id, links, A.repo.data.assets);
   const others = a => A.repo.data.garment_assets.filter(l => l.asset_id === a.id && l.garment_id !== g.id && !l.deleted)
     .map(l => A.repo.data.garments.find(x => x.id === l.garment_id)?.catalogue_id).filter(Boolean);
-  return `${main ? `<button type="button" class="pic-hero has-photo" data-action="open-photo" data-id="${main.id}" aria-label="Open ${esc(main.ref_id)}">${photoImg(main.object_key, `${g.catalogue_id} ${g.name}`)}</button>`
+  return `${main ? hero(g)
       : `<div class="pic-hero tone-${esc(groupOf(g.category))}">${svg(SHAPE[groupOf(g.category)])}<span class="tiny">No photo yet</span></div>`}
     ${(() => {
       const kinds = photoGroups(g.id, A.repo.data);
       const linkOf = a => items.find(x => x.a.id === a.id)?.l || {};
       return Object.entries(PHOTO_GROUPS).map(([key, def]) => [def.label, kinds[key].map(a => ({ a, l: linkOf(a) })), key]);
     })().filter(([, list]) => list.length).map(([title, list, key]) => `<div class="stack tight" data-testid="photos-${key}"><span class="flabel">${title} <span class="tiny muted">${list.length}</span></span>
-      <div class="thumbs" role="list" aria-label="${title}">${list.map(({ l, a }) => `<button type="button" class="thumb" role="listitem" data-action="open-photo" data-id="${a.id}">
+      <div class="thumbs" role="list" aria-label="${title}">${list.map(({ l, a }) => `<button type="button" class="thumb" role="listitem" data-action="${a.ingestion_state === 'ready' && a.object_key ? 'thumb-view' : 'open-photo'}" data-g="${g.id}" data-id="${a.id}">
         ${photoImg(a.thumb_key, `${a.ref_id}: ${PHOTO_TYPES[a.type] || a.type}`)}<span class="thumb-cap">${esc(a.ref_id)}${a.type === 'model' && (a.model_height_mm || a.size_shown) ? ` · ${[a.model_height_mm ? `${a.model_height_mm / 10} cm` : '', a.size_shown ? `size ${esc(a.size_shown)}` : ''].filter(Boolean).join(', ')}` : l.view ? ` · ${esc(VIEWS[l.view] || l.view)}` : ''}${others(a).length ? ` · +${others(a).length}` : ''}</span></button>`).join('')}</div></div>`).join('')}
     ${busy.length ? `<div class="stack tight refs">${busy.map(({ a }) => waitingRow(a, others)).join('')}</div>` : ''}
     ${reviewStrip(g, fetchNow)}
@@ -373,4 +374,61 @@ let stripSoon = 0;
 onPreview(id => {
   if (stripSoon || A.sheet || !document.querySelector(`[data-testid=review-strip] [data-id="${id}"]`)) return;
   stripSoon = requestAnimationFrame(() => { stripSoon = 0; render(); });
+});
+
+/* ---------- The big photo: swipe or use the arrows to go through the saved ones ---------- */
+/** Saved photos of the piece in viewing order: the main one, then on me, shop, model and the rest. */
+function heroList(g) {
+  const kinds = photoGroups(g.id, A.repo.data), main = mainPhoto(g.id, A.repo.data.garment_assets, A.repo.data.assets);
+  const all = [main, ...Object.keys(PHOTO_GROUPS).flatMap(k => kinds[k])].filter(a => a && a.ingestion_state === 'ready' && a.object_key);
+  return [...new Map(all.map(a => [a.id, a])).values()];
+}
+const heroAt = {};
+function hero(g) {
+  const list = heroList(g), n = list.length;
+  const i = Math.min(Math.max(heroAt[g.id] || 0, 0), Math.max(n - 1, 0));
+  const a = list[i];
+  if (!a) return '';
+  const near = n > 1 ? [list[(i + 1) % n], list[(i - 1 + n) % n]].filter(x => x !== a) : [];
+  return `<div class="hero" data-hero="${g.id}" data-testid="hero">
+    <button type="button" class="pic-hero has-photo" data-action="hero-open" data-id="${a.id}" aria-label="Open ${esc(a.ref_id)}, photo ${i + 1} of ${n}">${photoImg(a.object_key, `${g.catalogue_id} ${g.name}: ${PHOTO_TYPES[a.type] || a.type}`)}</button>
+    ${n > 1 ? `<button type="button" class="hero-arrow prev" data-action="hero-step" data-id="${g.id}" data-d="-1" aria-label="Previous photo">${svg('<path d="M15 5l-7 7 7 7"/>')}</button>
+      <button type="button" class="hero-arrow next" data-action="hero-step" data-id="${g.id}" data-d="1" aria-label="Next photo">${svg('<path d="M9 5l7 7-7 7"/>')}</button>
+      <span class="hero-count" data-testid="hero-count">${i + 1} / ${n}</span>
+      <span class="hero-kind">${esc(PHOTO_TYPES[a.type] || a.type)}</span>` : ''}
+    <span hidden>${near.map(x => photoImg(x.object_key, '')).join('')}</span>
+  </div>`;
+}
+/** Moves the big photo without redrawing the page, so nothing else jumps. */
+function heroStep(gid, d) {
+  const g = A.repo.data.garments.find(x => x.id === gid), n = heroList(g).length;
+  if (n < 2) return;
+  heroAt[gid] = (((heroAt[gid] || 0) + d) % n + n) % n;
+  const el = document.querySelector(`[data-hero="${gid}"]`);
+  if (!el) return;
+  el.outerHTML = hero(g);
+  showPhotos(document.querySelector(`[data-hero="${gid}"]`));
+}
+actions['hero-step'] = el => heroStep(el.dataset.id, Number(el.dataset.d));
+let swiped = false;
+/** Full screen, starting at this photo, moving through all of the piece's saved photos. */
+function viewPhotos(gid, assetId) {
+  const g = A.repo.data.garments.find(x => x.id === gid), list = heroList(g);
+  openLightbox(list, Math.max(0, list.findIndex(a => a.id === assetId)), { details: openPhoto, title: g.catalogue_id });
+}
+actions['hero-open'] = el => { if (swiped) { swiped = false; return; } viewPhotos(el.closest('[data-hero]').dataset.hero, el.dataset.id); };
+actions['thumb-view'] = el => viewPhotos(el.dataset.g, el.dataset.id);
+// Swipe: a sideways drag of 40px or more moves one photo; a tap still opens it.
+let x0 = null, y0 = null;
+document.addEventListener('pointerdown', e => { swiped = false; const h = e.target.closest?.('[data-hero]'); if (h && !e.target.closest('.hero-arrow')) { x0 = e.clientX; y0 = e.clientY; } else x0 = null; });
+document.addEventListener('pointerup', e => {
+  if (x0 == null) return;
+  const h = e.target.closest?.('[data-hero]') || document.querySelector('[data-hero]');
+  const dx = e.clientX - x0, dy = e.clientY - y0; x0 = null;
+  if (h && Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy)) { swiped = true; heroStep(h.dataset.hero, dx < 0 ? 1 : -1); }
+});
+document.addEventListener('keydown', e => {
+  if (A.sheet || lightboxOpen() || !['ArrowLeft', 'ArrowRight'].includes(e.key) || /INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName || '')) return;
+  const h = document.querySelector('[data-hero]');
+  if (h) heroStep(h.dataset.hero, e.key === 'ArrowRight' ? 1 : -1);
 });
