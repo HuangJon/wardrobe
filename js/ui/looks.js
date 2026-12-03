@@ -7,7 +7,7 @@ import { compareIds, uuid, groupOf } from '../core/ids.js';
 import { mainPhoto } from '../core/photos.js';
 import { fmtLength } from '../core/units.js';
 import { nextLookId } from '../core/handoff.js';
-import { LOOK_STATUS, ROLE_NAMES, ROLE_ORDER, lookPieces, lookReadiness, howWorn, newLookWrites, roleFor } from '../core/looks.js';
+import { LOOK_STATUS, isStudyIdea, ROLE_NAMES, ROLE_ORDER, lookPieces, lookReadiness, howWorn, newLookWrites, roleFor } from '../core/looks.js';
 import { wearWrites } from '../core/wear.js';
 import { cleanTags, allTags, sameTags } from '../core/tags.js';
 import { unit } from './prefs.js';
@@ -37,28 +37,43 @@ function pictureHtml(o, big = false) {
 }
 
 export function lookbookScreen() {
-  const f = A.looks ||= { status: 'all', tag: '' };
+  const f = A.looks ||= { status: 'all', tag: '', shelf: 'mine' };
+  f.shelf ||= 'mine';
   const all = live().sort((a, b) => compareIds(b.look_id, a.look_id));
-  const shown = all.filter(o => (f.status === 'all' || o.status === f.status) && (!f.tag || (o.tags || []).includes(f.tag)));
-  const lookTags = allTags({ outfits: all });
-  return `<header class="screen-head row between"><div><span class="label">${all.length} looks</span><h1>Lookbook</h1></div>
+  const ideas = all.filter(isStudyIdea), mine = all.filter(o => !isStudyIdea(o));
+  // Shown shelf: your choice, else whichever has looks in it.
+  const shelf = !ideas.length ? 'mine' : f.chosen ? f.shelf : mine.length ? 'mine' : 'ideas';
+  const pool = shelf === 'ideas' ? ideas : mine;
+  const shown = pool.filter(o => (shelf === 'ideas' || f.status === 'all' || o.status === f.status) && (!f.tag || (o.tags || []).includes(f.tag)));
+  const lookTags = allTags({ outfits: pool });
+  const statusChips = shelf === 'mine' && mine.length ? `<div class="chips scroll" role="group" aria-label="How far along">
+      <button type="button" class="chip small-chip" data-action="looks-status" data-key="all" aria-pressed="${f.status === 'all'}">All <span class="count">${mine.length}</span></button>
+      ${Object.entries(LOOK_STATUS).map(([k, v]) => [k, v, mine.filter(o => o.status === k).length]).filter(([k, , n]) => n || f.status === k).map(([k, v, n]) => `<button type="button" class="chip small-chip" data-action="looks-status" data-key="${k}" aria-pressed="${f.status === k}">${v} <span class="count">${n}</span></button>`).join('')}</div>` : '';
+  return `<header class="screen-head row between"><div><span class="label">${mine.length} look${mine.length === 1 ? '' : 's'}${ideas.length ? ` · ${ideas.length} idea${ideas.length === 1 ? '' : 's'}` : ''}</span><h1>Lookbook</h1></div>
       <button type="button" class="btn small" data-action="new-look">${svg(ICON.plus)} New look</button></header>
-    <div class="seg" role="group" aria-label="Kind of look">
-      <button type="button" data-action="looks-status" data-key="all" aria-pressed="${f.status === 'all'}">All</button>
-      ${Object.entries(LOOK_STATUS).map(([k, v]) => `<button type="button" data-action="looks-status" data-key="${k}" aria-pressed="${f.status === k}">${v} <span class="count">${all.filter(o => o.status === k).length}</span></button>`).join('')}
-    </div>
+    ${ideas.length ? `<div class="seg" role="group" aria-label="Whose looks">
+      <button type="button" data-action="looks-shelf" data-key="mine" aria-pressed="${shelf === 'mine'}">My looks <span class="count">${mine.length}</span></button>
+      <button type="button" data-action="looks-shelf" data-key="ideas" aria-pressed="${shelf === 'ideas'}">Study ideas <span class="count">${ideas.length}</span></button></div>` : ''}
+    ${shelf === 'ideas' ? '<p class="small muted">Suggested by ChatGPT or Claude in your studies. Open one and tap “I’ll try this” to move it to My looks.</p>' : statusChips}
     ${lookTags.length ? `<div class="chips scroll" role="group" aria-label="Vibes">${lookTags.map(({ tag, count }) => `<button type="button" class="chip small-chip vibe" data-action="looks-tag" data-key="${esc(tag)}" aria-pressed="${f.tag === tag}">${esc(tag)} <span class="count">${count}</span></button>`).join('')}</div>` : ''}
     ${shown.length ? `<div class="cards" data-testid="looks">${shown.map(o => {
       const r = lookReadiness(lookPieces(o, d()));
       return `<a class="card" href="#look-${esc(o.look_id)}" data-testid="look-card">${pictureHtml(o)}
-        <div class="card-text"><b class="card-name">${esc(o.name)}</b><span class="tiny muted">${esc(o.look_id)} · ${esc(LOOK_STATUS[o.status])}</span></div>
+        <div class="card-text"><b class="card-name">${esc(o.name)}</b><span class="tiny muted">${esc(o.look_id)} · ${esc(shelf === 'ideas' ? fromStudy(o) : LOOK_STATUS[o.status])}</span></div>
         ${r.blockers.length ? `<div class="badges">${r.blockers.map(b => `<span class="pill">${esc(b)}</span>`).join('')}</div>` : ''}</a>`;
     }).join('')}</div>`
-      : `<section class="panel empty"><h2>${all.length ? 'Nothing here' : 'No looks yet'}</h2><p class="muted">${all.length ? 'Try another filter.' : 'Make one from pieces you own with “New look”, or save an outfit idea from a study.'}</p></section>`}`;
+      : `<section class="panel empty"><h2>${pool.length ? 'Nothing here' : 'No looks yet'}</h2><p class="muted">${pool.length ? 'Try another filter.' : ideas.length ? 'Your own looks go here. Make one with “New look”, or move a study idea here with “I’ll try this”.' : 'Make one from pieces you own with “New look”. Ideas from studies get their own shelf.'}</p></section>`}`;
 }
+/** "From ST-20261202-01", the study a suggested look came from. */
+function fromStudy(o) {
+  const h = d().handoffs.find(x => x.id === o.handoff_id);
+  const st = h?.study_id && d().studies.find(x => x.id === h.study_id);
+  return st ? `from ${st.study_code}` : 'from a study';
+}
+actions['looks-shelf'] = el => { A.looks.shelf = el.dataset.key; A.looks.chosen = true; A.looks.status = 'all'; A.looks.tag = ''; render(); };
 actions['looks-status'] = el => { A.looks.status = el.dataset.key; render(); };
 actions['looks-tag'] = el => { A.looks.tag = A.looks.tag === el.dataset.key ? '' : el.dataset.key; render(); };
-actions['looks-by-tag'] = el => { A.looks = { status: 'all', tag: el.dataset.tag }; location.hash = '#looks'; };
+actions['looks-by-tag'] = el => { const o = d().outfits.find(x => x.look_id === location.hash.slice(6)); A.looks = { status: 'all', tag: el.dataset.tag, shelf: o && isStudyIdea(o) ? 'ideas' : 'mine' }; location.hash = '#looks'; };
 
 const SCORES = [['aesthetic', 'How it looks'], ['physical_fit', 'How it really fits']];
 export function lookScreen(lookId) {
@@ -76,6 +91,7 @@ export function lookScreen(lookId) {
       ${o.occasion ? `<p class="small muted">${esc(o.occasion)}</p>` : ''}
       ${(o.tags || []).length ? `<div class="row wrap gap6">${o.tags.map(t => `<button type="button" class="chip small-chip vibe" data-action="looks-by-tag" data-tag="${esc(t)}">${esc(t)}</button>`).join('')}</div>` : ''}
       <p class="small" data-testid="look-wears">${wears.length ? `Worn ${wears.length} time${wears.length === 1 ? '' : 's'} · last ${esc(fmtDate(wears[0].worn_on))}` : 'Not worn yet.'}</p></div>
+    ${isStudyIdea(o) ? `<div class="notice note-row" data-testid="idea-banner"><span>An idea ${esc(fromStudy(o))}. It isn’t in My looks until you choose it.</span><button type="button" class="btn small" data-action="look-adopt" data-id="${o.id}">I’ll try this</button></div>` : ''}
     <div class="row wrap gap8">
       ${r.wearable ? `<button type="button" class="btn primary" data-action="look-worn" data-id="${o.id}" ${wornToday ? 'disabled' : ''}>${wornToday ? 'Logged as worn today' : 'I’m wearing this today'}</button>` : `<p class="small nudge">Can’t wear it as is yet: ${esc(r.blockers.join(', '))}.</p>`}
       <button type="button" class="btn" data-action="study-from-outfit" data-id="${o.id}">Study this look</button>
@@ -112,6 +128,12 @@ changes['look-score'] = el => {
   const ev = d().evaluations.find(e => e.outfit_id === el.dataset.id && !e.deleted);
   send(ev ? A.repo.apply({ update: [{ table: 'evaluations', id: ev.id, revision: ev.revision, fields: { [el.dataset.k]: value, rated_on: today() } }] })
     : A.repo.apply({ insert: { evaluations: [{ id: uuid(), outfit_id: el.dataset.id, [el.dataset.k]: value, rated_on: today() }] } }));
+};
+actions['look-adopt'] = async el => {
+  const o = d().outfits.find(x => x.id === el.dataset.id);
+  try { await A.repo.apply({ update: [{ table: 'outfits', id: o.id, revision: o.revision, fields: { status: 'to_try' } }] }); } catch { failed('That didn’t save. Check your connection and try again.'); return; }
+  render();
+  toast(`${o.look_id} is in My looks, marked To try`);
 };
 actions['look-worn'] = async el => {
   const o = d().outfits.find(x => x.id === el.dataset.id);

@@ -72,7 +72,7 @@ const variant = (f, i) => { const p = join(dir, `${i}-${f.split('/').pop()}`); w
 // The Closet and a piece
 await stop('01-closet');
 await page.goto(`${url}#g-TE-01`); await stop('02-piece-no-photo');
-await choose(page.locator('[data-action=pick-photos]').last(), [variant(TEE, 1)]);
+await choose(page.locator('[data-testid=add-photos] [data-action=pick-photos]'), [variant(TEE, 1)]);
 await dialog.locator('[data-testid=new-photo]').first().waitFor(); await stop('03-add-photos');
 await save(); await page.locator('.pic-hero img').waitFor({ timeout: 15000 }); await stop('04-piece-with-photo');
 await page.locator('.thumb').first().click(); await dialog.waitFor(); await stop('05-photo'); await closeAll();
@@ -80,7 +80,7 @@ await page.locator('[data-action=add-measure]').last().click(); await dialog.wai
 await page.locator('[data-action=edit-garment]').click(); await dialog.waitFor(); await stop('07-piece-form'); await closeAll();
 await page.locator('[data-action=add-alteration]').click(); await dialog.waitFor(); await stop('08-change-form'); await closeAll();
 await page.goto(`${url}#g-TR-01`);
-await choose(page.locator('[data-action=pick-photos]').last(), [variant(TROUSERS, 2)]); await dialog.locator('[data-testid=new-photo]').first().waitFor(); await save();
+await choose(page.locator('[data-testid=add-photos] [data-action=pick-photos]'), [variant(TROUSERS, 2)]); await dialog.locator('[data-testid=new-photo]').first().waitFor(); await save();
 await page.locator('.pic-hero img').waitFor({ timeout: 15000 });
 
 // Adding things

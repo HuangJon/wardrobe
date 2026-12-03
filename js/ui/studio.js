@@ -239,10 +239,11 @@ function drawReply() {
       ${p?.already ? `<div class="notice">This reply was already imported as ${esc(p.already)}. Nothing new to add.</div>` : ''}
       ${p && p.errors.length ? `<div class="notice" role="alert">${p.errors.map(esc).join('<br>')}</div>` : ''}
       ${can ? `<div class="panel pad stack tight" data-testid="reply-preview"><b>${esc(s.code)}${s.study ? ` · for ${esc(s.study)}` : ''} · from ${esc(s.author === 'chatgpt' ? 'ChatGPT' : s.author === 'claude' ? 'Claude' : 'you')}</b>
-        <span class="small">Adds ${esc(parts.join(', '))}.</span>
-        <span class="tiny muted">Findings arrive as “to review” until you agree. Outfit ideas are concepts, never wears. Suggested changes are a to-do list; nothing about your pieces changes by itself. No piece is ever created from a reply.</span>
+        ${parts.length ? `<span class="small">Adds ${esc(parts.join(', '))}.</span>` : ''}
+        <span class="tiny muted">Findings arrive as “to review” until you agree. Outfit ideas go to Study ideas in the Lookbook, never counted as wears. Suggested changes are a to-do list; nothing about your pieces changes by itself. No piece is ever created from a reply.</span>
         ${p.writes.insert.observations.length ? `<details><summary class="small">Findings</summary><ul class="plain">${p.writes.insert.observations.map(o => `<li>${esc(o.text)} <span class="tiny muted">(${esc(o.evidence_type.replace(/_/g, ' '))})</span></li>`).join('')}</ul></details>` : ''}
         ${p.writes.insert.outfits.length ? `<details><summary class="small">Outfit ideas</summary><ul class="plain">${p.writes.insert.outfits.map(o => `<li><b>${esc(o.look_id)}</b> ${esc(o.name)}: ${esc(p.writes.insert.outfit_items.filter(i => i.outfit_id === o.id).map(i => i.garment_id ? A.repo.data.garments.find(g => g.id === i.garment_id)?.catalogue_id : i.aspirational).join(' + '))}</li>`).join('')}</ul></details>` : ''}
+        ${s.kept?.length ? s.kept.map(k => `<span class="small">${esc(k)}</span>`).join('') : ''}
         ${s.limitations?.length ? `<details><summary class="small">What it says it couldn’t judge</summary><ul class="plain">${s.limitations.map(l => `<li>${esc(l)}</li>`).join('')}</ul></details>` : ''}
       </div>` : ''}
       ${can && (p.pending.length || p.writes.insert.study_variants.length) ? rendersBlock(p) : ''}

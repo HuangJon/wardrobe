@@ -3,6 +3,8 @@ import { groupOfId } from './ids.js';
 import { METHODS } from './measure.js';
 
 export const LOOK_STATUS = { concept: 'Idea', to_try: 'To try', real: 'Worn' };
+/** A look a study suggested that you haven't taken on yet. Marking it "To try" or wearing it makes it yours. */
+export const isStudyIdea = o => Boolean(o.handoff_id) && o.status === 'concept';
 export const ROLE_ORDER = ['headwear', 'base', 'mid', 'outer', 'trousers', 'footwear', 'bag', 'accessory'];
 export const ROLE_NAMES = { headwear: 'Headwear', base: 'Base layer', mid: 'Mid layer', outer: 'Outer layer', trousers: 'Bottoms', footwear: 'Shoes', bag: 'Bag', accessory: 'Accessory' };
 const ROLE_FOR_GROUP = { tops: 'base', outer: 'outer', bottoms: 'trousers', shoes: 'footwear', bags: 'bag', acc: 'accessory' };

@@ -375,10 +375,11 @@ actions['fetch-photo'] = async el => {
   const a = A.repo.data.assets.find(x => x.id === el.dataset.id);
   if (!a) return;
   el.disabled = true; el.textContent = 'Fetching…';
-  try { await fetchFromLink(a); render(); toast(`${a.ref_id} added`); } catch (e) { el.disabled = false; el.textContent = 'Fetch the photo'; failed(e.reason || 'The photo couldn’t be fetched.'); }
+  try { await fetchFromLink(a); render(); toast(`${a.ref_id} added`); } catch (e) { el.disabled = false; el.textContent = 'Fetch'; failed(e.reason || 'The photo couldn’t be fetched.'); }
 };
 actions['fetch-all-photos'] = async el => {
-  const list = A.repo.data.assets.filter(fetchable);
+  const only = el.dataset.ids ? new Set(el.dataset.ids.split(',')) : null;
+  const list = A.repo.data.assets.filter(a => fetchable(a) && (!only || only.has(a.id)));
   el.disabled = true;
   let done = 0; const left = [];
   for (const [i, a] of list.entries()) {

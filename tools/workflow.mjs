@@ -147,6 +147,11 @@ await step("log today's outfit", async () => {
   await dialog.locator('[data-action=outfit-save]').click(); await dialog.waitFor({ state: 'detached' });
   await wait(500); await shot('closet-after-wear');
 });
+await step('a piece with a link to save by hand, light and dark', async () => {
+  await page.goto(`${url}#g-TR-01`); await page.locator('[data-testid=photo-links]').waitFor(); await shot('piece-TR-01-links');
+  await page.emulateMedia({ colorScheme: 'dark' }); await shot('piece-TR-01-links-dark');
+  await page.goto(`${url}#looks`); await shot('looks-dark'); await page.emulateMedia({ colorScheme: 'light' });
+});
 await step('settings overview', async () => { await page.goto(`${url}#settings`); await wait(500); await shot('settings'); });
 
 writeFileSync(join(out, 'notes.txt'), notes.join('\n'));

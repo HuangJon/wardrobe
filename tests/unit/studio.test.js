@@ -125,3 +125,20 @@ test('the reply format names the study and lists the allowed values', () => {
   assert.match(t, /high_point_shoulder/);
   assert.match(t, /proposals are suggestions only/);
 });
+
+test('an idea with exactly the studied look’s pieces stays with that look; a different one becomes a study idea', () => {
+  const d = data();
+  const [te, tr] = ['TE-01', 'TR-01'].map(id => d.garments.find(g => g.catalogue_id === id));
+  d.outfits.push({ id: 'o1', look_id: 'LOOK-001', name: 'Mine', status: 'to_try' });
+  d.outfit_items.push({ id: 'i1', outfit_id: 'o1', garment_id: te.id, role: 'base' }, { id: 'i2', outfit_id: 'o1', garment_id: tr.id, role: 'trousers' });
+  d.studies.push({ id: 's1', study_code: 'ST-20261202-01', snapshot: { outfit_id: 'o1' } });
+  const h = { schema_version: 1, handoff_id: 'HO-20261202-01', author: 'chatgpt', study_id: 'ST-20261202-01',
+    outfit_drafts: [{ client_id: 'v-a', name: 'Same, tucked', items: [{ id: 'TR-01' }, { id: 'TE-01' }] }, { client_id: 'v-b', name: 'Swap the tee', items: [{ id: 'TR-01' }, { id: 'TE-02' }] }],
+    variants: [{ client_id: 'v-a', label: 'A' }, { client_id: 'v-b', label: 'B' }] };
+  const plan = planHandoff(h, d, { sha: 'b'.repeat(64), today: '2026-12-02' });
+  assert.deepEqual(plan.writes.insert.outfits.map(o => o.name), ['Swap the tee'], 'only the different idea becomes a new look');
+  assert.match(plan.summary.kept[0], /Same, tucked uses the same pieces as LOOK-001/);
+  const [a, b] = plan.writes.insert.study_variants;
+  assert.equal(a.outfit_id, 'o1', 'variant A points at the look that was studied');
+  assert.equal(b.outfit_id, plan.writes.insert.outfits[0].id);
+});

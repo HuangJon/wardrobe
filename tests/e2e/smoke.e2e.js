@@ -174,7 +174,7 @@ await page.goto(`${url}#g-TR-01`);
 await page.getByRole('heading', { name: 'Wide pleated trousers' }).waitFor();
 {
   // New data arriving while the picker is open redraws the page; the choice must survive it.
-  const [fc] = await Promise.all([page.waitForEvent('filechooser'), page.locator('[data-action=pick-photos]').last().click()]);
+  const [fc] = await Promise.all([page.waitForEvent('filechooser'), page.locator('[data-testid=add-photos] [data-action=pick-photos]').click()]);
   await page.evaluate(() => window.dispatchEvent(new HashChangeEvent('hashchange')));
   await page.getByRole('heading', { name: 'Wide pleated trousers' }).waitFor();
   await fc.setFiles([TROUSERS, TEE]);
@@ -212,7 +212,7 @@ await page.keyboard.press('Escape');
 await dialog.waitFor({ state: 'detached' });
 await page.goto(`${url}#g-TR-02`);
 await page.getByRole('heading', { name: 'Extra-wide gabardine trousers' }).waitFor();
-await choose(page.locator('[data-action=pick-photos]').last(), TROUSERS);
+await choose(page.locator('[data-testid=add-photos] [data-action=pick-photos]'), TROUSERS);
 await dialog.waitFor();
 await eventually(async () => (await dialogText()).includes('Already stored as REF-0003'), 'The same file is recognised', 15);
 await save();
@@ -224,7 +224,7 @@ await save();
 await eventually(async () => (await thumbs.count()) === 2 && !(await page.locator('.ref-row').count()), 'REF-0002 now has its file');
 
 // A file this browser can't open is explained, not stored.
-await choose(page.locator('[data-action=pick-photos]').last(), { name: 'IMG_0001.HEIC', mimeType: 'image/heic', buffer: Buffer.from('not really a photo') });
+await choose(page.locator('[data-testid=add-photos] [data-action=pick-photos]'), { name: 'IMG_0001.HEIC', mimeType: 'image/heic', buffer: Buffer.from('not really a photo') });
 await eventually(async () => (await dialogText()).includes('HEIC'), 'A HEIC the browser can’t open is explained');
 await page.keyboard.press('Escape');
 
@@ -383,6 +383,15 @@ await shot('item-worn');
 await page.locator('nav a[href="#looks"]').click();
 await page.locator('[data-testid=look-card]').first().waitFor();
 await shot('looks');
+// Ideas from studies have their own shelf; the one that repeated the studied look's pieces stayed with it.
+if (await page.locator('[data-action=looks-shelf][data-key=ideas]').getAttribute('aria-pressed') !== 'true') await fail('With no looks of your own yet, the Lookbook opens on Study ideas');
+if (!(await page.locator('[data-testid=look-card]').first().innerText()).includes('from ST-')) await fail('A study idea says which study it came from');
+await page.locator('[data-testid=look-card]').first().click();
+await page.locator('[data-testid=idea-banner] [data-action=look-adopt]').click();
+await eventually(async () => !(await page.locator('[data-testid=idea-banner]').count()), 'I’ll try this takes it out of ideas');
+await page.locator('nav a[href="#looks"]').click();
+await eventually(async () => (await page.locator('[data-action=looks-status][data-key=to_try]').count()) === 1, 'It is now in My looks, marked To try');
+await page.locator('[data-action=looks-shelf][data-key=mine]').click().catch(() => {});
 await page.locator('[data-action=new-look]').click();
 await dialog.waitFor();
 await page.locator('#lookName').fill('Test look');
@@ -496,6 +505,11 @@ await page.locator('[data-action=closet-tag][data-key=rockstar]').click();
   await page.locator('#importFile').setInputFiles({ name: 'links.csv', mimeType: 'text/csv', buffer: Buffer.from('Reference ID,Garment IDs,Type,Path or URL,View\nREF-0090,DN-01,Product photo,https://cdn.shopify.com/s/files/made-up/jeans.png,Front\nREF-0091,DN-01,Product photo,https://example.com/not-shopify.jpg,Back\n') });
   await dialog.locator('[data-testid=dry-run]').waitFor();
   await save();
+  await page.goto(`${url}#g-DN-01`);
+  await eventually(async () => /2 photo links waiting/.test(await page.locator('[data-testid=links-waiting]').innerText().catch(() => '')), 'The piece says two links wait, in one line near its photos');
+  if (!(await page.locator('[data-testid=links-waiting] [data-action=fetch-all-photos]').innerText()).includes('Fetch it')) await fail('The line offers to fetch the one it can');
+  if ((await page.locator('[data-testid=photo-links] .ref-row').count()) !== 2) await fail('Photo links lists both links below the facts');
+  if (!(await page.locator('[data-testid=photo-links]').innerText()).includes('Open the shop’s image')) await fail('A shop image link reads as words, not an address');
   await page.goto(`${url}#settings`);
   await eventually(async () => /1 photo link waiting/.test(await page.locator('[data-testid=fetch-count]').innerText()), 'Settings counts the link it can fetch');
   if (!(await page.locator('main, #app').first().innerText()).includes('1 other link')) await fail('Settings says one link has to be saved by hand');
@@ -504,7 +518,7 @@ await page.locator('[data-action=closet-tag][data-key=rockstar]').click();
   await page.goto(`${url}#g-DN-01`);
   await eventually(async () => (await page.locator('[data-testid=photos-product] .thumb').count()) === 1, 'The fetched photo is on DN-01 as a product photo', 20);
   const manualRow = page.locator('.ref-row', { hasText: 'REF-0091' });
-  if (!(await manualRow.count()) || (await manualRow.locator('[data-action=fetch-photo]').count()) || !(await manualRow.innerText()).includes('Open the photo')) await fail('The other link waits with Open the photo, and no fetch button');
+  if (!(await manualRow.count()) || (await manualRow.locator('[data-action=fetch-photo]').count()) || !(await manualRow.innerText()).includes('Open on example.com')) await fail('The other link waits with Open on example.com, and no fetch button');
   await shot('product-photos');
 }
 

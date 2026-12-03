@@ -79,7 +79,7 @@ export function nextLookId(outfits) {
  * Returns { errors, warnings, already, summary, writes, pending }. Nothing is saved here.
  */
 export function planHandoff(h, data, { sha, today }) {
-  const errors = [], warnings = [];
+  const errors = [], warnings = [], kept = [];
   const empty = { errors, warnings, already: null, summary: {}, writes: { insert: {} }, pending: [] };
   if (!h || typeof h !== 'object' || Array.isArray(h)) { errors.push('That isn’t a handoff.'); return empty; }
   if (h.schema_version !== SCHEMA_VERSION) { errors.push(`This handoff says schema_version ${JSON.stringify(h.schema_version ?? null)}; the app reads version ${SCHEMA_VERSION}. Ask for it in the format from the brief.`); return empty; }
@@ -116,9 +116,18 @@ export function planHandoff(h, data, { sha, today }) {
   // Outfit drafts become concept looks. Unknown IDs are flagged and kept as a note to check.
   const lookIds = [...data.outfits];
   const draftOutfit = new Map();
+  // A study of a look often sends that same look back as a styling variant: keep it with the look, don't copy it.
+  const studied = study?.snapshot?.outfit_id ? data.outfits.find(o => o.id === study.snapshot.outfit_id && !o.deleted) : null;
+  const pieceSet = list => [...new Set(list)].sort().join('|');
+  const studiedSet = studied ? pieceSet(data.outfit_items.filter(x => x.outfit_id === studied.id && !x.deleted).map(x => x.garment_id || `?${x.aspirational}`)) : null;
   for (const [i, d] of (Array.isArray(h.outfit_drafts) ? h.outfit_drafts : []).entries()) {
     const items = Array.isArray(d?.items) ? d.items : [];
     if (!items.length) { warnings.push(`Outfit idea ${i + 1} has no pieces; left out.`); continue; }
+    if (studied && items.every(it => it?.id != null && known(it.id)) && pieceSet(items.map(it => garmentsById.get(known(it.id)).id)) === studiedSet) {
+      draftOutfit.set(str(d.client_id, 60) || `draft-${i + 1}`, studied.id);
+      kept.push(`${str(d.name, 80) || `Idea ${i + 1}`} uses the same pieces as ${studied.look_id}, so it stays with that look.`);
+      continue;
+    }
     const look_id = nextLookId(lookIds);
     const outfitId = uuid();
     lookIds.push({ look_id });
@@ -168,7 +177,7 @@ export function planHandoff(h, data, { sha, today }) {
     code, study: study?.study_code || null, author,
     observations: writes.insert.observations.length, outfits: writes.insert.outfits.length,
     variants: writes.insert.study_variants.length, suggestions: writes.insert.suggestions.length,
-    limitations, pending: pending.length,
+    limitations, pending: pending.length, kept,
   };
   if (!summary.observations && !summary.outfits && !summary.variants && !summary.suggestions) errors.push('This handoff has nothing the app can import.');
   return { errors, warnings, already: null, summary, writes, pending };
