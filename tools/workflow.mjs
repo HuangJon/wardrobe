@@ -32,7 +32,8 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
 const choose = async (button, files) => { const [fc] = await Promise.all([page.waitForEvent('filechooser'), button.click()]); await fc.setFiles(files); };
 const notes = [];
 let n = 0;
-const shot = async name => { n += 1; await wait(300); await page.screenshot({ path: join(out, `${String(n).padStart(2, '0')}-${name}.png`), fullPage: !(await dialog.count()) }); };
+const texts = [];
+const shot = async name => { n += 1; await wait(300); texts.push(`## ${name}\n${(await ((await dialog.count()) ? dialog : page.locator('body')).innerText()).replace(/\n{2,}/g, '\n')}`); await page.screenshot({ path: join(out, `${String(n).padStart(2, '0')}-${name}.png`), fullPage: !(await dialog.count()) }); };
 async function step(name, fn) {
   try { await fn(); console.log(`✓ ${name}`); } catch (e) { notes.push(`${name}: ${e.message.split('\n')[0]}`); console.log(`✗ ${name}: ${e.message.split('\n')[0]}`); await shot(`FAILED-${name.replace(/\W+/g, '-')}`).catch(() => {}); for (let i = 0; i < 4 && await dialog.count(); i += 1) await page.keyboard.press('Escape'); }
   if (errors.length) { notes.push(`${name}: page error ${errors.join(' / ')}`); errors.length = 0; }
@@ -155,5 +156,6 @@ await step('a piece with a link to save by hand, light and dark', async () => {
 await step('settings overview', async () => { await page.goto(`${url}#settings`); await wait(500); await shot('settings'); });
 
 writeFileSync(join(out, 'notes.txt'), notes.join('\n'));
+writeFileSync(join(out, 'text.md'), texts.join('\n\n'));
 console.log(`\nNotes:\n${notes.join('\n')}`);
 await browser.close();

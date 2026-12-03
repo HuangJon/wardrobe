@@ -218,7 +218,7 @@ function drawPhoto() {
       <dl class="facts">
         <div><dt>Reference</dt><dd>${esc(a.ref_id || '–')}</dd></div>
         <div><dt>Kind</dt><dd><select id="phType" data-change="ph-type" aria-label="Kind of photo">${Object.entries(PHOTO_TYPES).map(([k, v]) => `<option value="${k}" ${k === a.type ? 'selected' : ''}>${esc(v)}</option>`).join('')}</select></dd></div>
-        ${a.captured_on ? `<div><dt>Taken</dt><dd>${esc(a.captured_on)}</dd></div>` : ''}
+        ${a.captured_on ? `<div><dt>Taken on</dt><dd>${esc(a.captured_on)}</dd></div>` : ''}
         ${a.type === 'model' ? `<div><dt>Model height</dt><dd><input id="phModelH" class="mini-input" inputmode="numeric" value="${a.model_height_mm ? a.model_height_mm / 10 : ''}" placeholder="cm" data-change="ph-model-h" aria-label="Model height in cm"></dd></div>
           <div><dt>Size shown</dt><dd><input id="phSize" class="mini-input" maxlength="30" value="${esc(a.size_shown || '')}" placeholder="IT48" data-change="ph-size" aria-label="Size the model wears"></dd></div>
           <div><dt>Same item?</dt><dd><select id="phMatch" data-change="ph-match" aria-label="Is it the exact item"><option value="">Not sure</option>${Object.entries(MATCH).map(([k, v]) => `<option value="${k}" ${a.match === k ? 'selected' : ''}>${v}</option>`).join('')}</select></dd></div>` : ''}

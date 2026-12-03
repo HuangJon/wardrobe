@@ -36,11 +36,11 @@ export function lookReadiness(pieces) {
   return { ...n, wearable: pieces.length > 0 && !blockers.length, blockers };
 }
 
-/** "tucked · hem 61 cm, from the high point of the shoulder (simulated)" */
+/** "tucked · hem 61 cm, from the high point of the shoulder (planned, not real yet)" */
 export function howWorn(item, fmt) {
   const bits = [];
   if (item.styling) bits.push(item.styling);
-  if (Number.isInteger(item.simulated_length_mm)) bits.push(`length ${fmt(item.simulated_length_mm)}${METHODS[item.simulated_method] ? `, ${METHODS[item.simulated_method].toLowerCase()}` : ''} (simulated)`);
+  if (Number.isInteger(item.simulated_length_mm)) bits.push(`length ${fmt(item.simulated_length_mm)}${METHODS[item.simulated_method] ? `, ${METHODS[item.simulated_method].toLowerCase()}` : ''} (planned, not real yet)`);
   return bits.join(' · ');
 }
 

@@ -29,11 +29,13 @@ const save = () => dialog.locator('.sheet-foot .btn.primary').click();
 const choose = async (button, files) => { const [fc] = await Promise.all([page.waitForEvent('filechooser'), button.click()]); await fc.setFiles(files); };
 const wait = ms => new Promise(r => setTimeout(r, ms));
 const findings = [];
+const texts = []; // every word on every stop, to read for plain, consistent language
 
 /** Checks and photographs what's on screen now. */
 async function stop(name) {
   await wait(250);
   const inDialog = await dialog.count() > 0;
+  texts.push(`## ${name}\n${(await (inDialog ? dialog : page.locator('body')).innerText()).replace(/\n{2,}/g, '\n')}`);
   for (const scheme of ['light', 'dark']) {
     await page.emulateMedia({ colorScheme: scheme, reducedMotion: 'reduce' });
     await page.screenshot({ path: join(out, `${name}-${scheme}.png`), fullPage: !inDialog });
@@ -122,6 +124,7 @@ await page.goto(`${url}#studio`); await stop('30-empty-studio');
 await page.goto(`${url}#settings`); await page.locator('[data-action=preview-reset]').click();
 
 writeFileSync(join(out, 'audit.json'), JSON.stringify(findings, null, 1));
+writeFileSync(join(out, 'text.md'), texts.join('\n\n'));
 const by = {};
 for (const f of findings) by[f.kind] = (by[f.kind] || 0) + 1;
 console.log(JSON.stringify(by));

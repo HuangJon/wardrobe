@@ -122,7 +122,7 @@ await page.locator('#afMethod').selectOption('high_point_shoulder');
 await page.locator('#afTarget').blur();
 await save();
 await dialog.waitFor({ state: 'detached' });
-await eventually(async () => (await page.locator('section', { hasText: 'Changes' }).innerText()).includes('Proposed'), 'The change shows as Proposed');
+await eventually(async () => (await page.locator('section', { hasText: 'Alterations' }).innerText()).includes('Proposed'), 'The alteration shows as Proposed');
 
 /* ---------- Editing a piece; text is always shown as text ---------- */
 await page.locator('[data-action=edit-garment]').click();

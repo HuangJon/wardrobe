@@ -10,8 +10,8 @@ import { planMeasurementImport, MEASUREMENT_TEMPLATE } from '../core/measurement
 
 const KINDS = {
   catalogue: { title: 'Import catalogue', what: 'your wardrobe catalogue', plan: (text, data, f) => planCatalogueImport(text, data, { fillOnly: Boolean(f.fillOnly) }) },
-  references: { title: 'Import reference index', what: 'your reference index', plan: (text, data) => planReferenceImport(text, data) },
-  measurements: { title: 'Import measurements', what: 'your measurements (one reading per row: ID, Measurement, Value, Unit, Method, Listed or mine)', plan: (text, data) => planMeasurementImport(text, data) },
+  references: { title: 'Import photo links', what: 'your photo links (your reference index: Reference ID, Garment IDs, Type, Path or URL, View)', plan: (text, data) => planReferenceImport(text, data) },
+  measurements: { title: 'Import measurements', what: 'your measurements, one reading per row (ID, Measurement, Value, Unit, Method, Listed or mine, plus optional From, Date, Note, Worn how)', plan: (text, data) => planMeasurementImport(text, data) },
 };
 const FIELD_LABEL = { catalogue_id: 'ID', name: 'Name', brand: 'Brand', size_label: 'Size', colour: 'Colour', status: 'Status', qty: 'Quantity', price: 'Price', year: 'Year', raw_measurements_text: 'Measurement notes', alteration_target: 'Alteration target', alteration_status: 'Alteration status', product_url: 'Product link', notes: 'Notes', season: 'Season', measurement_source: 'Measurement source', verification: 'Verification', category: 'Category (the ID decides)', dimension: 'Measurement', value: 'Value', unit: 'Unit', method: 'Method', evidence: 'Listed or mine', measured_on: 'Date', note: 'Note', ref_id: 'Reference ID', garment_ids: 'Garment IDs', type: 'Type', source_url: 'Path or link', view: 'View', source: 'Source', captured_on: 'Date', materials: 'Made of', product_code: 'Product code', bought_from: 'Bought from', tags: 'Vibes', config: 'Worn how' };
 
@@ -62,7 +62,7 @@ function draw() {
   const can = plan && !plan.missing.length && (plan.counts.new || plan.counts.changed);
   openSheet(`<div class="sheet">${sheetHead(title)}
     <div class="sheet-body">
-      ${f.from ? `<p class="small">${f.fillOnly ? 'Suggestions only fill in what’s empty. Anything you already have is kept, and differences are listed to check.' : 'Nothing is saved until you agree below.'}</p>` : `<p class="small">Choose the CSV of ${k.what} (in Google Sheets: File → Download → CSV). You’ll see what would change before anything is saved.</p>
+      ${f.from ? `<p class="small">${f.fillOnly ? 'Suggestions only fill in what’s empty. Anything you already have is kept, and differences are listed to check.' : 'Nothing is saved until you agree below.'}</p>` : `<p class="small">Choose the CSV of ${k.what}. From Google Sheets: File → Download → CSV. You’ll see what would change before anything is saved.</p>
       <label class="f"><span>CSV file</span><input id="importFile" type="file" accept=".csv,text/csv" data-change="import-file"></label>
       ${A.preview ? '<button type="button" class="link" data-action="import-example">Or try a made-up example file</button>' : ''}`}
       ${f.file ? `<p class="small muted">${esc(f.file)}</p>` : ''}

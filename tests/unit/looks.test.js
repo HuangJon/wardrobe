@@ -30,7 +30,7 @@ test('pieces come in wearing order with where each stands', () => {
 });
 
 test('how a piece is worn, with simulated lengths labelled', () => {
-  assert.equal(howWorn(data.outfit_items[1], mm => `${mm / 10} cm`), 'tucked · length 61 cm, from the high point of the shoulder (simulated)');
+  assert.equal(howWorn(data.outfit_items[1], mm => `${mm / 10} cm`), 'tucked · length 61 cm, from the high point of the shoulder (planned, not real yet)');
   assert.equal(howWorn({}, String), '');
 });
 

@@ -25,14 +25,14 @@ export function openAlterationForm({ id = null, garmentId = null }) {
 
 function problems() {
   const f = A.form, out = [];
-  if (!f.description.trim()) out.push('Describe the change.');
+  if (!f.description.trim()) out.push('Say what to alter.');
   if (f.target && !toMm(f.target, f.unit)) out.push('The target isn’t a length.');
   if (f.target && !f.dimension) out.push('Say which measurement the target is for.');
   if (f.target && f.dimension && !f.method) out.push('Say how the target is measured.');
   if (f.cost && parseMoney(f.cost) == null) out.push('The cost isn’t an amount.');
   return out;
 }
-const label = () => (A.sheet.id ? 'Save this change' : A.form.description.trim() ? `Plan: ${A.form.description.trim()}`.slice(0, 48) : 'Plan the change');
+const label = () => (A.sheet.id ? 'Save this alteration' : A.form.description.trim() ? `Plan: ${A.form.description.trim()}`.slice(0, 48) : 'Plan the alteration');
 function updateFoot() {
   const btn = document.getElementById('afSave'), why = document.getElementById('afWhy');
   if (!btn) return;
@@ -44,9 +44,9 @@ function draw() {
   const f = A.form, g = garmentOf(A.sheet.garmentId);
   const current = f.dimension ? best(readings(A.repo.data.measurements, g.id)[f.dimension]) : null;
   const p = problems();
-  openSheet(`<div class="sheet">${sheetHead(`${g.catalogue_id} change`)}
+  openSheet(`<div class="sheet">${sheetHead(`${g.catalogue_id} alteration`)}
     <div class="sheet-body">
-      <label class="f"><span>The change</span><input id="afDesc" maxlength="${LIMITS.description}" value="${esc(f.description)}" data-input="af" data-field="description" placeholder="Hem to 24″"></label>
+      <label class="f"><span>What to alter</span><input id="afDesc" maxlength="${LIMITS.description}" value="${esc(f.description)}" data-input="af" data-field="description" placeholder="Hem to 24″"></label>
       <div class="grid2">
         <label class="f"><span>Measurement <span class="optional">(optional)</span></span><select id="afDim" data-change="af-dim"><option value="">None</option>${dimsFor(g.catalogue_id).map(d => `<option value="${d}" ${d === f.dimension ? 'selected' : ''}>${esc(DIMENSIONS[d])}</option>`).join('')}</select></label>
         <label class="f"><span>Target (${f.unit === 'in' ? 'inches' : 'cm'})</span><input id="afTarget" inputmode="decimal" value="${esc(f.target)}" data-input="af" data-field="target" ${f.dimension ? '' : 'disabled'}></label>
@@ -58,7 +58,7 @@ function draw() {
       <div class="grid2"><label class="f"><span>Cost <span class="optional">(optional)</span></span><input id="afCost" inputmode="decimal" value="${esc(f.cost)}" data-input="af" data-field="cost" placeholder="$15"></label>
         <label class="f"><span>Done on <span class="optional">(optional)</span></span><input id="afDone" type="date" value="${esc(f.done_on)}" data-input="af" data-field="done_on"></label></div>
       <label class="f"><span>Done by <span class="optional">(optional)</span></span><input id="afBy" maxlength="${LIMITS.source}" value="${esc(f.done_by)}" data-input="af" data-field="done_by" placeholder="Tailor, or me"></label>
-      ${A.sheet.id ? '<button type="button" class="btn danger" data-action="af-delete">Delete this change</button>' : ''}
+      ${A.sheet.id ? '<button type="button" class="btn danger" data-action="af-delete">Delete this alteration</button>' : ''}
     </div>
     <div class="sheet-foot"><p class="why tiny" id="afWhy" aria-live="polite">${esc(p.join(' '))}</p><button type="button" class="btn primary" id="afSave" data-action="af-save" ${p.length ? 'disabled' : ''}>${esc(label())}</button></div>
   </div>`);
@@ -80,7 +80,7 @@ actions['af-save'] = () => {
   if (!s.id && current && current.method === fields.method) fields.original_mm = current.value_mm;
   send(s.id ? A.repo.updateAlteration(s.id, fields) : A.repo.addAlteration({ garment_id: s.garmentId, ...fields }));
   finishSheet();
-  toast(s.id ? 'Change saved' : 'Change planned');
+  toast(s.id ? 'Alteration saved' : 'Alteration planned');
 };
 actions['af-delete'] = () => {
   const id = A.sheet.id;

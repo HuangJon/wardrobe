@@ -105,7 +105,7 @@ export function lookScreen(lookId) {
             <span>${x.g ? `<a href="#g-${esc(x.g.catalogue_id)}"><b>${esc(x.g.catalogue_id)}</b></a> ${esc(x.g.name)}` : `<b>${esc(x.item.aspirational)}</b>`} ${STATE_PILL[x.state]}</span>
             ${how ? `<span class="tiny">${esc(how)}</span>` : ''}</div></li>`;
       }).join('')}</ol>
-      <p class="tiny muted">Lengths marked “simulated” are how a study pictured it, not a measurement.</p>
+      ${pieces.some(x => Number.isInteger(x.item?.simulated_length_mm)) ? '<p class="tiny muted">A length marked “planned, not real yet” is how a study pictured it, not a measurement.</p>' : ''}
     </section>
     <section class="panel pad stack" aria-labelledby="ls"><h2 id="ls">Your scores</h2>
       <div class="scores two">${SCORES.map(([k, label]) => `<label class="f"><span>${label}</span><select id="lsc-${k}" data-change="look-score" data-id="${o.id}" data-k="${k}"><option value="">–</option>${Array.from({ length: 10 }, (_, i) => `<option value="${i + 1}" ${ev[k] === i + 1 ? 'selected' : ''}>${i + 1}</option>`).join('')}</select></label>`).join('')}</div>

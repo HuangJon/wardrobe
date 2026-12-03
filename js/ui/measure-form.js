@@ -61,7 +61,7 @@ function draw() {
         <span class="tiny muted">Lengths taken different ways are never compared with each other.</span></label>
       <label class="f"><span>Worn how</span><select id="mfConfig" data-change="mf-config"><option value="">As it is now</option>${Object.entries(CONFIGS).map(([k, v]) => `<option value="${k}" ${f.config === k ? 'selected' : ''}>${esc(v)}</option>`).join('')}</select>
         <span class="tiny muted">${f.config ? 'Kept next to the main reading, never in its place.' : 'The piece as you wear it today. Pick another if, say, the waist was cinched or this is before an alteration.'}</span></label>
-      <div class="grid2"><label class="f"><span>Source <span class="optional">(optional)</span></span><input id="mfSource" maxlength="${LIMITS.source}" value="${esc(f.source)}" data-input="mf" data-field="source" placeholder="${f.evidence === 'listed' ? 'Product page' : 'Tape, laid flat'}"></label>
+      <div class="grid2"><label class="f"><span>From <span class="optional">(optional)</span></span><input id="mfSource" maxlength="${LIMITS.source}" value="${esc(f.source)}" data-input="mf" data-field="source" placeholder="${f.evidence === 'listed' ? 'Product page' : 'Tape, laid flat'}"></label>
         <label class="f"><span>Date</span><input id="mfDate" type="date" value="${esc(f.measured_on)}" data-input="mf" data-field="measured_on"></label></div>
       <label class="f"><span>Note <span class="optional">(optional)</span></span><input id="mfNote" maxlength="${LIMITS.source}" value="${esc(f.note)}" data-input="mf" data-field="note"></label>
       ${A.sheet.id ? '<button type="button" class="btn danger" data-action="mf-delete">Delete this measurement</button>' : ''}

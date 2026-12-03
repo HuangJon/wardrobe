@@ -52,7 +52,7 @@ function card(g, gaps) {
   const badges = [
     g.status === 'arriving' ? '<span class="pill">Arriving</span>' : '',
     g.status === 'to_sell' ? '<span class="pill">To sell</span>' : '',
-    alts.length ? `<span class="pill accent">${svg(ICON.scissors)}${alts.length > 1 ? `${alts.length} changes` : 'Change planned'}</span>` : '',
+    alts.length ? `<span class="pill accent">${svg(ICON.scissors)}${alts.length > 1 ? `${alts.length} alterations` : 'Alteration planned'}</span>` : '',
     ...gaps.slice(0, 2).map(k => `<span class="pill warn">${esc(GAPS[k])}</span>`),
     gaps.length > 2 ? `<span class="pill warn">+${gaps.length - 2}</span>` : '',
   ].join('');

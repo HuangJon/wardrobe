@@ -111,7 +111,7 @@ function evidencePanel(g) {
   const e = evidenceFor(g, A.repo.data);
   const cell = (n, [lo, hi], label) => `<div class="ev ${n >= lo ? 'ok' : ''}"><b>${n}</b><span>${label}</span><span class="tiny muted">aim ${lo}–${hi}</span></div>`;
   return `<section class="panel pad stack tight" data-testid="evidence" aria-labelledby="evh">
-    <div class="evidence-head"><h2 id="evh" class="small-h">For studies</h2><span class="tiny ${e.ready ? 'muted' : 'nudge'}">${e.ready ? 'Enough to render' : 'Thin: renders will guess'}</span></div>
+    <div class="evidence-head"><h2 id="evh" class="small-h">For studies</h2><span class="tiny ${e.ready ? 'muted' : 'nudge'}">${e.ready ? 'Enough to render' : 'Not enough yet: renders will guess'}</span></div>
     <div class="ev-row">${cell(e.fit, AIMS.fit, 'On me')}${cell(e.product, AIMS.product, 'Product')}${cell(e.model, AIMS.model, 'Model')}
       <div class="ev ${e.measurements.listed + e.measurements.mine ? 'ok' : ''}"><b>${e.measurements.mine + e.measurements.listed}</b><span>Measured</span><span class="tiny muted">${e.measurements.mine} mine</span></div></div>
     ${e.gaps.length ? `<p class="tiny muted">${esc(e.gaps.join(' · '))}${e.links_waiting ? ` · ${e.links_waiting} link${e.links_waiting === 1 ? '' : 's'} waiting to be fetched` : ''}</p>` : ''}
@@ -180,12 +180,12 @@ function alterations(g) {
   const list = A.repo.data.alterations.filter(a => a.garment_id === g.id && !a.deleted);
   const u = unit();
   return `<section class="stack" aria-labelledby="ah">
-    <h2 id="ah">Changes</h2>
+    <h2 id="ah">Alterations</h2>
     ${list.length ? `<div class="panel list">${list.map(a => `<button type="button" class="tap" data-action="edit-alteration" data-id="${a.id}">
       <span class="grow"><b class="block">${esc(a.description)}</b><span class="tiny muted">${a.target_mm ? `Target ${esc(fmtLength(a.target_mm, u))}${a.original_mm ? ` from ${esc(fmtLength(a.original_mm, u))}` : ''}${a.method ? ` · ${esc(METHODS[a.method])}` : ''}` : 'No target length yet'}</span></span>
       <span class="pill ${a.status === 'done' || a.status === 'validated' ? 'good' : ''}">${esc(ALTERATION_STATUSES[a.status])}</span></button>`).join('')}</div>`
       : '<p class="small muted">No changes planned.</p>'}
-    <button type="button" class="btn" data-action="add-alteration" data-id="${g.id}">${svg(ICON.scissors)} Plan a change</button>
+    <button type="button" class="btn" data-action="add-alteration" data-id="${g.id}">${svg(ICON.scissors)} Plan an alteration</button>
   </section>`;
 }
 

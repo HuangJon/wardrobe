@@ -9,6 +9,8 @@ import { normalizeId, groupOf, parseId, uuid } from './ids.js';
 import { METHODS } from './measure.js';
 
 export const SCHEMA_VERSION = 1;
+/** How each kind of finding reads in the app. */
+export const EVIDENCE_LABELS = { user_confirmed: 'you said so', physical_measurement: 'measured', physical_fitting: 'tried on', published_spec: 'from a size chart', assistant_unverified: 'not checked', concept_visualisation: 'from a render', hypothesis: 'a guess', aspirational: 'an aim', pending_alteration: 'after a planned alteration' };
 export const EVIDENCE = ['user_confirmed', 'physical_measurement', 'physical_fitting', 'published_spec', 'assistant_unverified', 'concept_visualisation', 'hypothesis', 'aspirational', 'pending_alteration'];
 export const ROLES = ['headwear', 'base', 'mid', 'outer', 'trousers', 'footwear', 'accessory', 'bag'];
 const ROLE_FOR_GROUP = { tops: 'base', outer: 'outer', bottoms: 'trousers', shoes: 'footwear', bags: 'bag', acc: 'accessory' };

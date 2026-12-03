@@ -60,7 +60,7 @@ function draw() {
         <div class="grid2">${text('bought_from', 'Bought from', 'maxlength="120" placeholder="Shop or seller"')}${text('product_code', 'Product code', 'maxlength="120" placeholder="Style no. or SKU"')}</div>
         ${text('product_url', 'Product page', `type="url" inputmode="url" maxlength="${LIMITS.url}" placeholder="https://"`)}</div>
       <label class="f"><span>Notes <span class="optional">(optional)</span></span><textarea id="gf-notes" maxlength="${LIMITS.notes}" data-input="gf" data-field="notes">${esc(f.notes)}</textarea></label>
-      <label class="f"><span>Is this the right piece?</span><input id="gf-verification" maxlength="${LIMITS.source}" value="${esc(f.verification)}" data-input="gf" data-field="verification" list="verifyChoices">
+      <label class="f"><span>Checked against the real piece?</span><input id="gf-verification" maxlength="${LIMITS.source}" value="${esc(f.verification)}" data-input="gf" data-field="verification" list="verifyChoices">
         <datalist id="verifyChoices"><option value="Confirmed"><option value="To confirm"></datalist>
         <span class="tiny muted">Anything other than “Confirmed” shows it as “To confirm”.</span></label>
     </div>

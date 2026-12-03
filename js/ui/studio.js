@@ -8,7 +8,7 @@ import { esc, svg, ICON, openSheet, openChild, sheetHead, finishSheet, closeShee
 import { GROUPS, uuid } from '../core/ids.js';
 import { DIMENSIONS, METHODS } from '../core/measure.js';
 import { overviewPieces, planOverviewSheets, attachments, overviewBrief, ATTACHMENT_LIMIT } from '../core/overview.js';
-import { nextStudyCode, extractJson, canonical, planHandoff } from '../core/handoff.js';
+import { nextStudyCode, extractJson, canonical, planHandoff, EVIDENCE_LABELS } from '../core/handoff.js';
 import { makeZip } from '../core/zip.js';
 import { APP_VERSION } from '../config/app.js';
 import { drawSheet, LAYOUT } from './sheets.js';
@@ -233,7 +233,7 @@ function drawReply() {
   const parts = p ? [s.observations && `${s.observations} finding${s.observations === 1 ? '' : 's'}`, s.outfits && `${s.outfits} outfit idea${s.outfits === 1 ? '' : 's'}`, s.variants && `${s.variants} variant${s.variants === 1 ? '' : 's'}`, s.suggestions && `${s.suggestions} suggested change${s.suggestions === 1 ? '' : 's'}`].filter(Boolean) : [];
   openSheet(`<div class="sheet">${sheetHead('Paste a reply')}
     <div class="sheet-body">
-      <label class="f"><span>The assistant’s whole reply</span><textarea id="replyText" rows="8" data-input="reply-text" placeholder="Paste everything, including the JSON block at the end">${esc(f.text)}</textarea></label>
+      <label class="f"><span>ChatGPT’s or Claude’s whole reply</span><textarea id="replyText" rows="8" data-input="reply-text" placeholder="Paste everything, including the JSON block at the end">${esc(f.text)}</textarea></label>
       <button type="button" class="btn" data-action="reply-check" ${f.text.trim() ? '' : 'disabled'}>Check it</button>
       ${f.error ? `<div class="notice" role="alert">${esc(f.error)}</div>` : ''}
       ${p?.already ? `<div class="notice">This reply was already imported as ${esc(p.already)}. Nothing new to add.</div>` : ''}
@@ -241,7 +241,7 @@ function drawReply() {
       ${can ? `<div class="panel pad stack tight" data-testid="reply-preview"><b>${esc(s.code)}${s.study ? ` · for ${esc(s.study)}` : ''} · from ${esc(s.author === 'chatgpt' ? 'ChatGPT' : s.author === 'claude' ? 'Claude' : 'you')}</b>
         ${parts.length ? `<span class="small">Adds ${esc(parts.join(', '))}.</span>` : ''}
         <span class="tiny muted">Findings arrive as “to review” until you agree. Outfit ideas go to Study ideas in the Lookbook, never counted as wears. Suggested changes are a to-do list; nothing about your pieces changes by itself. No piece is ever created from a reply.</span>
-        ${p.writes.insert.observations.length ? `<details><summary class="small">Findings</summary><ul class="plain">${p.writes.insert.observations.map(o => `<li>${esc(o.text)} <span class="tiny muted">(${esc(o.evidence_type.replace(/_/g, ' '))})</span></li>`).join('')}</ul></details>` : ''}
+        ${p.writes.insert.observations.length ? `<details><summary class="small">Findings</summary><ul class="plain">${p.writes.insert.observations.map(o => `<li>${esc(o.text)} <span class="tiny muted">(${esc(EVIDENCE_LABELS[o.evidence_type] || o.evidence_type)})</span></li>`).join('')}</ul></details>` : ''}
         ${p.writes.insert.outfits.length ? `<details><summary class="small">Outfit ideas</summary><ul class="plain">${p.writes.insert.outfits.map(o => `<li><b>${esc(o.look_id)}</b> ${esc(o.name)}: ${esc(p.writes.insert.outfit_items.filter(i => i.outfit_id === o.id).map(i => i.garment_id ? A.repo.data.garments.find(g => g.id === i.garment_id)?.catalogue_id : i.aspirational).join(' + '))}</li>`).join('')}</ul></details>` : ''}
         ${s.kept?.length ? s.kept.map(k => `<span class="small">${esc(k)}</span>`).join('') : ''}
         ${s.limitations?.length ? `<details><summary class="small">What it says it couldn’t judge</summary><ul class="plain">${s.limitations.map(l => `<li>${esc(l)}</li>`).join('')}</ul></details>` : ''}
@@ -273,7 +273,7 @@ function rendersBlock(p) {
     ${f.renders.map((r, i) => `<div class="row"><img class="new-photo-pic" src="${r.prep.previewUrl}" alt="${esc(r.prep.name)}"><div class="stack tight grow"><span class="small">${esc(r.prep.name)}</span>
       <select id="rv-${i}" data-change="render-variant" data-i="${i}" aria-label="Which variant">${choices.map(c => `<option value="${esc(c.client)}" ${c.client === r.variant ? 'selected' : ''}>Variant ${esc(c.label)}</option>`).join('')}</select></div></div>`).join('')}
     ${choices.length ? '<button type="button" class="btn" data-action="pick-renders">Attach renders</button>' : '<span class="tiny nudge">Renders need a variant in the reply.</span>'}
-    <span class="tiny muted">Renders are stored as concept images: never proof of fit, never wears.</span></div>`;
+    <span class="tiny muted">Renders are kept as ideas: never proof of fit, never counted as worn.</span></div>`;
 }
 actions['pick-renders'] = () => { const el = document.getElementById('renderInput'); el.value = ''; el.click(); };
 changes['renders-picked'] = async el => {
@@ -341,7 +341,7 @@ export function studyScreen(code) {
       <button type="button" class="btn primary" data-action="open-import-reply" data-study="${esc(s.study_code)}">Paste a reply</button></div>
     ${obs.length ? `<section class="stack" aria-labelledby="fh"><h2 id="fh">Findings</h2><div class="panel list">${obs.map(o => `<div class="finding">
         <p class="small">${esc(o.text)}</p>
-        <div class="row wrap gap6"><span class="pill ${o.review_state === 'unreviewed' ? 'warn' : o.review_state === 'endorsed' ? 'good' : ''}">${STATE[o.review_state]}</span><span class="tiny muted">${esc(o.evidence_type.replace(/_/g, ' '))}${o.attributed_to === 'user' ? ' · says it’s yours' : ''}</span>
+        <div class="row wrap gap6"><span class="pill ${o.review_state === 'unreviewed' ? 'warn' : o.review_state === 'endorsed' ? 'good' : ''}">${STATE[o.review_state]}</span><span class="tiny muted">${esc(EVIDENCE_LABELS[o.evidence_type] || o.evidence_type)}${o.attributed_to === 'user' ? ' · says it’s yours' : ''}</span>
           ${(o.garment_refs || []).map(idLink).join(' ')}</div>
         <div class="row gap8"><button type="button" class="btn small" data-action="obs-review" data-id="${o.id}" data-v="endorsed" aria-pressed="${o.review_state === 'endorsed'}">Agree</button><button type="button" class="btn small" data-action="obs-review" data-id="${o.id}" data-v="rejected" aria-pressed="${o.review_state === 'rejected'}">Disagree</button></div>
       </div>`).join('')}</div></section>` : ''}

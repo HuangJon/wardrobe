@@ -7,7 +7,7 @@ import { preparePhoto, sha256, rememberPhoto } from './images.js';
 
 const dec = new TextDecoder();
 const NAMES = {
-  garments: 'Pieces', measurements: 'Measurements', alterations: 'Changes', assets: 'Photos', garment_assets: 'Photo links',
+  garments: 'Pieces', measurements: 'Measurements', alterations: 'Alterations', assets: 'Photos', garment_assets: 'Photo links',
   outfits: 'Outfits', outfit_items: 'Outfit pieces', wear_events: 'Days worn', wear_event_garments: 'Pieces worn',
   studies: 'Studies', study_references: 'Study photos', handoffs: 'Replies', study_variants: 'Variants', observations: 'Findings',
   suggestions: 'Suggested changes', evaluations: 'Scores', asset_links: 'Other photo links',
@@ -70,7 +70,7 @@ function draw() {
       ${f.error ? `<p class="nudge">${esc(f.error)}</p>` : ''}
       ${p?.errors.length ? `<div class="notice">${p.errors.map(e => `<p>${esc(e)}</p>`).join('')}</div>` : ''}
       ${p && !p.errors.length ? `
-        <p class="small">This is a dry run: nothing is saved yet. Entries already here are left exactly as they are, so running it twice adds nothing the second time.</p>
+        <p class="small">This is a preview: nothing is saved yet. Entries already here are left exactly as they are, so running it twice adds nothing the second time.</p>
         <table class="restore-table" data-testid="restore-summary"><thead><tr><th>What</th><th>To add</th><th>Already here</th></tr></thead>
           <tbody>${p.summary.map(s => `<tr><td>${esc(NAMES[s.table] || s.table)}</td><td>${s.add || '–'}</td><td>${s.already + s.differs || '–'}${s.differs ? '*' : ''}</td></tr>`).join('')}</tbody></table>
         ${p.summary.some(s => s.differs) ? '<p class="tiny muted">* Some of these were changed here since the backup. Yours stay as they are now.</p>' : ''}
