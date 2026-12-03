@@ -11,7 +11,7 @@ export const PHOTO = {
   maxUploadBytes: 3 * 1024 * 1024,
 };
 export const PHOTO_TYPES = {
-  fit: 'On me', flat_lay: 'Flat lay', product: 'Product photo', retailer: 'Retailer photo',
+  fit: 'On me', flat_lay: 'Flat lay', product: 'Product photo', retailer: 'Retailer photo', model: 'On a model',
   outfit: 'Outfit', body: 'Body reference', inspiration: 'Inspiration', render: 'Render',
 };
 export const VIEWS = { front: 'Front', back: 'Back', side: 'Side', three_quarter: 'Three-quarter', detail: 'Detail', label: 'Label', fit: 'On me' };

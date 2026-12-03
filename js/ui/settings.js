@@ -1,6 +1,6 @@
 /** Settings: units, importing, exporting everything, and signing out. */
 import { A, actions } from './state.js';
-import { esc, svg, ICON, downloadFile, today, toast } from './dom.js';
+import { esc, svg, ICON, downloadFile, today, toast, failed } from './dom.js';
 import { unit, setUnit } from './prefs.js';
 import { openImport } from './import.js';
 import { APP_VERSION, SCHEMA_VERSION } from '../config/app.js';
@@ -9,6 +9,8 @@ import { buildBackup, lastBackup, markBackedUp } from './backup.js';
 import { pickPhotos, fetchable, byHand } from './photos.js';
 import { photoImg } from './images.js';
 import { PHOTO, storageUsed, storageLevel, fmtBytes } from '../core/photos.js';
+import { recentActivity, undoWrites } from '../core/activity.js';
+import { SUPABASE_URL } from '../config/supabase.js';
 
 export function settingsScreen() {
   const u = unit();
@@ -28,6 +30,7 @@ export function settingsScreen() {
       ${d.garments.length ? '' : '<p class="tiny muted">The reference index links photos to pieces, so it needs the catalogue first.</p>'}
     </section>
     ${body()}
+    ${connector()}
     ${productPhotos()}
     ${storage()}
     <section class="panel pad stack" aria-labelledby="bk">
@@ -73,6 +76,28 @@ function body() {
     <p class="tiny muted">Choose “Body reference” as the kind of photo.</p>
   </section>`;
 }
+/** Claude's connector: the address to add in Claude, and every change made through it, with Undo. */
+function connector() {
+  const list = recentActivity(A.repo.data.activity || [], 30);
+  const address = SUPABASE_URL ? `${SUPABASE_URL}/functions/v1/mcp` : '';
+  return `<section class="panel pad stack" aria-labelledby="cc">
+    <h2 id="cc">Claude</h2>
+    <p class="small">Connect Claude to your wardrobe so it can look things up, add measurements and product details, add photo links and save looks. It can’t delete anything.</p>
+    ${A.preview ? '<p class="tiny muted">In the real app, this shows the address to add in Claude → Settings → Connectors → Add custom connector.</p>'
+      : `<div class="row gap8"><input id="mcpAddress" class="grow" readonly value="${esc(address)}" aria-label="Connector address"><button type="button" class="btn small" data-action="copy-mcp">Copy</button></div>
+         <p class="tiny muted">In Claude: Settings → Connectors → Add custom connector, paste this, then sign in and allow it here.</p>`}
+    <div class="stack tight" data-testid="activity"><span class="flabel">Changes from Claude</span>
+      ${list.length ? list.map(a => `<div class="ref-row"><span class="grow small">${esc(a.summary)}<span class="tiny muted block">${esc(String(a.created_at || '').slice(0, 16).replace('T', ' '))}${a.undone ? ' · undone' : ''}</span></span>
+        ${a.undone ? '' : `<button type="button" class="btn small" data-action="undo-activity" data-id="${a.id}">Undo</button>`}</div>`).join('') : '<p class="tiny muted">Nothing yet.</p>'}</div>
+  </section>`;
+}
+actions['copy-mcp'] = async () => { try { await navigator.clipboard.writeText(document.getElementById('mcpAddress').value); toast('Copied'); } catch { document.getElementById('mcpAddress').select(); } };
+actions['undo-activity'] = async el => {
+  const a = A.repo.data.activity.find(x => x.id === el.dataset.id);
+  if (!a || a.undone) return;
+  try { await A.repo.apply(undoWrites(a, A.repo.data)); toast('Undone'); } catch { failed('That couldn’t be undone: something it changed has changed again since. Fix it by hand on the piece.'); }
+};
+
 /** Product photos imported as links: fetch them all at once, or add a batch named by ID. */
 function productPhotos() {
   const waiting = A.repo.data.assets.filter(fetchable), manual = A.repo.data.assets.filter(byHand).length;

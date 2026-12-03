@@ -219,6 +219,10 @@ function drawPhoto() {
         <div><dt>Reference</dt><dd>${esc(a.ref_id || '–')}</dd></div>
         <div><dt>Kind</dt><dd><select id="phType" data-change="ph-type" aria-label="Kind of photo">${Object.entries(PHOTO_TYPES).map(([k, v]) => `<option value="${k}" ${k === a.type ? 'selected' : ''}>${esc(v)}</option>`).join('')}</select></dd></div>
         ${a.captured_on ? `<div><dt>Taken</dt><dd>${esc(a.captured_on)}</dd></div>` : ''}
+        ${a.type === 'model' ? `<div><dt>Model height</dt><dd><input id="phModelH" class="mini-input" inputmode="numeric" value="${a.model_height_mm ? a.model_height_mm / 10 : ''}" placeholder="cm" data-change="ph-model-h" aria-label="Model height in cm"></dd></div>
+          <div><dt>Size shown</dt><dd><input id="phSize" class="mini-input" maxlength="30" value="${esc(a.size_shown || '')}" placeholder="IT48" data-change="ph-size" aria-label="Size the model wears"></dd></div>
+          <div><dt>Same item?</dt><dd><select id="phMatch" data-change="ph-match" aria-label="Is it the exact item"><option value="">Not sure</option>${Object.entries(MATCH).map(([k, v]) => `<option value="${k}" ${a.match === k ? 'selected' : ''}>${v}</option>`).join('')}</select></dd></div>` : ''}
+        ${a.type === 'body' ? `<div><dt>Editing canvas</dt><dd><label class="check"><input type="checkbox" id="phCanvas" data-change="ph-canvas" ${a.canvas ? 'checked' : ''}><span>Use as the body for renders</span></label></dd></div>` : ''}
         ${a.viewing_bytes ? `<div><dt>Stored</dt><dd>${esc(fmtBytes((a.viewing_bytes || 0) + (a.thumb_bytes || 0)))} · ${a.width}×${a.height}</dd></div>` : ''}
         ${a.source_url ? `<div><dt>From</dt><dd class="wrap-any">${esc(a.source_url)}</dd></div>` : ''}
       </dl>
@@ -233,6 +237,17 @@ function drawPhoto() {
 registerSheet('photo', drawPhoto);
 const current = () => A.repo.data.assets.find(x => x.id === A.sheet.id);
 const redrawPhoto = p => p.then(() => { if (A.sheet?.kind === 'photo') drawPhoto(); });
+const MATCH = { exact: 'Exact item', other_size: 'Same item, other size', other_colour: 'Same item, other colour', other_season: 'Same item, other season' };
+const setPhoto = fields => { const a = current(); send(redrawPhoto(A.repo.apply({ update: [{ table: 'assets', id: a.id, revision: a.revision, fields }] }))); };
+changes['ph-model-h'] = el => { const cm = Number(el.value); setPhoto({ model_height_mm: el.value && cm >= 100 && cm <= 250 ? Math.round(cm * 10) : null }); };
+changes['ph-size'] = el => setPhoto({ size_shown: el.value.trim().slice(0, 30) || null });
+changes['ph-match'] = el => setPhoto({ match: el.value || null });
+/** One body photo is the editing canvas (BODY-01); choosing another moves it. */
+changes['ph-canvas'] = el => {
+  const a = current();
+  const others = A.repo.data.assets.filter(x => x.canvas && x.id !== a.id && !x.deleted).map(x => ({ table: 'assets', id: x.id, revision: x.revision, fields: { canvas: false } }));
+  send(redrawPhoto(A.repo.apply({ update: [...others, { table: 'assets', id: a.id, revision: a.revision, fields: { canvas: el.checked } }] })));
+};
 changes['ph-type'] = el => { const a = current(); send(redrawPhoto(A.repo.apply({ update: [{ table: 'assets', id: a.id, revision: a.revision, fields: { type: el.value } }] }))); };
 changes['ph-link'] = el => {
   if (!el.value) return;
@@ -333,17 +348,19 @@ export async function fillPhoto(asset, prep) {
 /* ---------- Product photos from their links ---------- */
 const FETCH_HOSTS = /^https:\/\/([a-z0-9-]+\.)*(shopify\.com|shopifycdn\.com)\//i;
 /** A waiting reference whose link the app can fetch by itself. */
-export const fetchable = a => !a.deleted && a.ingestion_state !== 'ready' && a.ingestion_state !== 'uploading' && FETCH_HOSTS.test(a.source_url || '');
+const canFetch = link => (A.repo?.fetchPhoto ? /^https:\/\//i.test(link || '') : FETCH_HOSTS.test(link || ''));
+export const fetchable = a => !a.deleted && a.ingestion_state !== 'ready' && a.ingestion_state !== 'uploading' && canFetch(a.source_url);
 /** A waiting reference with a link the app can't fetch: open it and save it by hand. */
-export const byHand = a => !a.deleted && a.ingestion_state === 'placeholder' && /^https?:\/\//i.test(a.source_url || '') && !FETCH_HOSTS.test(a.source_url);
+export const byHand = a => !a.deleted && a.ingestion_state === 'placeholder' && /^https?:\/\//i.test(a.source_url || '') && !canFetch(a.source_url);
 /**
  * Downloads a reference's photo from its link and stores it. Works where the shop's image server
  * allows it (Shopify shops do); otherwise says to open the link and save it by hand.
  */
 export async function fetchFromLink(asset) {
-  if (!FETCH_HOSTS.test(asset.source_url)) throw Object.assign(new Error('host'), { reason: 'This shop’s photos can’t be fetched by the app yet. Open the photo, save it, then add the file.' });
+  if (!canFetch(asset.source_url)) throw Object.assign(new Error('host'), { reason: 'This shop’s photos can’t be fetched by the app yet. Open the photo, save it, then add the file.' });
   let blob;
-  try {
+  if (A.repo.fetchPhoto) blob = await A.repo.fetchPhoto(asset.source_url);
+  else try {
     const res = await fetch(asset.source_url, { mode: 'cors', credentials: 'omit', referrerPolicy: 'no-referrer', cache: 'no-store' });
     if (!res.ok) throw new Error(String(res.status));
     blob = await res.blob();

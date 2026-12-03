@@ -504,6 +504,22 @@ await page.locator('[data-action=closet-tag][data-key=rockstar]').click();
   await shot('product-photos');
 }
 
+/* ---------- Evidence for studies, model photos, and the Claude section ---------- */
+await page.goto(`${url}#g-DN-01`);
+await page.locator('[data-testid=evidence]').waitFor();
+if (!/Product photos: 1 of 2–3/.test(await page.locator('[data-testid=evidence]').innerText())) await fail('The evidence panel says what is missing');
+await page.locator('[data-testid=photos-product] .thumb').first().click();
+await dialog.locator('#phType').selectOption('model');
+await dialog.locator('#phModelH').waitFor();
+await dialog.locator('#phModelH').fill('186'); await dialog.locator('#phModelH').blur();
+await dialog.locator('#phSize').fill('IT48'); await dialog.locator('#phSize').blur();
+await dialog.locator('#phMatch').selectOption('other_size');
+await page.keyboard.press('Escape');
+await eventually(async () => /186 cm, size IT48/.test(await page.locator('[data-testid=photos-model]').innerText().catch(() => '')), 'The model photo shows who wore what', 15);
+await shot('evidence');
+await page.goto(`${url}#settings`);
+if (!(await page.locator('[data-testid=activity]').innerText()).includes('Nothing yet')) await fail('The Claude section lists changes (none yet)');
+
 /* ---------- Importing measurements: one reading per row, with how it was measured ---------- */
 await page.goto(`${url}#settings`);
 await page.locator('[data-action=open-import][data-kind=measurements]').click();

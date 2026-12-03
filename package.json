@@ -7,12 +7,13 @@
   "scripts": {
     "test": "node --test \"tests/unit/*.test.js\"",
     "test:smoke": "node tests/e2e/smoke.e2e.js",
-    "test:db": "node tests/db/rls.test.js",
+    "test:db": "node tests/db/rls.test.js && node tests/db/connector.test.js",
     "preview": "node tools/build-preview.mjs . preview.html"
   },
   "devDependencies": {
     "esbuild": "^0.28.2",
     "pg": "^8.23.1",
-    "playwright": "^1.65.2"
+    "playwright": "^1.65.2",
+    "zod": "^4.6.7"
   }
 }

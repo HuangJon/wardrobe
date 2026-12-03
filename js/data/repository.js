@@ -57,6 +57,8 @@ export function createRepository(backend) {
     uid: () => backend.uid(),
     uploadImage: (key, blob) => backend.uploadImage(key, blob),
     getImage: key => backend.getImage(key),
+    oauth: backend.oauth || null,
+    fetchPhoto: backend.fetchPhoto ? link => backend.fetchPhoto(link) : null,
 
     /* ---------- Garments ---------- */
     garmentByCatalogueId: id => data.garments.find(g => g.catalogue_id === id) || null,

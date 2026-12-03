@@ -33,7 +33,7 @@ test('the brief says what each numbered image is for', () => {
   const args = { code: 'ST-20261202-01', date: 'Dec 2, 2026', version: 'v', type: 'B', question: QUESTIONS.ways.text, variable: '', pieces, aspirational: [], plan, confidence: 'low', data, want: QUESTIONS.ways.want };
   const b = focusedBrief(args);
   assert.match(b, /Image 1 \(01_BODY_REF-0090\.jpg\): this is me/);
-  assert.match(b, /Image 2 \(02_REF-0001_TE-01_fit\.jpg\): REF-0001, TE-01 Made-up tee, On me\. Use it for how it really sits on me\./);
+  assert.match(b, /Image 2 \(02_REF-0001_TE-01_fit\.jpg\): REF-0001, TE-01 Made-up tee, On me\. Use it for how it really sits on me \(the authority for fit on my body\)\./);
   assert.match(b, /No photo for TR-01/);
   assert.match(b, /2 or 3 variants\. Full length/);
   assert.match(b, /In this outfit: base, tucked/);
@@ -56,4 +56,15 @@ test('confidence and saved file specs', () => {
   const specs = fileSpecs(planFocusedFiles(refs(11), body));
   assert.equal(specs[0].kind, 'photo');
   assert.ok(specs.some(s => s.kind === 'sheet' && s.cells.length === 6));
+});
+
+test('model photos say who wore what and are never fit; the body canvas is the only canvas', () => {
+  const data = { garments: [{ id: 'g1', catalogue_id: 'TR-02', name: 'Made-up trousers', status: 'owned' }], measurements: [], alterations: [] };
+  const model = { asset: { id: 'm', ref_id: 'REF-0020', type: 'model', model_height_mm: 1860, size_shown: 'IT48', match: 'other_size' }, garmentIds: ['TR-02'], view: 'front' };
+  const canvas = { id: 'b', ref_id: 'REF-0030', type: 'body', canvas: true };
+  const plan = planFocusedFiles([model], [canvas]);
+  const b = focusedBrief({ code: 'ST-20261202-02', date: 'd', version: 'v', type: 'B', question: 'q', variable: '', pieces: [{ g: data.garments[0], refs: [model], item: null }], aspirational: [], plan, confidence: 'low', data });
+  assert.match(b, /BODY-01 \(REF-0030\), the only editing canvas/);
+  assert.match(b, /Model 186 cm, wearing size IT48 \(other size, supporting only\)\. Use it for the intended silhouette/);
+  assert.match(b, /Never move a model's anatomy, pose, styling or size onto me/);
 });

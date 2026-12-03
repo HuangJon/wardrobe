@@ -8,6 +8,7 @@ import { studioScreen, studyScreen } from './ui/studio.js';
 import './ui/focused.js';
 import './ui/wear.js';
 import './ui/restore.js';
+import { pendingConsent, startConsent, consentView } from './ui/consent.js';
 import { lookbookScreen, lookScreen } from './ui/looks.js';
 import { signInView } from './ui/account.js';
 import { openGarmentForm } from './ui/garment-form.js';
@@ -64,6 +65,7 @@ function drawScreen() {
 function render() {
   if (A.status === 'signed-out') { document.title = APP_NAME; app.innerHTML = signInView(); lastDrawn = null; drawTabs(); return; }
   if (A.status !== 'ready') return;
+  if (A.consent) { document.title = `Allow access · ${APP_NAME}`; app.innerHTML = consentView(); tabs.hidden = true; lastDrawn = null; return; }
   const where = `${A.route.name}:${A.route.id || ''}`;
   // New data can arrive while someone is typing (a search). Redrawing the same screen keeps what
   // they typed and their cursor; a different screen starts fresh.
@@ -81,6 +83,8 @@ async function startData() {
   A.repo.onChange(() => render());
   await A.repo.load();
   A.status = 'ready';
+  const consentId = A.repo.oauth && pendingConsent();
+  if (consentId) startConsent(consentId);
   render();
 }
 
@@ -110,6 +114,7 @@ async function boot() {
       if (A.user && !user) { location.replace(location.pathname); return; }
       if (!A.user && user) { A.user = user; startData().catch(showOffline); }
     });
+    pendingConsent();
     if (!A.user) { A.status = 'signed-out'; render(); return; }
     await startData();
   } catch (e) { showOffline(e); }

@@ -49,3 +49,12 @@ test('the database has a column for every field the app writes', () => {
     assert.ok(new RegExp(`alter table public\\.${table} enable row level security`).test(sql) || looped, `${table} needs row level security`);
   }
 });
+
+test('the connector uses exactly the app’s own rules (run node tools/sync-functions.mjs after changing them)', async () => {
+  const { files, SHARED } = await import('../../tools/sync-functions.mjs');
+  const { readFileSync } = await import('node:fs');
+  for (const f of files()) {
+    const copy = readFileSync(`${SHARED}/${f}`, 'utf8');
+    assert.equal(copy.slice(copy.indexOf('\n') + 1), readFileSync(`js/${f}`, 'utf8'), `${f} differs from the app’s`);
+  }
+});

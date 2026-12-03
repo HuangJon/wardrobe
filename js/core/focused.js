@@ -17,7 +17,7 @@ export const QUESTIONS = {
   missing: { type: 'C', label: 'What’s missing?', text: 'What would complete this look? Suggest one or two pieces I don’t own, show them labelled NEW, and say what each adds.', want: '2 or 3 variants' },
   own: { type: null, label: 'My own question', text: '', want: '' },
 };
-const PURPOSE = { fit: 'how it really sits on me', flat_lay: 'its true shape laid flat', product: 'construction, shape and colour', retailer: 'construction, shape and colour', outfit: 'how I’ve worn it', inspiration: 'mood only, not a piece', render: 'an earlier render; never use it as proof of anything' };
+const PURPOSE = { fit: 'how it really sits on me (the authority for fit on my body)', flat_lay: 'its true shape laid flat', product: 'construction, colour, fabric appearance and details', retailer: 'construction, colour, fabric appearance and details', model: 'the intended silhouette and how the material behaves; never my fit, anatomy, pose, styling or size', outfit: 'how I’ve worn it', inspiration: 'mood only, not a piece', render: 'an earlier render; never use it as proof of anything' };
 
 export const STUDY_TYPES = {
   A: 'Controlled: change one thing, keep everything else the same',
@@ -79,6 +79,7 @@ export function focusedBrief({ code, date, version, type, question, variable, pi
     const alts = data.alterations.filter(a => a.garment_id === g.id && !a.deleted && a.status !== 'validated')
       .map(a => `${a.description} (${ALTERATION_STATUSES[a.status].toLowerCase()}${a.target_mm ? `; target ${cm(a.target_mm)} / ${inch(a.target_mm)}${a.method ? `, ${METHODS[a.method].toLowerCase()}` : ''}` : ''})`);
     const out = [`- ${g.catalogue_id} · ${[g.name, g.brand, g.size_label && `size ${g.size_label}`, g.colour, STATUSES[g.status].toLowerCase()].filter(Boolean).join(' · ')}`];
+    if (g.materials) out.push(`  Made of: ${g.materials}`);
     if ((g.tags || []).length || g.product_code) out.push(`  ${[(g.tags || []).length ? `Vibes: ${g.tags.join(', ')}` : '', g.product_code ? `Product code: ${g.product_code}` : ''].filter(Boolean).join(' · ')}`);
     if (item) out.push(`  In this outfit: ${item.role}${item.styling ? `, ${item.styling}` : ''}${item.simulated_length_mm ? `; show it at ${cm(item.simulated_length_mm)} / ${inch(item.simulated_length_mm)}${item.simulated_method ? ` (${METHODS[item.simulated_method].toLowerCase()})` : ''}: SIMULATED, not altered yet` : ''}`);
     out.push(ms.length ? `  ${ms.join('\n  ')}` : `  No measurements recorded${g.raw_measurements_text ? `; unchecked notes: ${g.raw_measurements_text}` : ''}.`);
@@ -89,9 +90,9 @@ export function focusedBrief({ code, date, version, type, question, variable, pi
   const nameOf = id => data.garments.find(g => g.catalogue_id === id)?.name || '';
   const what = r => (r.garmentIds.length ? `${r.garmentIds.map(id => `${id} ${nameOf(id)}`).join(' + ')}, ${VIEWS[r.view] || PHOTO_TYPES[r.asset.type] || 'photo'}` : 'me');
   const fileLines = plan.files.map(f => {
-    if (f.body && f.kind === 'photo') return `Image ${f.n} (${f.name}): this is me, body reference ${f.refs[0].asset.ref_id}. Use it for my proportions and build.`;
+    if (f.body && f.kind === 'photo') return f.refs[0].asset.canvas ? `Image ${f.n} (${f.name}): this is me, BODY-01 (${f.refs[0].asset.ref_id}), the only editing canvas. Put the clothes on this body without reshaping it.` : `Image ${f.n} (${f.name}): this is me, body reference ${f.refs[0].asset.ref_id}. Use it for my proportions and build.`;
     if (f.body) return `Image ${f.n} (${f.name}): a sheet of my body reference photos (${f.refs.map(r => r.asset.ref_id).join(', ')}). Use them for my proportions and build.`;
-    if (f.kind === 'photo') { const r = f.refs[0]; return `Image ${f.n} (${f.name}): ${r.asset.ref_id}, ${what(r)}. Use it for ${PURPOSE[r.asset.type] || 'reference'}.`; }
+    if (f.kind === 'photo') { const r = f.refs[0], a = r.asset; const model = a.type === 'model' ? ` Model ${a.model_height_mm ? `${a.model_height_mm / 10} cm` : 'height unknown'}, wearing ${a.size_shown ? `size ${a.size_shown}` : 'an unknown size'}${a.match && a.match !== 'exact' ? ` (${a.match.replace('other_', 'other ')}, supporting only)` : ''}.` : ''; return `Image ${f.n} (${f.name}): ${a.ref_id}, ${what(r)}.${model} Use it for ${PURPOSE[a.type] || 'reference'}.`; }
     return `Image ${f.n} (${f.name}): a sheet of ${f.refs.length} photos, labelled under each: ${f.refs.map(r => `${r.asset.ref_id} (${r.garmentIds.join(', ')})`).join(', ')}.`;
   });
   const missingPhotos = pieces.filter(p => !p.refs.length).map(p => p.g.catalogue_id);
@@ -109,7 +110,10 @@ Rules for renders
 - Label every image "CONCEPT RENDER · ${code}" with the variant label.
 - Lengths marked SIMULATED aren't altered yet: show them, but say they're simulated.
 - List the pieces under every outfit (headwear, base, mid, outer, trousers, footwear, accessories).
-- A render shows a look, never proof of fit.`;
+- A render shows a look, never proof of fit.
+- Never move a model's anatomy, pose, styling or size onto me. My own fit photos outrank model photos; the measurements for my size constrain both.
+- Check in this order: my body first, then the silhouette against my photos and the model photos separately, then dimensions, material, construction and how it sits.
+- If a key part of a piece's silhouette can't be judged from these images, say so and hold, rather than guessing.`;
   return `FORM · Focused study · ${code}
 Exported ${date} from the FORM app (${version}). Study type ${type}: ${STUDY_TYPES[type]}. Reference confidence: ${confidence}.
 

@@ -6,7 +6,7 @@ import { parseMoney } from '../core/units.js';
 import { STATUSES, LIMITS } from '../config/app.js';
 import { cleanTags, allTags } from '../core/tags.js';
 
-const TEXT = ['name', 'brand', 'size_label', 'colour', 'season', 'product_url', 'product_code', 'bought_from', 'notes', 'verification'];
+const TEXT = ['name', 'brand', 'size_label', 'colour', 'season', 'materials', 'product_url', 'product_code', 'bought_from', 'notes', 'verification'];
 
 export function openGarmentForm({ id = null, category = null } = {}) {
   const g = id ? A.repo.data.garments.find(x => x.id === id) : null;
@@ -54,6 +54,7 @@ function draw() {
       <div class="grid2">${text('colour', 'Colour', `maxlength="${LIMITS.colour}"`)}${text('season', 'Season <span class="optional">(optional)</span>', `maxlength="${LIMITS.season}" placeholder="26FW"`)}</div>
       <label class="f"><span>Status</span><select id="gfStatus" data-change="gf-status">${Object.entries(STATUSES).map(([k, v]) => `<option value="${k}" ${k === f.status ? 'selected' : ''}>${v}</option>`).join('')}</select></label>
       <div class="grid3">${text('qty', 'Quantity', 'inputmode="numeric"')}${text('price', 'Price paid', 'inputmode="decimal" placeholder="$"')}${text('year', 'Year', 'inputmode="numeric"')}</div>
+      <label class="f"><span>What it’s made of <span class="optional">(optional)</span></span><textarea id="gf-materials" rows="2" maxlength="500" data-input="gf" data-field="materials" placeholder="Shell: 48% cotton, 26% wool, 15% nylon, 11% acrylic. Lining: 100% cotton">${esc(f.materials)}</textarea></label>
       ${tagField(f)}
       <div class="stack tight"><span class="flabel">Where it’s from</span>
         <div class="grid2">${text('bought_from', 'Bought from', 'maxlength="120" placeholder="Shop or seller"')}${text('product_code', 'Product code', 'maxlength="120" placeholder="Style no. or SKU"')}</div>

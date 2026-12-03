@@ -174,3 +174,9 @@ details > summary.flabel { cursor:pointer; list-style-position:inside }
 .sheet-body { grid-auto-rows:max-content }
 .chip.vibe { border-style:dashed }
 .chip { max-width:100%; overflow-wrap:anywhere }
+.small-h { font-size:1rem; margin:0 }
+.ev-row { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:6px }
+.ev { display:grid; gap:1px; padding:8px; border-radius:10px; background:var(--sunken); text-align:center }
+.ev b { font-size:1.15rem } .ev span:not(.tiny) { font-size:.75rem }
+.ev.ok { background:var(--accent-soft) }
+.mini-input { max-width:110px; min-height:36px; text-align:right }

@@ -37,6 +37,22 @@ export function createSupabaseBackend({ url, anonKey }, sdk) {
       signOut: async () => { await client.auth.signOut(); session = null; },
     },
     uid: () => session?.user?.id || null,
+    /** Approving an assistant (Claude) that asks to use the wardrobe through the connector. */
+    oauth: {
+      details: async id => { const { data, error } = await client.auth.oauth.getAuthorizationDetails(id); if (error) fail(error); return data; },
+      approve: async id => { const { data, error } = await client.auth.oauth.approveAuthorization(id); if (error) fail(error); return data; },
+      deny: async id => { const { data, error } = await client.auth.oauth.denyAuthorization(id); if (error) fail(error); return data; },
+    },
+    /** A photo from a shop's link, fetched by the photo-fetch function (shops don't let pages do it). */
+    async fetchPhoto(link) {
+      const res = await fetch(`${url}/functions/v1/photo-fetch`, {
+        method: 'POST', cache: 'no-store',
+        headers: { authorization: `Bearer ${session?.access_token || ''}`, apikey: anonKey, 'content-type': 'application/json' },
+        body: JSON.stringify({ url: link }),
+      });
+      if (!res.ok) { let reason = 'The photo couldn’t be fetched.'; try { reason = (await res.json()).error || reason; } catch { /* not json */ } throw Object.assign(new Error('fetch'), { reason }); }
+      return res.blob();
+    },
     /** Adds a file to the private bucket. A file already there from an earlier try counts as done. */
     async uploadImage(key, blob) {
       const { error } = await client.storage.from('photos').upload(key, blob, { contentType: 'image/jpeg', cacheControl: '60', upsert: false });

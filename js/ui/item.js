@@ -15,6 +15,7 @@ import { openGarmentForm } from './garment-form.js';
 import { pickPhotos, PRODUCT, fetchable } from './photos.js';
 import { photoImg } from './images.js';
 import { mainPhoto, PHOTO_TYPES, VIEWS } from '../core/photos.js';
+import { evidenceFor, AIMS } from '../core/evidence.js';
 
 function photos(g) {
   const links = A.repo.data.garment_assets.filter(l => l.garment_id === g.id && !l.deleted);
@@ -26,9 +27,9 @@ function photos(g) {
     .map(l => A.repo.data.garments.find(x => x.id === l.garment_id)?.catalogue_id).filter(Boolean);
   return `${main ? `<button type="button" class="pic-hero has-photo" data-action="open-photo" data-id="${main.id}" aria-label="Open ${esc(main.ref_id)}">${photoImg(main.object_key, `${g.catalogue_id} ${g.name}`)}</button>`
       : `<div class="pic-hero tone-${esc(groupOf(g.category))}">${svg(SHAPE[groupOf(g.category)])}<span class="tiny">No photo yet</span></div>`}
-    ${[['My photos', ready.filter(x => !PRODUCT(x.a.type)), 'mine'], ['Product photos', ready.filter(x => PRODUCT(x.a.type)), 'product']].filter(([, list]) => list.length).map(([title, list, key]) => `<div class="stack tight" data-testid="photos-${key}"><span class="flabel">${title} <span class="tiny muted">${list.length}</span></span>
+    ${[['My photos', ready.filter(x => !PRODUCT(x.a.type) && x.a.type !== 'model'), 'mine'], ['Product photos', ready.filter(x => PRODUCT(x.a.type)), 'product'], ['On a model', ready.filter(x => x.a.type === 'model'), 'model']].filter(([, list]) => list.length).map(([title, list, key]) => `<div class="stack tight" data-testid="photos-${key}"><span class="flabel">${title} <span class="tiny muted">${list.length}</span></span>
       <div class="thumbs" role="list" aria-label="${title}">${list.map(({ l, a }) => `<button type="button" class="thumb" role="listitem" data-action="open-photo" data-id="${a.id}">
-        ${photoImg(a.thumb_key, `${a.ref_id}: ${PHOTO_TYPES[a.type] || a.type}`)}<span class="thumb-cap">${esc(a.ref_id)}${l.view ? ` · ${esc(VIEWS[l.view] || l.view)}` : ''}${others(a).length ? ` · +${others(a).length}` : ''}</span></button>`).join('')}</div></div>`).join('')}
+        ${photoImg(a.thumb_key, `${a.ref_id}: ${PHOTO_TYPES[a.type] || a.type}`)}<span class="thumb-cap">${esc(a.ref_id)}${a.type === 'model' && (a.model_height_mm || a.size_shown) ? ` · ${[a.model_height_mm ? `${a.model_height_mm / 10} cm` : '', a.size_shown ? `size ${esc(a.size_shown)}` : ''].filter(Boolean).join(', ')}` : l.view ? ` · ${esc(VIEWS[l.view] || l.view)}` : ''}${others(a).length ? ` · +${others(a).length}` : ''}</span></button>`).join('')}</div></div>`).join('')}
     ${waiting.length ? `<div class="stack tight refs">${waiting.map(({ a }) => `<div class="ref-row"><span class="tag">${esc(a.ref_id || 'Photo')}</span>
         <span class="grow small">${esc(PHOTO_TYPES[a.type] || a.type)}${others(a).length ? ` · also shows ${others(a).map(id => `<a href="#g-${esc(id)}">${esc(id)}</a>`).join(', ')}` : ''}
         <span class="tiny muted block">${a.ingestion_state === 'failed' ? 'Upload didn’t finish' : a.ingestion_state === 'uploading' ? 'Uploading…' : 'File not added yet'}${a.source_url && !/^https?:\/\//i.test(a.source_url) ? ` · ${esc(a.source_url)}` : ''}</span>
@@ -49,11 +50,23 @@ function viewSlots(g, items) {
     <div class="chips scroll">${missing.map(([k, label]) => pickPhotos({ garmentId: g.id, multiple: false, view: k, label, cls: 'chip view-chip', icon: ICON.camera })).join('')}</div></div>`;
 }
 
+/** The evidence standard at a glance: what this piece has for studies, and what it still needs. */
+function evidencePanel(g) {
+  const e = evidenceFor(g, A.repo.data);
+  const cell = (n, [lo, hi], label) => `<div class="ev ${n >= lo ? 'ok' : ''}"><b>${n}</b><span>${label}</span><span class="tiny muted">aim ${lo}–${hi}</span></div>`;
+  return `<section class="panel pad stack tight" data-testid="evidence" aria-labelledby="evh">
+    <div class="row between"><h2 id="evh" class="small-h">Evidence for studies</h2><span class="tiny ${e.ready ? 'muted' : 'nudge'}">${e.ready ? 'Enough to render' : 'Thin: renders will be approximate'}</span></div>
+    <div class="ev-row">${cell(e.fit, AIMS.fit, 'On me')}${cell(e.product, AIMS.product, 'Product')}${cell(e.model, AIMS.model, 'On a model')}
+      <div class="ev ${e.measurements.listed + e.measurements.mine ? 'ok' : ''}"><b>${e.measurements.mine}<span class="tiny">/</span>${e.measurements.listed}</b><span>Measured</span><span class="tiny muted">mine / listed</span></div></div>
+    ${e.gaps.length ? `<p class="tiny muted">${esc(e.gaps.join(' · '))}${e.links_waiting ? ` · ${e.links_waiting} link${e.links_waiting === 1 ? '' : 's'} waiting to be fetched` : ''}</p>` : ''}
+  </section>`;
+}
+
 function facts(g) {
   const rows = [
     ['Brand', g.brand], ['Size on label', g.size_label], ['Colour', g.colour], ['Quantity', g.qty > 1 ? String(g.qty) : null],
     ['Season', g.season], ['Bought', [g.year, g.price_cents != null ? fmtMoney(g.price_cents) : null].filter(Boolean).join(' · ') || null],
-    ['Measurements from', g.measurement_source], ['Bought from', g.bought_from], ['Product code', g.product_code],
+    ['Made of', g.materials], ['Measurements from', g.measurement_source], ['Bought from', g.bought_from], ['Product code', g.product_code],
   ].filter(([, v]) => v);
   return `<dl class="facts">${rows.map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join('')}
     ${g.product_url ? `<div><dt>Product page</dt><dd><a href="${esc(/^https?:\/\//i.test(g.product_url) ? g.product_url : '#')}" target="_blank" rel="noopener noreferrer">Open</a></dd></div>` : ''}
@@ -136,6 +149,7 @@ export function itemScreen(catalogueId) {
       ${g.status === 'owned' || g.status === 'arriving' || g.status === 'to_sell' ? wearLine(g) : ''}
       ${/unconfirm|to confirm|unsure|unknown|\?/i.test(g.verification || '') ? `<p class="small nudge">${esc(g.verification)}</p>` : ''}
     </div>
+    ${evidencePanel(g)}
     ${facts(g)}
     ${measurements(g)}
     ${comparison(g)}

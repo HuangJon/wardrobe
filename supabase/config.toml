@@ -1,0 +1,9 @@
+# Only what the connector needs. Auth settings (the OAuth server, Site URL) are set in the dashboard,
+# never pushed from here, so this file can't overwrite them.
+project_id = "wardrobe"
+
+[functions.mcp]
+verify_jwt = false
+
+[functions.photo-fetch]
+verify_jwt = false

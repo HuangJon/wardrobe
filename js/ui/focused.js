@@ -42,7 +42,7 @@ export function openStudyOfLook(outfitId) {
     outfitId, q: aspirational.length ? 'missing' : 'ways', question: '', variable: '', aspirational,
     type: aspirational.length ? 'C' : 'B',
     pieces: pieces.filter(p => p.g).map(p => ({ gid: p.g.id, refs: defaultRefs(p.g.id), auto: true, item: p.item })),
-    body: new Set(bodyPhotos().map(a => a.id)), sendAs: remembered(), bodyOnSheet: false,
+    body: new Set((bodyPhotos().some(a => a.canvas) ? bodyPhotos().filter(a => a.canvas) : bodyPhotos()).map(a => a.id)), sendAs: remembered(), bodyOnSheet: false,
   };
   form.question = QUESTIONS[form.q].text;
   openChild({ kind: 'focused' }, draw, form);

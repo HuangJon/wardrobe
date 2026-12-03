@@ -35,23 +35,30 @@ jobs:
           path: smoke-failure.png
           if-no-files-found: ignore
 
-  # Applies new database migrations: the test branch to the staging project (fake data only),
-  # main to the live project. Only after every test above passed, and only if the keys are set.
-  migrate:
+  # Deploys the connector (supabase/functions) and, only when AUTO_MIGRATE is turned on, applies new
+  # database migrations: the test branch to the staging project, main to the live one. Runs only
+  # after every test above passed, and only when the keys are set. The live database was set up by
+  # pasting the migrations, so automatic migrations stay off unless the variable says otherwise.
+  deploy:
     needs: test
     if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/test')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Apply migrations
+      - name: Deploy
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
           PROJECT_REF: ${{ github.ref == 'refs/heads/main' && secrets.SUPABASE_PROJECT_REF || secrets.SUPABASE_STAGING_REF }}
           DB_PASSWORD: ${{ github.ref == 'refs/heads/main' && secrets.SUPABASE_DB_PASSWORD || secrets.SUPABASE_STAGING_DB_PASSWORD }}
+          AUTO_MIGRATE: ${{ vars.AUTO_MIGRATE }}
         run: |
           if [ -z "$SUPABASE_ACCESS_TOKEN" ] || [ -z "$PROJECT_REF" ]; then
-            echo "::notice::Supabase keys aren't set, so no migrations were applied."
+            echo "::notice::Supabase keys aren't set for this branch, so nothing was deployed."
             exit 0
           fi
-          npx --yes supabase@2 link --project-ref "$PROJECT_REF" --password "$DB_PASSWORD"
-          npx --yes supabase@2 db push --password "$DB_PASSWORD"
+          if [ "$AUTO_MIGRATE" = "true" ]; then
+            npx --yes supabase@2 link --project-ref "$PROJECT_REF" --password "$DB_PASSWORD"
+            npx --yes supabase@2 db push --password "$DB_PASSWORD"
+          fi
+          npx --yes supabase@2 functions deploy mcp --project-ref "$PROJECT_REF" --no-verify-jwt
+          npx --yes supabase@2 functions deploy photo-fetch --project-ref "$PROJECT_REF" --no-verify-jwt

@@ -43,3 +43,20 @@ npm run preview       # builds preview.html: the whole app in one file, with mad
 6. Optional, for CI migrations: repository secrets `SUPABASE_ACCESS_TOKEN`,
    `SUPABASE_PROJECT_REF`, `SUPABASE_DB_PASSWORD`, `SUPABASE_STAGING_REF`,
    `SUPABASE_STAGING_DB_PASSWORD`.
+
+
+## Claude connector (optional)
+
+`supabase/functions/mcp` is an MCP server that lets Claude read and change the wardrobe as the
+signed-in owner, under the same database rules; `supabase/functions/photo-fetch` fetches product
+photos from shop links for the app. Tools live in `supabase/functions/_shared/form/connector.js`
+(tested in `tests/db/connector.test.js`); `tools/sync-functions.mjs` copies the app's rules next to
+them. Setup, once:
+
+1. Run `supabase/migrations/0006_materials_and_activity.sql` (SQL Editor, with RLS).
+2. Supabase dashboard: switch to asymmetric JWT signing keys; Authentication → OAuth Server: enable,
+   allow dynamic client registration, authorization path `/oauth/consent`; URL Configuration: Site
+   URL `https://<you>.github.io/wardrobe`.
+3. GitHub secrets `SUPABASE_ACCESS_TOKEN` and `SUPABASE_PROJECT_REF`. A push to `main` deploys both
+   functions. Migrations are applied by hand unless the repository variable `AUTO_MIGRATE` is `true`.
+4. Claude → Settings → Connectors → Add custom connector → `https://<ref>.supabase.co/functions/v1/mcp`.
