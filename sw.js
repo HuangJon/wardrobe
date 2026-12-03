@@ -38,6 +38,7 @@ const APP_FILES = [
   './js/core/merge.js',
   './js/core/closet.js',
   './js/core/wishlist.js',
+  './js/core/audit.js',
   './js/core/zip.js',
   './js/data/backend-local.js',
   './js/data/backend-supabase.js',

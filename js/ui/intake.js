@@ -4,7 +4,7 @@
  * you can stop and carry on later.
  */
 import { A, actions, changes, inputs } from './state.js';
-import { esc, openSheet, openChild, sheetHead, closeSheet, failed, toast, today, registerSheet } from './dom.js';
+import { esc, openSheet, openChild, sheetHead, closeSheet, failed, toast, today, registerSheet, downloadFile } from './dom.js';
 import { TASKS, FACTS, SKIP_REASONS, NOT_NEEDED, researchBrief, researchBlocks, missingFor, measureRows, queueFor, groupCounts, newSession, progress, advance, resumeSession, measurementsFrom } from '../core/intake.js';
 import { METHODS, DIMENSIONS, EVIDENCE, methodsFor, readings } from '../core/measure.js';
 import { GROUPS, uuid } from '../core/ids.js';
@@ -16,6 +16,8 @@ import { photoImg, showPhotos } from './images.js';
 import { pickPhotos } from './photos.js';
 import { openImport } from './import.js';
 import { nextRefId } from '../core/photos.js';
+import { findingsFrom } from '../core/audit.js';
+import { parseCsv } from '../core/csv.js';
 
 const d = () => A.repo.data;
 const gById = id => d().garments.find(g => g.id === id);
@@ -257,27 +259,41 @@ actions['research-open'] = () => {
   const brief = researchBrief(pieces, d(), { firstRef: nextRefId(d().assets) });
   openChild({ kind: 'research' }, drawResearch, { brief, count: pieces.length, reply: '', blocks: null, done: {} });
 };
+/**
+ * The same ask-and-paste-back popup for any message: title, what it covers, and an optional file
+ * to save alongside (the audit's spreadsheet).
+ */
+export function openResearch({ brief, title, covers, file = null }) {
+  openChild({ kind: 'research' }, drawResearch, { brief, title, covers, file, reply: '', blocks: null, done: {} });
+}
 const BLOCK_NAMES = { catalogue: ['piece', 'facts'], measurements: ['measurement', 'measurements'], references: ['photo link', 'photo links'] };
 function drawResearch() {
   const f = A.form;
-  openSheet(`<div class="sheet">${sheetHead('Ask ChatGPT')}
+  const findings = (f.blocks || []).filter(b => b.kind === 'findings').flatMap(b => findingsFrom(b.text, parseCsv));
+  const imports = (f.blocks || []).map((b, i) => ({ b, i })).filter(x => x.b.kind !== 'findings');
+  openSheet(`<div class="sheet">${sheetHead(f.title || 'Ask ChatGPT')}
     <div class="sheet-body">
       <ol class="steps">
-        <li><b>Copy the message</b> and paste it into a new ChatGPT chat. It covers ${f.count} piece${f.count === 1 ? '' : 's'}.
+        <li><b>Copy the message</b> and paste it into a new ChatGPT chat. ${f.covers ? esc(f.covers) : `It covers ${f.count} piece${f.count === 1 ? '' : 's'}.`}
           <textarea class="brief" readonly rows="6" aria-label="Message for ChatGPT">${esc(f.brief)}</textarea>
-          <div class="row wrap gap8"><button type="button" class="btn" data-action="research-copy">Copy the message</button><a class="btn" href="https://chatgpt.com/" target="_blank" rel="noopener noreferrer">Open ChatGPT</a></div></li>
+          <div class="row wrap gap8"><button type="button" class="btn" data-action="research-copy">Copy the message</button><a class="btn" href="https://chatgpt.com/" target="_blank" rel="noopener noreferrer">Open ChatGPT</a>${f.file ? '<button type="button" class="btn" data-action="research-file">Save the table (.csv)</button>' : ''}</div></li>
         <li><b>Paste ChatGPT’s whole reply</b> here.
           <textarea id="researchReply" rows="6" placeholder="Paste the reply" data-input="research-reply" aria-label="ChatGPT’s reply">${esc(f.reply)}</textarea>
           <button type="button" class="btn" data-action="research-read" ${f.reply.trim() ? '' : 'disabled'} id="researchRead">Read the reply</button></li>
       </ol>
-      ${f.blocks ? (f.blocks.length ? `<div class="stack tight" data-testid="research-blocks"><span class="flabel">Check each part before it’s saved</span>${f.blocks.map((b, i) => `<div class="note-row"><span class="small"><b>${b.rows}</b> ${esc(BLOCK_NAMES[b.kind][b.kind === 'catalogue' ? 0 : b.rows === 1 ? 0 : 1])}${b.kind === 'catalogue' ? `${b.rows === 1 ? '’s' : 's’'} facts` : ''}</span>
+      ${findings.length ? `<div class="stack tight" data-testid="findings"><span class="flabel">What it found · ${findings.length}</span>
+        ${findings.map(x => `<div class="finding"><span class="small"><b>${esc(x.id || 'General')}</b> ${esc(x.problem)}</span>
+          ${x.fix ? `<span class="tiny muted">Fix: ${esc(x.fix)}</span>` : ''}${x.sure ? `<span class="pill ${x.sure === 'high' ? 'warn' : ''}">${esc(x.sure)}</span>` : ''}</div>`).join('')}
+        <p class="tiny muted">Nothing here changes on its own. Fix what’s right from each piece, or paste the reply to Claude to apply.</p></div>` : ''}
+      ${f.blocks ? (imports.length ? `<div class="stack tight" data-testid="research-blocks"><span class="flabel">Check each part before it’s saved</span>${imports.map(({ b, i }) => `<div class="note-row"><span class="small"><b>${b.rows}</b> ${esc(BLOCK_NAMES[b.kind][b.kind === 'catalogue' ? 0 : b.rows === 1 ? 0 : 1])}${b.kind === 'catalogue' ? `${b.rows === 1 ? '’s' : 's’'} facts` : ''}</span>
           ${f.done[i] ? '<span class="pill good">Saved</span>' : `<button type="button" class="btn small" data-action="research-check" data-i="${i}">Check</button>`}</div>`).join('')}</div>`
-        : '<div class="notice">No tables found in that reply. Ask ChatGPT to answer again with the three csv blocks from the message.</div>') : ''}
+        : findings.length ? '' : '<div class="notice">No tables found in that reply. Ask ChatGPT to answer again with the csv blocks from the message.</div>') : ''}
     </div>
     <div class="sheet-foot"><button type="button" class="btn primary" data-action="sheet-back">Done</button></div>
   </div>`);
 }
 registerSheet('research', drawResearch);
+actions['research-file'] = () => downloadFile(A.form.file.name, A.form.file.text);
 actions['research-copy'] = async () => {
   try { await navigator.clipboard.writeText(A.form.brief); toast('Copied. Paste it into ChatGPT.'); } catch { document.querySelector('textarea.brief')?.select(); }
 };

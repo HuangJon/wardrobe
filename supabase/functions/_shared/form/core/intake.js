@@ -184,6 +184,7 @@ export function researchBlocks(reply) {
   const pool = blocks.length ? blocks : [String(reply).trim()];
   const kindOf = text => {
     const head = text.split('\n')[0].toLowerCase();
+    if (/problem/.test(head) && /fix/.test(head)) return 'findings';
     if (/reference id/.test(head)) return 'references';
     if (/measurement/.test(head) && /value/.test(head)) return 'measurements';
     if (/^\s*"?id"?\s*,/.test(head)) return 'catalogue';

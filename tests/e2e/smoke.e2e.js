@@ -816,6 +816,20 @@ if (!/\$240/.test(await page.locator('main').innerText())) await fail('The price
 await page.locator('#toast [data-action=undo]').click();
 await page.locator('[data-testid=wish-panel]').waitFor();
 
+/* ---------- Audit with ChatGPT ---------- */
+await page.goto(`${url}#settings`);
+await page.locator('[data-testid=audit-open]').click();
+await eventually(async () => /Audit with ChatGPT/.test(await dialog.locator('.sheet-head h2').innerText()), 'The audit opens');
+const auditMsg = await dialog.locator('textarea.brief').inputValue();
+if (!/ID,Problem,Suggested fix,How sure/.test(auditMsg) || !/\nTR-01,Wide pleated trousers,/.test(auditMsg) || !/better ones/.test(auditMsg)) await fail('The message asks for findings and better photos, with every piece in the table');
+if (!(await dialog.locator('[data-action=research-file]').count())) await fail('The table can be saved as a file too');
+await dialog.locator('#researchReply').fill('Findings:\n```csv\nID,Problem,Suggested fix,How sure\nTE-02,Length looks like a different size,Check the chart,medium\nTR-01,Might be the same as TR-02,Compare them,low\n```\n```csv\nID,Brand,Product name,Size,Colour,Materials,Product code,Product link\nHW-01,,MADE-UP RIBBED BEANIE,,,,,\n```');
+await dialog.locator('[data-action=research-read]').click();
+await eventually(async () => /What it found · 2/.test(await dialog.locator('[data-testid=findings]').innerText().catch(() => '')), 'The findings are listed to read');
+if ((await dialog.locator('[data-testid=research-blocks] [data-action=research-check]').count()) !== 1) await fail('Only the facts table is offered to import');
+await shot('audit');
+await page.keyboard.press('Escape');
+
 /* ---------- Back up, then restore on a fresh device ---------- */
 await page.goto(`${url}#settings`);
 const [dl] = await Promise.all([page.waitForEvent('download', { timeout: 30000 }), page.locator('[data-action=backup-zip]').click()]);

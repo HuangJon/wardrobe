@@ -8,7 +8,9 @@ import { exampleData } from '../data/example.js';
 import { buildBackup, lastBackup, markBackedUp } from './backup.js';
 import { pickPhotos, fetchable, byHand } from './photos.js';
 import { photoImg } from './images.js';
-import { PHOTO, storageUsed, storageLevel, fmtBytes } from '../core/photos.js';
+import { PHOTO, storageUsed, storageLevel, fmtBytes, nextRefId } from '../core/photos.js';
+import { auditBrief, auditCsv, auditRows } from '../core/audit.js';
+import { openResearch } from './intake.js';
 import { recentActivity, undoWrites } from '../core/activity.js';
 import { SUPABASE_URL } from '../config/supabase.js';
 
@@ -28,6 +30,11 @@ export function settingsScreen() {
         <button type="button" class="btn" data-action="open-import" data-kind="measurements" ${d.garments.length ? '' : 'disabled'}>${svg(ICON.ruler)} Import measurements</button>
         <button type="button" class="btn" data-action="open-import" data-kind="references" ${d.garments.length ? '' : 'disabled'}>${svg(ICON.upload)} Import photo links</button></div>
       ${d.garments.length ? '' : '<p class="tiny muted">Measurements and photo links attach to pieces, so they need the catalogue first.</p>'}
+    </section>
+    <section class="panel pad stack" aria-labelledby="au">
+      <h2 id="au">Check everything with ChatGPT</h2>
+      <p class="small">Every piece in one table, with a message asking ChatGPT to look for duplicates, values that look wrong, missing facts and sizes, and better photos of the exact item. Its fixes come back here to check, or to Claude.</p>
+      <button type="button" class="btn" data-action="audit-open" ${d.garments.length ? '' : 'disabled'} data-testid="audit-open">Export for an audit</button>
     </section>
     ${body()}
     ${connector()}
@@ -134,4 +141,10 @@ actions['backup-zip'] = async el => {
     if (out) out.textContent = manifest.missing.length ? `Done. ${manifest.photos.length} photos included; ${manifest.missing.length} listed as missing in the manifest.` : `Done. ${manifest.photos.length} photos included.`;
     A.redraw();
   } catch { if (out) out.textContent = 'The backup didn’t finish. Check your connection and try again.'; } finally { el.disabled = false; }
+};
+
+actions['audit-open'] = () => {
+  const d = A.repo.data, date = today();
+  const n = auditRows(d).length;
+  openResearch({ title: 'Audit with ChatGPT', covers: `It has all ${n} pieces in a table at the end. Long, so check it all pasted.`, brief: auditBrief(d, { firstRef: nextRefId(d.assets), today: date }), file: { name: `form-audit-${date}.csv`, text: auditCsv(d) } });
 };
