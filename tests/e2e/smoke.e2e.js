@@ -819,7 +819,15 @@ await page.locator('[data-testid=wish-panel]').waitFor();
 /* ---------- Audit with ChatGPT ---------- */
 await page.goto(`${url}#settings`);
 await page.locator('[data-testid=audit-open]').click();
-await eventually(async () => /Audit with ChatGPT/.test(await dialog.locator('.sheet-head h2').innerText()), 'The audit opens');
+await dialog.locator('[data-testid=audit-setup]').waitFor();
+await dialog.locator('[data-action=audit-group][data-key=bottoms]').click();
+await eventually(async () => /^Make the message for \d+ pieces?$/.test((await dialog.locator('[data-testid=audit-make]').innerText()).trim()), 'Picking a kind says how many pieces');
+await dialog.locator('[data-testid=audit-brand]').selectOption('northfold');
+await eventually(async () => (await dialog.locator('[data-testid=audit-make]').innerText()).trim() === 'Make the message for 1 piece', 'Kind and brand together narrow it to one');
+await shot('audit-setup');
+await dialog.locator('[data-action=audit-group][data-key=""]').click();
+await dialog.locator('[data-testid=audit-make]').click();
+await eventually(async () => /Audit with ChatGPT/.test(await dialog.locator('.sheet-head h2').innerText()) && (await dialog.locator('textarea.brief').count()) === 1, 'The audit message opens');
 const auditMsg = await dialog.locator('textarea.brief').inputValue();
 if (!/ID,Problem,Suggested fix,How sure/.test(auditMsg) || !/\nTR-01,Wide pleated trousers,/.test(auditMsg) || !/better ones/.test(auditMsg)) await fail('The message asks for findings and better photos, with every piece in the table');
 if (!(await dialog.locator('[data-action=research-file]').count())) await fail('The table can be saved as a file too');

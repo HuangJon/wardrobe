@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { auditRows, auditCsv, auditBrief, findingsFrom, AUDIT_HEADERS } from '../../js/core/audit.js';
+import { auditRows, auditCsv, auditBrief, auditPieces, findingsFrom, AUDIT_HEADERS } from '../../js/core/audit.js';
 import { researchBlocks } from '../../js/core/intake.js';
 import { parseCsv } from '../../js/core/csv.js';
 
@@ -50,4 +50,16 @@ test('a reply’s findings are read, and kept apart from what can be imported', 
   const blocks = researchBlocks(reply);
   assert.deepEqual(blocks.map(b => b.kind), ['findings', 'catalogue']);
   assert.deepEqual(findingsFrom(blocks[0].text, parseCsv), [{ id: 'TR-02', problem: 'Waist looks like a flat measurement', fix: 'Check the chart, then fix', sure: 'medium' }]);
+});
+
+test('an audit can cover one kind, one brand, or only pieces still missing something', () => {
+  const ids = f => auditPieces(data, f).map(g => g.catalogue_id);
+  assert.deepEqual(ids({ group: 'bottoms' }), ['TR-02']);
+  assert.deepEqual(ids({ brand: 'FIELD & CO.' }), ['TR-02'], 'any capitals');
+  assert.deepEqual(ids({ group: 'tops', brand: 'field & co.' }), []);
+  assert.deepEqual(ids({ gapsOnly: true }), ['TE-01', 'TR-02']);
+  const b = auditBrief(data, { firstRef: 'REF-0005', today: '2026-12-03', filter: { group: 'bottoms' }, scope: 'just my bottoms' });
+  assert.match(b, /1 in all, just my bottoms\./);
+  assert.match(b, /only part of my wardrobe/);
+  assert.ok(!/\nTE-01,/.test(b), 'other kinds left out of the table');
 });

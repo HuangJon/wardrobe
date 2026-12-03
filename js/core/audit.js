@@ -4,7 +4,7 @@
  * tables the app already imports.
  */
 import { DIMENSIONS, METHODS, readings, otherReadings } from './measure.js';
-import { PREFIXES, compareIds } from './ids.js';
+import { PREFIXES, compareIds, groupOf } from './ids.js';
 import { PHOTO_TYPES, VIEWS } from './photos.js';
 import { evidenceFor } from './evidence.js';
 import { STATUSES } from '../config/app.js';
@@ -34,9 +34,22 @@ function photosOf(g, data) {
 }
 const photoText = ({ l, a }) => `${a.ref_id || 'photo'}: ${PHOTO_TYPES[a.type] || a.type}${l.view ? `, ${(VIEWS[l.view] || l.view).toLowerCase()}` : ''}${a.type === 'model' && (a.model_height_mm || a.size_shown) ? `, model ${[a.model_height_mm ? `${a.model_height_mm / 10} cm` : '', a.size_shown ? `size ${a.size_shown}` : ''].filter(Boolean).join(' ')}` : ''}${a.source_url ? `, ${host(a.source_url)}` : ''}`;
 
-/** One row per current piece (and wishlist), in ID order. */
-export function auditRows(data) {
-  return data.garments.filter(g => !g.deleted && AUDIT_STATUSES.includes(g.status)).sort((a, b) => compareIds(a.catalogue_id, b.catalogue_id)).map(g => {
+/**
+ * The pieces an audit covers: current ones and the wishlist, narrowed by kind (a Closet group),
+ * brand (any capitals), and whether to leave out pieces with nothing missing. In ID order.
+ */
+export function auditPieces(data, { group = '', brand = '', gapsOnly = false } = {}) {
+  const b = String(brand).trim().toLowerCase();
+  return data.garments.filter(g => !g.deleted && AUDIT_STATUSES.includes(g.status))
+    .filter(g => !group || groupOf(g.category) === group)
+    .filter(g => !b || String(g.brand || '').trim().toLowerCase() === b)
+    .filter(g => !gapsOnly || evidenceFor(g, data).gaps.length)
+    .sort((a, b2) => compareIds(a.catalogue_id, b2.catalogue_id));
+}
+
+/** One row per piece in the audit. */
+export function auditRows(data, filter = {}) {
+  return auditPieces(data, filter).map(g => {
     const ph = photosOf(g, data), ev = evidenceFor(g, data);
     return [g.catalogue_id, g.name, PREFIXES[g.category], STATUSES[g.status], g.brand, g.product_name, g.size_label, g.colour, g.season, g.materials, g.product_code, g.product_url, g.bought_from,
       g.price_cents != null ? (g.price_cents / 100).toFixed(2) : '', g.year, measuredText(g, data),
@@ -45,15 +58,15 @@ export function auditRows(data) {
       ev.gaps.join('; '), g.notes, g.raw_measurements_text, g.verification];
   });
 }
-export const auditCsv = data => [AUDIT_HEADERS.join(','), ...auditRows(data).map(r => r.map(cell).join(','))].join('\n') + '\n';
+export const auditCsv = (data, filter = {}) => [AUDIT_HEADERS.join(','), ...auditRows(data, filter).map(r => r.map(cell).join(','))].join('\n') + '\n';
 
 /** The message: what to check, the rules, the reply format, then the table itself. */
-export function auditBrief(data, { firstRef, today }) {
-  const n = auditRows(data).length;
-  return `Please audit my wardrobe catalogue (an app called FORM, exported ${today}). The table below has one row per piece: ${n} in all. Each piece has a permanent ID like TR-04: use only these IDs and never invent one.
+export function auditBrief(data, { firstRef, today, filter = {}, scope = '' }) {
+  const n = auditPieces(data, filter).length;
+  return `Please audit my wardrobe catalogue (an app called FORM, exported ${today}). The table below has one row per piece: ${n} in all${scope ? `, ${scope}` : ''}. Each piece has a permanent ID like TR-04: use only these IDs and never invent one.
 
 Check for:
-- Possible duplicates: two rows that are probably the same real piece.
+- Possible duplicates: two rows that are probably the same real piece${filter.group || filter.brand || filter.gapsOnly ? ' (this is only part of my wardrobe, so only within this table)' : ''}.
 - Values that look wrong: a measurement that doesn't fit its name (a waist the length of an inseam), sizes or colours that disagree with the name or notes, a product link or name for a different product, materials that don't add up to 100%.
 - Facts you can find for the exact product: official product name, materials, product code, product link, and the size chart for my size.
 - Photos: compare what each piece has ("Photos stored", "Photo links waiting") with what it needs: 2–3 product photos of the exact item (front and back at least), and 1–2 of the exact item on a model, ideally in my size or close. Suggest better ones where they exist: a missing view, a sharper or larger image, a model in my size instead of another size, the brand's own photo instead of a resale one.
@@ -83,7 +96,7 @@ ${RESEARCH_HEADERS.references},Notes
 After the blocks, list the pages you used for each piece.
 
 \`\`\`csv
-${auditCsv(data).trim()}
+${auditCsv(data, filter).trim()}
 \`\`\``;
 }
 

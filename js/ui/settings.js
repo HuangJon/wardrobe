@@ -1,6 +1,6 @@
 /** Settings: units, importing, exporting everything, and signing out. */
-import { A, actions } from './state.js';
-import { esc, svg, ICON, downloadFile, today, toast, failed } from './dom.js';
+import { A, actions, changes } from './state.js';
+import { esc, svg, ICON, downloadFile, today, toast, failed, openSheet, openChild, sheetHead, registerSheet } from './dom.js';
 import { unit, setUnit } from './prefs.js';
 import { openImport } from './import.js';
 import { APP_VERSION, SCHEMA_VERSION } from '../config/app.js';
@@ -9,7 +9,9 @@ import { buildBackup, lastBackup, markBackedUp } from './backup.js';
 import { pickPhotos, fetchable, byHand } from './photos.js';
 import { photoImg } from './images.js';
 import { PHOTO, storageUsed, storageLevel, fmtBytes, nextRefId } from '../core/photos.js';
-import { auditBrief, auditCsv, auditRows } from '../core/audit.js';
+import { auditBrief, auditCsv, auditPieces } from '../core/audit.js';
+import { brandList } from '../core/closet.js';
+import { GROUPS, groupOf } from '../core/ids.js';
 import { openResearch } from './intake.js';
 import { recentActivity, undoWrites } from '../core/activity.js';
 import { SUPABASE_URL } from '../config/supabase.js';
@@ -143,8 +145,41 @@ actions['backup-zip'] = async el => {
   } catch { if (out) out.textContent = 'The backup didn’t finish. Check your connection and try again.'; } finally { el.disabled = false; }
 };
 
-actions['audit-open'] = () => {
-  const d = A.repo.data, date = today();
-  const n = auditRows(d).length;
-  openResearch({ title: 'Audit with ChatGPT', covers: `It has all ${n} pieces in a table at the end. Long, so check it all pasted.`, brief: auditBrief(d, { firstRef: nextRefId(d.assets), today: date }), file: { name: `form-audit-${date}.csv`, text: auditCsv(d) } });
+/* An audit of part of the wardrobe: by kind, brand, or only pieces still missing something. */
+function drawAuditSetup() {
+  const f = A.form, d = A.repo.data;
+  const base = auditPieces(d, { gapsOnly: f.gapsOnly });
+  const ofGroup = auditPieces(d, { group: f.group, gapsOnly: f.gapsOnly });
+  const brands = brandList(ofGroup);
+  const n = auditPieces(d, f).length;
+  openSheet(`<div class="sheet">${sheetHead('Audit with ChatGPT')}
+    <div class="sheet-body stack" data-testid="audit-setup">
+      <p class="small muted">Smaller tables get a more careful check. One kind at a time works well.</p>
+      <div class="stack tight"><span class="flabel">Kind</span><div class="chips" role="group" aria-label="Kind">
+        <button type="button" class="chip" data-action="audit-group" data-key="" aria-pressed="${!f.group}">All <span class="count">${base.length}</span></button>
+        ${GROUPS.map(gr => { const c = base.filter(g => groupOf(g.category) === gr.key).length; return c ? `<button type="button" class="chip" data-action="audit-group" data-key="${gr.key}" aria-pressed="${f.group === gr.key}">${gr.label} <span class="count">${c}</span></button>` : ''; }).join('')}
+      </div></div>
+      <label class="f"><span>Brand</span><select id="auditBrand" data-change="audit-brand" data-testid="audit-brand"><option value="">All brands</option>
+        ${brands.map(b => `<option value="${esc(b.key)}" ${f.brand === b.key ? 'selected' : ''}>${esc(b.label)} (${b.count})</option>`).join('')}</select></label>
+      <label class="check small"><input type="checkbox" data-change="audit-gaps" ${f.gapsOnly ? 'checked' : ''}> Only pieces still missing something</label>
+      ${n > 40 ? '<p class="tiny nudge">Over 40 pieces: ChatGPT tends to check long tables less carefully.</p>' : ''}
+    </div>
+    <div class="sheet-foot"><button type="button" class="btn primary" data-action="audit-make" data-testid="audit-make" ${n ? '' : 'disabled'}>${n ? `Make the message for ${n} piece${n === 1 ? '' : 's'}` : 'No pieces match'}</button></div>
+  </div>`);
+}
+registerSheet('audit-setup', drawAuditSetup);
+actions['audit-open'] = () => openChild({ kind: 'audit-setup' }, drawAuditSetup, { group: '', brand: '', gapsOnly: false });
+actions['audit-group'] = el => { A.form.group = el.dataset.key; A.form.brand = ''; drawAuditSetup(); };
+changes['audit-brand'] = el => { A.form.brand = el.value; drawAuditSetup(); };
+changes['audit-gaps'] = el => { A.form.gapsOnly = el.checked; drawAuditSetup(); };
+actions['audit-make'] = () => {
+  const d = A.repo.data, date = today(), filter = { ...A.form };
+  const n = auditPieces(d, filter).length;
+  const brand = filter.brand && brandList(auditPieces(d, filter)).find(b => b.key === filter.brand)?.label;
+  const kind = filter.group && GROUPS.find(g => g.key === filter.group).label.toLowerCase();
+  const scope = [kind, brand && `from ${brand}`, filter.gapsOnly && 'still missing something'].filter(Boolean);
+  const scopeText = scope.length ? `just my ${[kind || 'pieces', brand && `from ${brand}`, filter.gapsOnly && 'that are still missing something'].filter(Boolean).join(' ')}` : '';
+  const slug = [filter.group, filter.brand && filter.brand.replace(/[^a-z0-9]+/g, '-')].filter(Boolean).join('-');
+  openResearch({ title: 'Audit with ChatGPT', covers: `It has ${n} piece${n === 1 ? '' : 's'} in a table at the end${scope.length ? ` (${scope.join(', ')})` : ''}. Check it all pasted.`,
+    brief: auditBrief(d, { firstRef: nextRefId(d.assets), today: date, filter, scope: scopeText }), file: { name: `form-audit-${slug ? `${slug}-` : ''}${date}.csv`, text: auditCsv(d, filter) } });
 };
