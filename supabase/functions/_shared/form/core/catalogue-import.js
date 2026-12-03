@@ -96,7 +96,8 @@ function garmentFromRow(row, mapped) {
   const name = get('name');
   if (!name) problems.push('No name');
   let status = statusFrom(get('status'));
-  if (!status) { status = 'owned'; warnings.push(get('status') ? `Status “${get('status')}” not recognised; kept as Owned` : 'No status; kept as Owned'); }
+  // Without a Status column nothing about status changes, so there's nothing to warn about.
+  if (!status) { status = 'owned'; if (mapped.status) warnings.push(get('status') ? `Status “${get('status')}” not recognised; kept as Owned` : 'No status; kept as Owned'); }
   const qtyText = get('qty');
   const qty = qtyText ? Number(qtyText) : 1;
   if (!Number.isInteger(qty) || qty < 1 || qty > LIMITS.maxQty) problems.push(`Quantity “${qtyText}” isn’t a whole number`);

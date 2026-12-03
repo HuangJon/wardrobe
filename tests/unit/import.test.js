@@ -106,3 +106,11 @@ test('suggestions (fill in only): empty facts are filled, yours are kept, and no
   assert.match(plan.items[0].warnings.join(' '), /Kept your brand “Linea”; the reply said “Other Co”/);
   assert.match(plan.items[1].problems[0], /TR-02 isn’t in your closet/);
 });
+
+test('a file without a Status column never warns about status', async () => {
+  const { planCatalogueImport } = await import('../../js/core/catalogue-import.js');
+  const existing = { garments: [{ id: 'g1', catalogue_id: 'TR-01', name: 'Made-up trousers', status: 'arriving', revision: 2 }], alterations: [] };
+  const plan = planCatalogueImport('ID,Name,Product name\nTR-01,Made-up trousers,MADE-UP WIDE TROUSERS\n', existing);
+  assert.deepEqual(plan.items[0].warnings, []);
+  assert.deepEqual(plan.writes.update[0].fields, { product_name: 'MADE-UP WIDE TROUSERS' }, 'status stays Arriving');
+});
