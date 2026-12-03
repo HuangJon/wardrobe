@@ -464,7 +464,7 @@ await page.goto(`${url}#closet`);
 await page.locator('[data-testid=photo-filter]').selectOption('any');
 await eventually(async () => { const ids = await page.locator('[data-testid=card] .card-id').allInnerTexts(); return ids.length > 0 && !ids.includes('CT-02'); }, 'Any photo shows only pieces with photos');
 const photoChoices = await page.locator('[data-testid=photo-filter] option').allInnerTexts();
-for (const kind of ['On me', 'In an outfit', 'Shop product photos', 'On a model', 'My product shots', 'No photo yet', 'Photo links waiting']) if (!photoChoices.some(o => o.startsWith(kind))) await fail(`The photo filter offers ${kind}`);
+for (const kind of ['On me', 'In an outfit', 'Shop product photos', 'On a model', 'My product shots', 'No photo yet', 'Photos to review']) if (!photoChoices.some(o => o.startsWith(kind))) await fail(`The photo filter offers ${kind}`);
 await page.locator('[data-testid=photo-filter]').selectOption('');
 await page.goto(`${url}#g-TE-01`);
 await page.locator('[data-action=edit-garment]').click();
@@ -535,15 +535,42 @@ await page.locator('[data-action=closet-waiting]').click();
   if (!/Straight selvedge jeans/.test(fr) || !/Shop product photo/.test(fr) || !/from cdn\.shopify\.com/.test(fr)) await fail(`The review says which piece, what kind and where from: ${fr}`);
   if (!(await dialog.locator('[data-testid=fr-row] a', { hasText: 'Open link' }).count())) await fail('Each photo can be opened at its source');
   await shot('fetch-review');
-  if ((await dialog.locator('.sheet-foot .btn.primary').innerText()).trim() !== 'Save 1 photo') await fail('The button says how many it will save');
+  if ((await dialog.locator('.sheet-foot .btn.primary').innerText()).trim() !== 'Save all 1 left') await fail('The footer can save all that are left');
   await dialog.locator('[data-change=fr-kind]').selectOption('model');
-  await save();
-  await eventually(async () => /1 photo saved/.test(await page.locator('#toast').innerText()), 'The Shopify one is saved', 20);
+  await dialog.locator('[data-testid=fr-one]').click();
+  await eventually(async () => (await dialog.locator('[data-testid=fr-row][data-state=saved]').count()) === 1, 'Save on one row saves just that photo, and the row says Saved', 20);
+  if (!/All done/.test(await dialog.locator('.sheet-foot').innerText())) await fail('With nothing left, the footer says so');
+  await shot('fetch-review-saved');
+  await page.keyboard.press('Escape');
   await page.goto(`${url}#g-DN-01`);
   await eventually(async () => (await page.locator('[data-testid=photos-model] .thumb').count()) === 1, 'Marked as worn by a model in the review, it’s on DN-01 under On a model', 20);
   const manualRow = page.locator('.ref-row', { hasText: 'REF-0091' });
   if (!(await manualRow.count()) || (await manualRow.locator('[data-action=fetch-photo]').count()) || !(await manualRow.innerText()).includes('Open on example.com')) await fail('The other link waits with Open on example.com, and no fetch button');
   await shot('product-photos');
+  // Paste links on the piece itself: only real links count, then the review opens for just those.
+  await page.locator('[data-testid=link-add-open]').click();
+  await dialog.locator('[data-testid=link-text]').fill('https://cdn.shopify.com/s/files/made-up/jeans-back.png\nnot a link\nhttps://cdn.shopify.com/s/files/made-up/jeans.png');
+  await dialog.locator('[data-testid=link-text]').blur();
+  await eventually(async () => (await dialog.locator('[data-testid=link-save]').innerText()).trim() === 'Add 1 link and preview', 'A line that isn’t a link, and a link already on the piece, aren’t added');
+  if (!/1 line isn’t a web link\. 1 already on this piece/.test(await dialogText())) await fail('It says which lines were left out');
+  await shot('link-add');
+  await dialog.locator('[data-testid=link-save]').click();
+  await dialog.locator('[data-testid=fr-row] img').waitFor({ timeout: 20000 });
+  if ((await dialog.locator('[data-testid=fr-row]').count()) !== 1) await fail('The review shows just the pasted link');
+  await page.goto(`${url}#closet`);
+  await eventually(async () => /Photos to review/.test(await page.locator('[data-testid=review-chip]').innerText().catch(() => '')), 'The Closet has a Photos to review chip');
+  await page.locator('[data-testid=review-chip]').click();
+  await eventually(async () => (await page.locator('[data-testid=card] .card-id').allInnerTexts()).includes('DN-01'), 'The chip shows the pieces with photos to review');
+  await page.locator('[data-testid=review-chip]').click();
+  await page.locator('[data-action=add-garment]').click();
+  await dialog.locator('[data-testid=add-menu-review]').click();
+  await dialog.locator('[data-testid=fr-row] img').first().waitFor({ timeout: 20000 });
+  const before = await dialog.locator('[data-testid=fr-row]').count();
+  await dialog.locator('[data-testid=fr-row]').first().locator('[data-action=fr-not]').click();
+  await eventually(async () => (await dialog.locator('[data-testid=fr-row]').count()) === before - 1, '“Not it” takes that link out of the list');
+  await dialog.locator('#toast [data-action=undo]').click();
+  await eventually(async () => (await dialog.locator('[data-testid=fr-row]').count()) === before, 'Undo puts it back');
+  await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
 }
 
 /* ---------- Evidence for studies, model photos, and the Claude section ---------- */
@@ -770,6 +797,32 @@ await eventually(async () => !/From TE-03/.test(await page.locator('main').inner
 await page.goto(`${url}#g-TE-03`);
 await page.locator('[data-testid=same-prompt] [data-action=not-same]').click();
 await eventually(async () => !(await page.locator('[data-testid=same-prompt]').count()), '“Not the same” stops asking');
+
+/* ---------- The wishlist ---------- */
+await page.goto(`${url}#g-BG-02`);
+await page.locator('[data-testid=wish-panel]').waitFor();
+if (!/Add from the size chart/.test(await page.locator('[data-testid=wish-panel]').innerText())) await fail('With no measurements, Will it fit? asks for the size chart');
+await page.locator('[data-testid=wish-panel] [data-action=edit-garment]').click();
+await dialog.locator('#gf-wish_why').fill('Replaces BG-01 for work');
+await dialog.locator('#gf-wish_why').blur();
+await save();
+await eventually(async () => (await page.locator('[data-testid=wish-why] a[href="#g-BG-01"]').count()) === 1, 'Why I want it shows, with BG-01 as a link');
+await shot('wishlist-piece');
+await page.locator('[data-testid=wish-try]').click();
+await eventually(async () => (await dialog.locator('#lookName').inputValue().catch(() => '')) === 'Trying Black leather tote' && /Wishlist/.test(await dialog.locator('[data-testid=look-slots]').innerText()), 'Try it in a look starts a look with it, marked Wishlist');
+await page.keyboard.press('Escape');
+await page.locator('[data-testid=bought-open]').click();
+await dialog.locator('#boPrice').fill('240');
+await dialog.locator('#boPrice').blur();
+await shot('bought');
+await dialog.locator('[data-testid=bought-save]').click();
+await eventually(async () => /BG-02 is on its way/.test(await page.locator('#toast').innerText()) && (await page.locator('[data-testid=arrived-prompt]').count()) === 1, 'Bought it: on its way, and It’s here takes over');
+if (!/\$240/.test(await page.locator('main').innerText())) await fail('The price paid is saved');
+await page.locator('#toast [data-action=undo]').click();
+await page.locator('[data-testid=wish-panel]').waitFor();
+await page.goto(`${url}#closet`);
+await page.locator('[data-action=closet-tab][data-key=wishlist]').click();
+await eventually(async () => /Replaces BG-01 for work/.test(await page.locator('[data-testid=card]').first().innerText()), 'The wishlist card says why');
 
 /* ---------- Back up, then restore on a fresh device ---------- */
 await page.goto(`${url}#settings`);

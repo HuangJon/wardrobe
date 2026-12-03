@@ -13,7 +13,8 @@ const rank = role => { const i = ROLE_ORDER.indexOf(role); return i < 0 ? 99 : i
 
 /**
  * A look's pieces in wearing order, each with where it stands:
- * owned, arriving, new (not owned, written as "NEW: …"), or gone (sold, given away or deleted).
+ * owned, arriving, wishlist (in the catalogue, not bought yet), new (not owned, written as "NEW: …"),
+ * or gone (sold, given away or deleted).
  */
 export function lookPieces(outfit, data) {
   const byId = new Map((data.garments || []).map(g => [g.id, g]));
@@ -22,7 +23,7 @@ export function lookPieces(outfit, data) {
     .map(item => {
       if (!item.garment_id) return { item, g: null, state: 'new' };
       const g = byId.get(item.garment_id);
-      const state = !g || g.deleted || !['owned', 'arriving', 'to_sell'].includes(g.status) ? 'gone' : g.status === 'arriving' ? 'arriving' : 'owned';
+      const state = !g || g.deleted ? 'gone' : g.status === 'wishlist' ? 'wishlist' : !['owned', 'arriving', 'to_sell'].includes(g.status) ? 'gone' : g.status === 'arriving' ? 'arriving' : 'owned';
       return { item, g, state };
     });
 }
@@ -30,8 +31,8 @@ export function lookPieces(outfit, data) {
 /** What a look needs before it can be worn as is. */
 export function lookReadiness(pieces) {
   const count = s => pieces.filter(p => p.state === s).length;
-  const n = { owned: count('owned'), arriving: count('arriving'), new: count('new'), gone: count('gone') };
-  const blockers = [n.arriving && `${n.arriving} arriving`, n.new && `${n.new} not owned`, n.gone && `${n.gone} no longer here`].filter(Boolean);
+  const n = { owned: count('owned'), arriving: count('arriving'), wishlist: count('wishlist'), new: count('new'), gone: count('gone') };
+  const blockers = [n.arriving && `${n.arriving} arriving`, n.wishlist && `${n.wishlist} on your wishlist`, n.new && `${n.new} not owned`, n.gone && `${n.gone} no longer here`].filter(Boolean);
   return { ...n, wearable: pieces.length > 0 && !blockers.length, blockers };
 }
 

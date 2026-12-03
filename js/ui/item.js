@@ -1,6 +1,6 @@
 /** One piece: its facts, photos, measurements (with how each was taken), comparisons and planned changes. */
 import { wearLine } from './wear.js';
-import { A, actions, changes, render } from './state.js';
+import { A, actions, changes, inputs, render } from './state.js';
 import { esc, svg, ICON, SHAPE, toast, send, openSheet, openChild, sheetHead, closeSheet, registerSheet } from './dom.js';
 import { groupOf, PREFIXES, compareIds } from '../core/ids.js';
 import { DIMENSIONS, METHODS, CONFIGS, dimsFor, keyDimsFor, readings, otherReadings, compare } from '../core/measure.js';
@@ -12,7 +12,7 @@ import { unit, setUnit } from './prefs.js';
 import { openMeasureForm } from './measure-form.js';
 import { openAlterationForm } from './alteration-form.js';
 import { openGarmentForm } from './garment-form.js';
-import { pickPhotos, PRODUCT, fetchable } from './photos.js';
+import { pickPhotos, PRODUCT, fetchable, openLinkAdd } from './photos.js';
 import { photoImg } from './images.js';
 import { mainPhoto, PHOTO_TYPES, VIEWS, photoGroups, PHOTO_GROUPS } from '../core/photos.js';
 import { evidenceFor, AIMS } from '../core/evidence.js';
@@ -20,6 +20,10 @@ import { pictureHtml } from './looks.js';
 import { NOT_NEEDED } from '../core/intake.js';
 import { LOOK_STATUS, isStudyIdea } from '../core/looks.js';
 import { samePrompt } from './merge.js';
+import { fitReferences, fitWords, idsIn, boughtFields } from '../core/wishlist.js';
+import { wearStats } from '../core/wear.js';
+import { openLookForm } from './looks.js';
+import { parseMoney } from '../core/units.js';
 import { mergedInto } from '../core/merge.js';
 import { startIntake } from './intake.js';
 
@@ -48,7 +52,8 @@ function photos(g) {
     ${linked.length ? `<div class="note-row small waiting-line" data-testid="links-waiting"><span>${linked.length} photo link${linked.length === 1 ? '' : 's'} waiting${fetchNow.length ? '' : ': see Photo links below'}</span>
       ${fetchNow.length ? `<button type="button" class="btn small" data-action="fetch-all-photos" data-ids="${fetchNow.map(a => a.id).join(',')}">${fetchNow.length === 1 ? 'Preview it' : `Preview ${fetchNow.length}`}</button>` : ''}</div>` : ''}
     ${viewSlots(g, items)}
-    <div class="row" data-testid="add-photos">${pickPhotos({ garmentId: g.id, label: ready.length ? 'Add more photos' : 'Add photos' })}</div>`;
+    <div class="row wrap gap8" data-testid="add-photos">${pickPhotos({ garmentId: g.id, label: ready.length ? 'Add more photos' : 'Add photos' })}
+      <button type="button" class="btn" data-action="link-add" data-id="${g.id}" data-testid="link-add-open">${svg(ICON.upload)}Add photo links</button></div>`;
 }
 
 function waitingRow(a, others) {
@@ -129,7 +134,7 @@ function facts(g) {
   const rows = [
     ['Brand', g.brand], ['Size on label', g.size_label], ['Colour', g.colour], ['Quantity', g.qty > 1 ? String(g.qty) : null],
     ['Season', g.season], ['Bought', [g.year, g.price_cents != null ? fmtMoney(g.price_cents) : null].filter(Boolean).join(' · ') || null],
-    ['Made of', g.materials], ['Measurements from', g.measurement_source], ['Bought from', g.bought_from], ['Product code', g.product_code],
+    ['Made of', g.materials], ['Bought for', g.status !== 'wishlist' ? g.wish_why : null], ['Measurements from', g.measurement_source], ['Bought from', g.bought_from], ['Product code', g.product_code],
   ].filter(([, v]) => v);
   return `<dl class="facts">${rows.map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join('')}
     ${g.product_url ? `<div><dt>Product page</dt><dd><a href="${esc(/^https?:\/\//i.test(g.product_url) ? g.product_url : '#')}" target="_blank" rel="noopener noreferrer">Open</a></dd></div>` : ''}
@@ -218,6 +223,7 @@ export function itemScreen(catalogueId) {
       ${g.status === 'owned' || g.status === 'arriving' || g.status === 'to_sell' ? wearLine(g) : ''}
       ${/unconfirm|to confirm|unsure|unknown|\?/i.test(g.verification || '') ? `<p class="small nudge">${esc(g.verification)}</p>` : ''}
     </div>
+    ${wishPanel(g)}
     ${evidencePanel(g)}
     ${notNeeded(g)}
     ${facts(g)}
@@ -269,3 +275,76 @@ function drawArrived(id) {
 }
 actions['arrived-task'] = el => startIntake(el.dataset.task, [el.dataset.id]);
 registerSheet('arrived', () => drawArrived(A.form.id));
+actions['link-add'] = el => openLinkAdd(el.dataset.id);
+
+/* ---------- Wishlist: why, will it fit, try it, bought it ---------- */
+const linkIds = text => {
+  let out = esc(text);
+  for (const id of idsIn(text)) if (A.repo.garmentByCatalogueId(id)) out = out.replace(new RegExp(`\\b${id}\\b`, 'gi'), `<a href="#g-${id}">${id}</a>`);
+  return out;
+};
+function wishPanel(g) {
+  if (g.deleted || g.status !== 'wishlist') return '';
+  const u = unit();
+  const refs = fitReferences(g, A.repo.data, wearStats(A.repo.data));
+  const pick = refs.find(r => r.g.id === A.compareWith[`fit:${g.id}`]) || refs[0];
+  const hasListed = A.repo.data.measurements.some(m => m.garment_id === g.id && !m.deleted);
+  const fit = !hasListed
+    ? `<p class="small muted">Add the shop’s size chart to see how it compares with what you own.</p><button type="button" class="btn small" data-action="add-measure" data-id="${g.id}" data-evidence="listed">Add from the size chart</button>`
+    : !pick ? '<p class="small muted">None of your pieces of this kind has a matching measurement yet. Measure one you like the fit of to compare.</p>'
+    : `<label class="row gap8 small"><span>Against</span><select data-change="fit-with" data-id="${g.id}" aria-label="Compare with" data-testid="fit-with">${refs.map(r => `<option value="${r.g.id}" ${r.g.id === pick.g.id ? 'selected' : ''}>${esc(r.g.catalogue_id)} ${esc(r.g.name)}</option>`).join('')}</select></label>
+      <div class="panel list" data-testid="fit-rows">${pick.rows.filter(r => r.comparable).map(r => `<div class="crow"><span class="grow">${esc(DIMENSIONS[r.dim] || r.dim)}</span><b>${esc(fitWords(r.dim, r.delta, u))}</b></div>`).join('')}</div>
+      <p class="tiny muted">${esc(g.catalogue_id)} compared with ${esc(pick.g.catalogue_id)}${refs.length > 1 && pick === refs[0] ? ', the piece of this kind you can compare on most measurements' : ''}. Only readings taken the same way are compared${pick.rows.some(r => !r.comparable) ? `; ${pick.rows.filter(r => !r.comparable).length} more can’t be` : ''}.</p>`;
+  return `<section class="panel pad stack" data-testid="wish-panel" aria-labelledby="wh">
+    <h2 id="wh" class="label">On your wishlist</h2>
+    ${g.wish_why ? `<p class="small" data-testid="wish-why">${linkIds(g.wish_why)}</p>` : `<button type="button" class="linkish small" data-action="edit-garment" data-id="${g.id}">Add what it would replace or add</button>`}
+    <div class="row wrap gap8"><button type="button" class="btn primary" data-action="bought-open" data-id="${g.id}" data-testid="bought-open">Bought it</button>
+      <button type="button" class="btn" data-action="wish-try" data-id="${g.id}" data-testid="wish-try">Try it in a look</button></div>
+    <div class="stack tight"><span class="flabel">Will it fit?</span>${fit}</div>
+  </section>`;
+}
+changes['fit-with'] = el => { A.compareWith[`fit:${el.dataset.id}`] = el.value; render(); };
+actions['wish-try'] = el => {
+  const g = A.repo.data.garments.find(x => x.id === el.dataset.id);
+  openLookForm(null, { pieces: [g], name: `Trying ${g.name}`.slice(0, 80) });
+};
+
+function drawBought() {
+  const f = A.form, g = A.repo.data.garments.find(x => x.id === f.id);
+  const price = parseMoney(f.price);
+  const bad = f.price.trim() && price == null;
+  openSheet(`<div class="sheet">${sheetHead('Bought it')}
+    <div class="sheet-body stack" data-testid="bought-sheet">
+      <p><b>${esc(g.catalogue_id)}</b> ${esc(g.name)}</p>
+      <label class="f"><span>Price paid</span><input id="boPrice" inputmode="decimal" placeholder="$" value="${esc(f.price)}" data-input="bo-field" data-key="price"></label>
+      ${bad ? '<p class="tiny nudge">Write the price as a number, like 240 or 239.50.</p>' : '<p class="tiny muted">Include shipping and fees if you want the real cost.</p>'}
+      <label class="f"><span>Bought from</span><input id="boFrom" maxlength="120" value="${esc(f.from)}" data-input="bo-field" data-key="from" placeholder="Shop or seller"></label>
+    </div>
+    <div class="sheet-foot"><div class="row gap8"><button type="button" class="btn grow" data-action="bought-save" data-here="1" ${bad ? 'disabled' : ''}>It’s already here</button>
+      <button type="button" class="btn primary grow" data-action="bought-save" data-testid="bought-save" ${bad ? 'disabled' : ''}>On its way</button></div></div>
+  </div>`);
+}
+registerSheet('bought', drawBought);
+actions['bought-open'] = el => {
+  const g = A.repo.data.garments.find(x => x.id === el.dataset.id);
+  openChild({ kind: 'bought' }, drawBought, { id: g.id, price: g.price_cents != null ? String(g.price_cents / 100) : '', from: g.bought_from || '' });
+};
+inputs['bo-field'] = el => { A.form[el.dataset.key] = el.value; };
+changes['bo-field'] = () => drawBought();
+actions['bought-save'] = el => {
+  const f = A.form, g = A.repo.data.garments.find(x => x.id === f.id);
+  const before = { status: g.status, price_cents: g.price_cents ?? null, bought_from: g.bought_from ?? null, year: g.year ?? null };
+  const here = el.dataset.here === '1';
+  const { fields } = boughtFields(g, { price_cents: parseMoney(f.price), bought_from: f.from, here, year: new Date().getFullYear() });
+  send(A.repo.updateGarment(g.id, fields));
+  const undo = () => { closeSheet(); send(A.repo.updateGarment(g.id, Object.fromEntries(Object.keys(fields).map(k => [k, before[k]])))); };
+  if (here) {
+    // Straight to what to do while it's in hand.
+    closeSheet();
+    openChild({ kind: 'arrived' }, () => drawArrived(g.id), { id: g.id });
+    toast(`${g.catalogue_id} is in your closet`, undo);
+  } else {
+    closeSheet();
+    toast(`${g.catalogue_id} is on its way`, undo);
+  }
+};

@@ -22,7 +22,7 @@ const LIVE_STATUSES = ['owned', 'arriving', 'to_sell'];
 export function openPicker(opts) {
   openChild({ kind: 'picker' }, draw, {
     picker: true, title: opts.title || 'Choose pieces', group: opts.group || 'all', multi: opts.multi !== false,
-    chosen: new Set(opts.selected || []), exclude: new Set(opts.exclude || []), allowNew: Boolean(opts.allowNew),
+    chosen: new Set(opts.selected || []), exclude: new Set(opts.exclude || []), allowNew: Boolean(opts.allowNew), wishlist: Boolean(opts.wishlist),
     q: '', quick: '', tag: '', newText: '', done: opts.done,
   });
 }
@@ -32,7 +32,7 @@ function candidates() {
   const f = A.form, recent = new Set(tagSuggestions(d(), today(), 40).map(g => g.id));
   const hasPhoto = g => Boolean(mainPhoto(g.id, d().garment_assets, d().assets));
   return d().garments
-    .filter(g => !g.deleted && LIVE_STATUSES.includes(g.status) && !f.exclude.has(g.id))
+    .filter(g => !g.deleted && (LIVE_STATUSES.includes(g.status) || (f.wishlist && g.status === 'wishlist')) && !f.exclude.has(g.id))
     .filter(g => f.group === 'all' || groupOf(g.category) === f.group)
     .filter(g => matchesQuery(g, f.q))
     .filter(g => !f.tag || (g.tags || []).includes(f.tag))
@@ -43,7 +43,7 @@ function candidates() {
 function cell(g, on) {
   const m = mainPhoto(g.id, d().garment_assets, d().assets);
   return `<button type="button" class="pick-cell" data-action="picker-toggle" data-id="${g.id}" aria-pressed="${on}" aria-label="${esc(g.catalogue_id)} ${esc(g.name)}">
-    <span class="pick-pic tone-${esc(groupOf(g.category))}">${m ? photoImg(m.thumb_key, '') : svg(SHAPE[groupOf(g.category)])}${on ? '<span class="pick-tick" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span>' : ''}${g.status === 'arriving' ? '<span class="pick-flag">Arriving</span>' : ''}</span>
+    <span class="pick-pic tone-${esc(groupOf(g.category))}">${m ? photoImg(m.thumb_key, '') : svg(SHAPE[groupOf(g.category)])}${on ? '<span class="pick-tick" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span>' : ''}${g.status === 'arriving' ? '<span class="pick-flag">Arriving</span>' : g.status === 'wishlist' ? '<span class="pick-flag">Wishlist</span>' : ''}</span>
     <span class="pick-id">${esc(g.catalogue_id)}</span><span class="pick-name">${esc(g.name)}</span></button>`;
 }
 

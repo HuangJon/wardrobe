@@ -64,7 +64,7 @@ const activity = (tool, summary, undo) => ({ id: uuid(), actor: 'connector', too
 /* ---------- Fields a tool may set on a piece ---------- */
 const PIECE_FIELDS = {
   name: { max: LIMITS.name }, brand: { max: LIMITS.brand }, size_label: { max: LIMITS.size }, colour: { max: LIMITS.colour },
-  season: { max: LIMITS.season }, materials: { max: 500 }, product_name: { max: 300 }, notes: { max: LIMITS.notes }, verification: { max: LIMITS.source },
+  season: { max: LIMITS.season }, materials: { max: 500 }, product_name: { max: 300 }, wish_why: { max: 200 }, notes: { max: LIMITS.notes }, verification: { max: LIMITS.source },
   product_url: { max: LIMITS.url, url: true }, product_code: { max: 120 }, bought_from: { max: 120 },
 };
 /** Checks and converts requested changes. Returns { fields, problems }. */
@@ -147,7 +147,7 @@ export const TOOLS = [
       const s = wearStats(data).get(g.id);
       return json(`${g.catalogue_id} ${g.name}`, {
         id: g.catalogue_id, kind: PREFIXES[g.category], name: g.name, brand: g.brand, size: g.size_label, colour: g.colour, status: STATUSES[g.status],
-        product_name: g.product_name, quantity: g.qty, season: g.season, materials: g.materials, vibes: g.tags || [], bought_from: g.bought_from, product_code: g.product_code, product_url: g.product_url,
+        product_name: g.product_name, ...(g.status === 'wishlist' || g.wish_why ? { why_i_want_it: g.wish_why } : {}), quantity: g.qty, season: g.season, materials: g.materials, vibes: g.tags || [], bought_from: g.bought_from, product_code: g.product_code, product_url: g.product_url,
         price: g.price_cents != null ? (g.price_cents / 100).toFixed(2) : null, year: g.year, notes: g.notes, verification: g.verification,
         unchecked_measurement_notes: g.raw_measurements_text || undefined,
         measurements: ms,
@@ -188,11 +188,11 @@ export const TOOLS = [
   },
   {
     name: 'update_piece', readOnly: false,
-    description: 'Change facts on one piece: name (the short name the owner uses), product_name (the official name exactly as the brand or shop lists it), brand, size_label, colour, season, materials (e.g. "Shell: 48% cotton, 26% wool… Lining: 100% cotton"), notes, verification, product_url, product_code, bought_from, status, price, year, and vibes (replace with vibes, or add_vibes / remove_vibes). Only the fields given change. The ID never changes.',
+    description: 'Change facts on one piece: name (the short name the owner uses), product_name (the official name exactly as the brand or shop lists it), brand, size_label, colour, season, materials (e.g. "Shell: 48% cotton, 26% wool… Lining: 100% cotton"), notes, wish_why (for a wishlist piece: what it would replace or add, e.g. "replaces TR-04"), verification, product_url, product_code, bought_from, status, price, year, and vibes (replace with vibes, or add_vibes / remove_vibes). Only the fields given change. The ID never changes.',
     input: z => z.object({
       id: z.string(), changes: z.object({
         name: z.string().optional(), brand: z.string().nullable().optional(), size_label: z.string().nullable().optional(), colour: z.string().nullable().optional(),
-        season: z.string().nullable().optional(), materials: z.string().nullable().optional(), product_name: z.string().nullable().optional(), notes: z.string().nullable().optional(), verification: z.string().nullable().optional(),
+        season: z.string().nullable().optional(), materials: z.string().nullable().optional(), product_name: z.string().nullable().optional(), wish_why: z.string().nullable().optional(), notes: z.string().nullable().optional(), verification: z.string().nullable().optional(),
         product_url: z.string().nullable().optional(), product_code: z.string().nullable().optional(), bought_from: z.string().nullable().optional(),
         status: z.enum(Object.keys(STATUSES)).optional(), price: z.union([z.string(), z.number()]).nullable().optional(), year: z.union([z.string(), z.number()]).nullable().optional(),
         vibes: z.array(z.string()).optional(), add_vibes: z.array(z.string()).optional(), remove_vibes: z.array(z.string()).optional(),

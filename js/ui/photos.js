@@ -5,7 +5,7 @@
 import { A, actions, changes, inputs, render } from './state.js';
 import { esc, svg, ICON, openSheet, openChild, sheetHead, finishSheet, closeSheet, toast, send, failed, registerSheet } from './dom.js';
 import { preparePhoto, photoImg, showPhotos, rememberPhoto } from './images.js';
-import { PHOTO, PHOTO_TYPES, VIEWS, nextRefId, sameFile, storageUsed, storageLevel, photoKeys, fmtBytes } from '../core/photos.js';
+import { PHOTO, PHOTO_TYPES, VIEWS, nextRefId, sameFile, storageUsed, storageLevel, photoKeys, fmtBytes, photoLinkWrites } from '../core/photos.js';
 import { compareIds, uuid } from '../core/ids.js';
 import { lastPhotoType, rememberPhotoType } from './prefs.js';
 import { parsePhotoName } from '../core/photo-names.js';
@@ -286,9 +286,59 @@ export function openAddMenu() {
         <p class="tiny muted">Pick one or several, then say which pieces each shows. Body photos need no piece.</p></div>
       <div class="stack tight">${pickPhotos({ cls: 'btn big-choice', label: 'Photos named by ID', byName: true })}
         <p class="tiny muted">A batch saved from shops or your computer, each named with its ID (TR-05_front.jpg), finds its pieces.</p></div>
+      <div class="stack tight"><button type="button" class="btn big-choice" data-action="open-import" data-kind="references">${svg(ICON.upload)}<span>Photo links from a file</span></button>
+        <p class="tiny muted">A list from ChatGPT or Claude. To paste links for one piece, use “Add photo links” on its page.</p></div>
+      ${(() => { const n = A.repo.data.assets.filter(fetchable).length; return n ? `<button type="button" class="btn big-choice" data-action="fetch-all-photos" data-testid="add-menu-review">${svg(ICON.camera)}<span>Review ${n} photo${n === 1 ? '' : 's'} from links</span></button>` : ''; })()}
       <button type="button" class="btn big-choice" data-action="add-garment-form">${svg(ICON.plus)}<span>New piece</span></button>
     </div></div>`));
 }
+
+/* ---------- Photo links pasted on one piece ---------- */
+export function openLinkAdd(garmentId) {
+  openChild({ kind: 'link-add' }, drawLinkAdd, { garmentId, text: '', type: 'product', view: '', height: '', size: '' });
+}
+const leftOut = k => `${k.notLink ? `${k.notLink} line${k.notLink === 1 ? ' isn’t a web link' : 's aren’t web links'}. ` : ''}${k.already ? `${k.already} already on this piece.` : ''}`;
+function drawLinkAdd() {
+  const f = A.form, g = A.repo.data.garments.find(x => x.id === f.garmentId);
+  const plan = photoLinkWrites(f.text, { garmentId: g.id, type: f.type, view: f.view, data: A.repo.data, newId: () => 'x' });
+  const n = plan.ids.length;
+  openSheet(`<div class="sheet">${sheetHead(`Photo links · ${g.catalogue_id}`)}
+    <div class="sheet-body stack" data-testid="link-add">
+      <p class="small muted">Paste links to photos of this exact piece, one per line. Links straight to the image work best: in most browsers, long-press or right-click the photo and copy its address. You’ll see each one before it’s saved.</p>
+      <label class="field"><span>Links</span><textarea id="plText" rows="5" data-input="pl-field" data-key="text" placeholder="https://shop.example/images/front.jpg" autocapitalize="off" autocomplete="off" spellcheck="false" data-testid="link-text">${esc(f.text)}</textarea></label>
+      <label class="field"><span>They show</span><select id="plType" data-change="pl-field" data-key="type">
+        ${[['product', 'The piece alone (shop photos)'], ['model', 'The piece on a model'], ['retailer', 'Resale or other-shop photos']].map(([k, v]) => `<option value="${k}" ${f.type === k ? 'selected' : ''}>${v}</option>`).join('')}</select></label>
+      ${f.type === 'model' ? `<div class="row gap8"><label class="field grow"><span>Model height, cm</span><input id="plHeight" inputmode="numeric" value="${esc(f.height)}" data-input="pl-field" data-key="height" placeholder="e.g. 180"></label>
+        <label class="field grow"><span>Size worn</span><input id="plSize" value="${esc(f.size)}" data-input="pl-field" data-key="size" maxlength="30" placeholder="e.g. 2"></label></div>` : ''}
+      <label class="field"><span>View <span class="optional">(optional)</span></span><select id="plView" data-change="pl-field" data-key="view">
+        <option value="">Mixed or not sure</option>${Object.entries(VIEWS).filter(([k]) => k !== 'fit').map(([k, v]) => `<option value="${k}" ${f.view === k ? 'selected' : ''}>${v}</option>`).join('')}</select></label>
+      <p class="tiny muted" id="plWhy">${esc(leftOut(plan.skipped))}</p>
+    </div>
+    <div class="sheet-foot"><button type="button" class="btn primary" data-action="pl-save" data-testid="link-save" ${n ? '' : 'disabled'}>${n ? `Add ${n} link${n === 1 ? '' : 's'} and preview` : 'Paste a link first'}</button></div>
+  </div>`);
+}
+registerSheet('link-add', drawLinkAdd);
+changes['pl-field'] = el => { A.form[el.dataset.key] = el.value; drawLinkAdd(); };
+// Typing doesn't redraw (the cursor would jump); the button and note catch up as you go.
+inputs['pl-field'] = el => {
+  const f = A.form; f[el.dataset.key] = el.value;
+  const plan = photoLinkWrites(f.text, { garmentId: f.garmentId, type: f.type, data: A.repo.data, newId: () => 'x' }), n = plan.ids.length;
+  const b = document.querySelector('[data-action=pl-save]');
+  if (b) { b.disabled = !n; b.textContent = n ? `Add ${n} link${n === 1 ? '' : 's'} and preview` : 'Paste a link first'; }
+  const why = document.getElementById('plWhy');
+  if (why) why.textContent = leftOut(plan.skipped);
+};
+actions['pl-save'] = async () => {
+  const f = A.form;
+  const h = Math.round(Number(f.height) * 10);
+  const plan = photoLinkWrites(f.text, { garmentId: f.garmentId, type: f.type, view: f.view, model_height_mm: h >= 1000 && h <= 2500 ? h : null, size_shown: f.size.trim(), data: A.repo.data, newId: uuid });
+  if (!plan.writes) return;
+  try { await A.repo.apply(plan.writes); } catch { failed('Those links didn’t save. Check your connection and try again.'); return; }
+  closeSheet();
+  const can = plan.ids.filter(id => fetchable(A.repo.data.assets.find(a => a.id === id)));
+  if (can.length) openFetchReview(can);
+  else toast(`Added ${plan.ids.length} link${plan.ids.length === 1 ? '' : 's'}. Open each, save the photo, then add the file.`);
+};
 export { PHOTO };
 
 /**
@@ -385,7 +435,7 @@ export function openFetchReview(ids = []) {
   const want = new Set(ids);
   const list = A.repo.data.assets.filter(a => fetchable(a) && (!want.size || want.has(a.id))).map(a => a.id);
   if (!list.length) { toast('No photo links to fetch'); return; }
-  openChild({ kind: 'fetch-review' }, drawFetchReview, { ids: list, preview: {}, keep: {}, kind: {}, saving: false });
+  openChild({ kind: 'fetch-review' }, drawFetchReview, { ids: list, preview: {}, done: {}, kind: {} });
   loadPreviews();
 }
 async function loadPreviews() {
@@ -396,7 +446,7 @@ async function loadPreviews() {
   const work = async () => {
     while (queue.length) {
       const id = queue.shift(), a = A.repo.data.assets.find(x => x.id === id);
-      try { const blob = await downloadLink(a); f.preview[id] = { state: 'ok', blob, url: URL.createObjectURL(blob) }; f.keep[id] = true; }
+      try { const blob = await downloadLink(a); f.preview[id] = { state: 'ok', blob, url: URL.createObjectURL(blob) }; }
       catch (e) { f.preview[id] = { state: 'fail', reason: e.reason || 'Couldn’t load it.' }; }
       if (A.sheet?.kind === 'fetch-review' && A.form === f) drawFetchReview();
     }
@@ -406,15 +456,21 @@ async function loadPreviews() {
 function drawFetchReview() {
   const f = A.form;
   const rows = f.ids.map(id => A.repo.data.assets.find(a => a.id === id)).filter(Boolean);
-  const n = rows.filter(a => f.keep[a.id] && f.preview[a.id]?.state === 'ok').length;
-  const loading = rows.filter(a => f.preview[a.id]?.state === 'loading').length;
-  openSheet(`<div class="sheet">${sheetHead(`Photos from links · ${rows.length}`)}
+  const open = rows.filter(a => !f.done[a.id]);
+  const ready = open.filter(a => f.preview[a.id]?.state === 'ok');
+  const loading = open.filter(a => f.preview[a.id]?.state === 'loading').length;
+  const saved = rows.filter(a => f.done[a.id] === 'saved').length;
+  const busy = rows.some(a => f.done[a.id] === 'saving');
+  openSheet(`<div class="sheet">${sheetHead(`Photos from links · ${saved ? `${saved} saved, ` : ''}${open.length} left`)}
     <div class="sheet-body">
-      <p class="small muted">Check each one is the exact piece before keeping it. Untick any that aren’t; they stay waiting.</p>
+      <p class="small muted">Save each one that shows the exact piece. “Not it” takes the link away; you can undo that.</p>
       <div class="stack" data-testid="fetch-review">${rows.map(a => {
-        const p = f.preview[a.id] || {}, pieces = piecesOf(a);
+        const p = f.preview[a.id] || {}, pieces = piecesOf(a), done = f.done[a.id];
         const first = pieces[0];
         const title = first ? `${first.g.name}${pieces.length > 1 ? ` + ${pieces.length - 1} more` : ''}` : 'No piece';
+        if (done === 'removed') return '';
+        if (done === 'saved') return `<div class="fr-row fr-done" data-testid="fr-row" data-state="saved"><span class="pill good">${svg('<path d="M5 12l5 5 9-10"/>')}Saved</span><span class="small grow">${esc(first ? first.g.catalogue_id : '')} · ${esc(a.ref_id || '')} · ${esc(PHOTO_TYPES[f.kind[a.id] || a.type] || a.type)}</span></div>`;
+        const kindNow = f.kind[a.id] || (a.type === 'model' ? 'model' : 'product');
         return `<div class="fr-row" data-testid="fr-row">
           <div class="fr-pic">${p.state === 'ok' ? `<img src="${p.url}" alt="Preview: ${esc(PHOTO_TYPES[a.type] || a.type)} of ${esc(title)}">` : `<span class="tiny muted">${p.state === 'fail' ? 'No preview' : 'Loading…'}</span>`}</div>
           <div class="grow stack tight">
@@ -422,38 +478,55 @@ function drawFetchReview() {
             <span class="tiny muted">${esc(PHOTO_TYPES[a.type] || a.type)}${first?.view ? ` · ${esc(VIEWS[first.view] || first.view)}` : ''}${a.type === 'model' && (a.model_height_mm || a.size_shown) ? ` · model ${[a.model_height_mm ? `${a.model_height_mm / 10} cm` : '', a.size_shown ? `size ${esc(a.size_shown)}` : ''].filter(Boolean).join(', ')}` : ''}</span>
             <span class="tiny muted">${esc(first ? first.g.catalogue_id : '')} · ${esc(a.ref_id || '')} · from ${esc(hostOf(a.source_url))}</span>
             ${p.state === 'fail' ? `<span class="tiny nudge">${esc(p.reason)}</span>` : ''}
-            <div class="row wrap gap8"><a class="btn small" href="${esc(a.source_url)}" target="_blank" rel="noopener noreferrer">Open link</a>
-              ${p.state === 'ok' ? `<label class="check small"><input type="checkbox" data-change="fr-keep" data-id="${a.id}" ${f.keep[a.id] ? 'checked' : ''}> Keep</label>` : ''}</div>
-            ${p.state === 'ok' && (a.type === 'product' || a.type === 'retailer' || a.type === 'model') ? `<label class="row gap8 tiny"><span>It shows</span><select data-change="fr-kind" data-id="${a.id}" aria-label="What this photo shows">${[['product', 'The piece alone'], ['model', 'The piece on a model']].map(([k, v]) => `<option value="${k}" ${(f.kind[a.id] || (a.type === 'model' ? 'model' : 'product')) === k ? 'selected' : ''}>${v}</option>`).join('')}</select></label>` : ''}
+            ${done === 'error' ? '<span class="tiny nudge">That one didn’t save. Try again.</span>' : ''}
+            ${p.state === 'ok' && (a.type === 'product' || a.type === 'retailer' || a.type === 'model') ? `<label class="row gap8 tiny"><span>It shows</span><select data-change="fr-kind" data-id="${a.id}" aria-label="What this photo shows">${[['product', 'The piece alone'], ['model', 'The piece on a model']].map(([k, v]) => `<option value="${k}" ${kindNow === k ? 'selected' : ''}>${v}</option>`).join('')}</select></label>` : ''}
+            <div class="row wrap gap6">
+              ${p.state === 'ok' ? `<button type="button" class="btn small primary" data-action="fr-one" data-id="${a.id}" ${done === 'saving' ? 'disabled' : ''} data-testid="fr-one">${done === 'saving' ? 'Saving…' : 'Save'}</button>` : ''}
+              <button type="button" class="btn small" data-action="fr-not" data-id="${a.id}" ${done === 'saving' ? 'disabled' : ''}>Not it</button>
+              <a class="btn small" href="${esc(a.source_url)}" target="_blank" rel="noopener noreferrer">Open link</a></div>
           </div></div>`;
       }).join('')}</div>
     </div>
-    <div class="sheet-foot"><button type="button" class="btn primary" data-action="fr-save" ${n && !f.saving ? '' : 'disabled'}>${f.saving ? 'Saving…' : n ? `Save ${n} photo${n === 1 ? '' : 's'}` : loading ? 'Loading previews…' : 'Tick the ones to keep'}</button></div>
+    <div class="sheet-foot"><button type="button" class="btn primary" data-action="fr-save" ${ready.length && !busy ? '' : 'disabled'}>${busy ? 'Saving…' : ready.length ? `Save all ${ready.length} left` : loading ? 'Loading previews…' : open.length ? 'Nothing left to save' : 'All done'}</button></div>
   </div>`);
 }
 registerSheet('fetch-review', drawFetchReview);
-changes['fr-keep'] = el => { A.form.keep[el.dataset.id] = el.checked; drawFetchReview(); };
 changes['fr-kind'] = el => { A.form.kind[el.dataset.id] = el.value; };
+const redrawReview = f => { if (A.sheet?.kind === 'fetch-review' && A.form === f) drawFetchReview(); };
+/** Saves one previewed photo, with the kind picked for it. */
+async function saveOne(f, id) {
+  const a = A.repo.data.assets.find(x => x.id === id);
+  f.done[id] = 'saving'; redrawReview(f);
+  try {
+    await fetchFromLink(a, f.preview[id].blob);
+    const want = f.kind[id], now = A.repo.data.assets.find(x => x.id === id);
+    // A shop photo that turns out to be worn by a model is kept as "On a model" (its height and size can be added on the photo).
+    if (want && want !== (now.type === 'retailer' ? 'product' : now.type)) await A.repo.apply({ update: [{ table: 'assets', id, revision: now.revision, fields: { type: want } }] });
+    f.done[id] = 'saved';
+    if (f.preview[id].url) URL.revokeObjectURL(f.preview[id].url);
+  } catch { f.done[id] = 'error'; }
+  redrawReview(f);
+  return f.done[id] === 'saved';
+}
+actions['fr-one'] = async el => { const f = A.form; if (await saveOne(f, el.dataset.id)) toast('Saved'); };
+actions['fr-not'] = el => {
+  const f = A.form, a = A.repo.data.assets.find(x => x.id === el.dataset.id);
+  send(A.repo.apply({ update: [{ table: 'assets', id: a.id, revision: a.revision, fields: { deleted: true } }] }));
+  f.done[a.id] = 'removed'; drawFetchReview();
+  toast(`Took away ${a.ref_id || 'the link'}`, () => {
+    const now = A.repo.data.assets.find(x => x.id === a.id);
+    send(A.repo.apply({ update: [{ table: 'assets', id: now.id, revision: now.revision, fields: { deleted: false } }] }));
+    delete f.done[a.id]; redrawReview(f);
+  });
+};
 actions['fr-save'] = async () => {
   const f = A.form;
-  const keep = f.ids.filter(id => f.keep[id] && f.preview[id]?.state === 'ok');
-  f.saving = true; drawFetchReview();
-  let done = 0; const left = [];
-  for (const id of keep) {
-    const a = A.repo.data.assets.find(x => x.id === id);
-    try {
-      await fetchFromLink(a, f.preview[id].blob);
-      const want = f.kind[id], now = A.repo.data.assets.find(x => x.id === id);
-      // A shop photo that turns out to be worn by a model is kept as "On a model" (its height and size can be added on the photo).
-      if (want && want !== (now.type === 'retailer' ? 'product' : now.type)) await A.repo.apply({ update: [{ table: 'assets', id, revision: now.revision, fields: { type: want } }] });
-      done += 1;
-    } catch { left.push(a.ref_id); }
-  }
-  for (const p of Object.values(f.preview)) if (p.url) URL.revokeObjectURL(p.url);
-  finishSheet();
+  const todo = f.ids.filter(id => !f.done[id] && f.preview[id]?.state === 'ok');
+  let n = 0;
+  for (const id of todo) if (await saveOne(f, id)) n += 1;
   render();
-  if (left.length) failed(`${done} saved. ${left.length} couldn’t be saved (${left.join(', ')}); try again from its piece.`);
-  else toast(`${done} photo${done === 1 ? '' : 's'} saved`);
+  if (n < todo.length) failed(`${n} saved. ${todo.length - n} didn’t save; they’re still in the list to try again.`);
+  else toast(`${n} photo${n === 1 ? '' : 's'} saved`);
 };
 actions['fetch-photo'] = el => openFetchReview([el.dataset.id]);
 actions['fetch-all-photos'] = el => openFetchReview(el.dataset.ids ? el.dataset.ids.split(',') : []);

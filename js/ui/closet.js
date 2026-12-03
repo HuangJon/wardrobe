@@ -21,7 +21,7 @@ export const ctx = () => ({ measurements: A.repo.data.measurements, links: A.rep
 
 const matches = (g, q) => matchesQuery(g, q);
 /** The photo filter's choices, in order: any photo, each kind, none yet, links waiting. */
-const PHOTO_FILTERS = [['any', 'Any photo'], ...Object.entries(PHOTO_GROUPS).map(([k, v]) => [k, v.label]), ['none', 'No photo yet'], ['waiting', 'Photo links waiting']];
+const PHOTO_FILTERS = [['any', 'Any photo'], ...Object.entries(PHOTO_GROUPS).map(([k, v]) => [k, v.label]), ['none', 'No photo yet'], ['waiting', 'Photos to review']];
 const photoFilter = (g, kind) => hasPhotoKind(photoGroups(g.id, A.repo.data), kind);
 
 /** The next piece that still needs something, in catalogue order. */
@@ -59,7 +59,7 @@ function card(g, gaps) {
   const open = sel ? `<button type="button" class="card pickable" data-action="closet-pick" data-id="${g.id}" aria-pressed="${sel.has(g.id)}" data-testid="card">` : `<a class="card" href="#g-${esc(g.catalogue_id)}" data-testid="card">`;
   return `${open}
     <div class="card-pic tone-${esc(groupOf(g.category))}">${main ? photoImg(main.thumb_key, '') : svg(SHAPE[groupOf(g.category)])}<span class="card-id">${esc(g.catalogue_id)}</span>${A.select ? `<span class="pick-box" aria-hidden="true">${A.select.has(g.id) ? svg('<path d="M5 12l5 5 9-10"/>') : ''}</span>` : ''}</div>
-    <div class="card-text"><b class="card-name">${esc(g.name)}</b><span class="tiny muted">${esc([g.brand, g.size_label, g.colour].filter(Boolean).join(' · '))}</span></div>
+    <div class="card-text"><b class="card-name">${esc(g.name)}</b><span class="tiny muted">${esc([g.brand, g.size_label, g.colour].filter(Boolean).join(' · '))}</span>${g.status === 'wishlist' && g.wish_why ? `<span class="tiny wish-why">${esc(g.wish_why)}</span>` : ''}</div>
     ${badges ? `<div class="badges">${badges}</div>` : ''}
   ${sel ? '</button>' : '</a>'}`;
 }
@@ -111,6 +111,9 @@ export function closetScreen() {
       const vibes = allTags(A.repo.data).slice(0, 24).filter(({ tag, count }) => count || f.tag === tag);
       const needs = (tab.key === 'owned' || tab.key === 'arriving') ? Object.entries(GAPS).filter(([k]) => FEATURES.photos || k !== 'photo').filter(([k]) => gapCounts[k] || f.gap === k) : [];
       const brands = brandList(inTab);
+      // Photos waiting at links count across every tab, like the "Which pieces?" filter.
+      const review = all.filter(g => hasPhotoKind(groups.get(g.id) || photoGroups(g.id, A.repo.data), 'waiting')).length;
+      const reviewChip = review || f.photo === 'waiting' ? `<button type="button" class="chip small-chip" data-action="closet-photo" data-key="waiting" aria-pressed="${f.photo === 'waiting'}" data-testid="review-chip">Photos to review <span class="count">${review}</span></button>` : '';
       if (inTab.length < 2 && !f.photo && !f.tag && !f.brand && f.gap === 'all') return '';
       // Photos: always there once the closet has pieces, so it's findable even before any photo is in.
       return `<div class="closet-selects">
@@ -125,7 +128,7 @@ export function closetScreen() {
       ${vibes.length ? `<div class="chips scroll" role="group" aria-label="Vibes">
         ${vibes.map(({ tag, count }) => `<button type="button" class="chip small-chip vibe" data-action="closet-tag" data-key="${esc(tag)}" aria-pressed="${f.tag === tag}">${esc(tag)} <span class="count">${count}</span></button>`).join('')}
       </div>` : ''}
-      ${needs.length ? `<div class="chips" role="group" aria-label="What it needs">${needs.map(([k, label]) => `<button type="button" class="chip small-chip" data-action="closet-gap" data-key="${k}" aria-pressed="${f.gap === k}">${esc(label)} <span class="count">${gapCounts[k]}</span></button>`).join('')}</div>` : ''}`;
+      ${needs.length || reviewChip ? `<div class="chips" role="group" aria-label="What it needs">${reviewChip}${needs.map(([k, label]) => `<button type="button" class="chip small-chip" data-action="closet-gap" data-key="${k}" aria-pressed="${f.gap === k}">${esc(label)} <span class="count">${gapCounts[k]}</span></button>`).join('')}</div>` : ''}`;
     })()}
     ${shown.length ? `<div class="cards" data-testid="cards">${shown.map(x => card(x.g, x.gaps)).join('')}</div>`
       : `<section class="panel empty"><h2>${inTab.length ? 'Nothing matches' : `Nothing ${tab.key === 'past' ? 'in the past' : `in ${esc(tab.label)}`} yet`}</h2>

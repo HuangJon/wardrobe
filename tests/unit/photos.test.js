@@ -86,3 +86,19 @@ test('a piece’s photos fall into kinds the closet and the piece page share', a
   const empty = photoGroups('g2', data);
   assert.ok(hasPhotoKind(empty, 'none') && !hasPhotoKind(empty, 'any'));
 });
+
+test('links pasted for one piece become waiting photos, skipping non-links and repeats', async () => {
+  const { photoLinkWrites } = await import('../../js/core/photos.js');
+  const data = {
+    assets: [{ id: 'a1', ref_id: 'REF-0007', source_url: 'https://shop.example/a.jpg', deleted: false }],
+    garment_assets: [{ id: 'l1', garment_id: 'g1', asset_id: 'a1', deleted: false }],
+  };
+  let n = 0;
+  const r = photoLinkWrites('https://shop.example/a.jpg\nhello\nhttps://shop.example/b.jpg https://shop.example/b.jpg\nhttps://www.other.example/c.png', { garmentId: 'g1', type: 'model', view: 'front', model_height_mm: 1800, size_shown: '2', data, newId: () => `n${n++}` });
+  assert.deepEqual(r.skipped, { notLink: 1, already: 1 });
+  assert.deepEqual(r.writes.insert.assets.map(a => [a.ref_id, a.source, a.type, a.model_height_mm, a.size_shown, a.ingestion_state]), [
+    ['REF-0008', 'shop.example', 'model', 1800, '2', 'placeholder'], ['REF-0009', 'other.example', 'model', 1800, '2', 'placeholder']]);
+  assert.deepEqual(r.writes.insert.garment_assets.map(l => [l.garment_id, l.view]), [['g1', 'front'], ['g1', 'front']]);
+  assert.equal(photoLinkWrites('https://shop.example/a.jpg', { garmentId: 'g1', data, newId: () => 'x' }).writes, null, 'nothing new, nothing written');
+  assert.equal(photoLinkWrites('https://x.example/p.jpg', { garmentId: 'g2', type: 'product', model_height_mm: 1800, data, newId: () => 'x' }).writes.insert.assets[0].model_height_mm, undefined, 'only model photos carry a height');
+});

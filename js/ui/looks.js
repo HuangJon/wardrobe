@@ -15,7 +15,7 @@ import { photoImg, showPhotos } from './images.js';
 
 const d = () => A.repo.data;
 const live = () => d().outfits.filter(o => !o.deleted);
-const STATE_PILL = { owned: '', arriving: '<span class="pill">Arriving</span>', new: '<span class="pill accent">Not owned</span>', gone: '<span class="pill warn">No longer here</span>' };
+const STATE_PILL = { owned: '', arriving: '<span class="pill">Arriving</span>', wishlist: '<span class="pill accent">Wishlist</span>', new: '<span class="pill accent">Not owned</span>', gone: '<span class="pill warn">No longer here</span>' };
 
 /** The best picture of a look: a day it was worn, then a render, then its pieces. */
 function lookPicture(o) {
@@ -154,10 +154,10 @@ actions['new-look'] = () => openLookForm(null);
 actions['edit-look'] = el => openLookForm(d().outfits.find(o => o.id === el.dataset.id));
 
 /** Opens the builder for a look (or a new one). then: 'study' opens a study of it after saving. */
-export function openLookForm(o, { pieces = [], then = null } = {}) {
+export function openLookForm(o, { pieces = [], then = null, name = '' } = {}) {
   const items = o ? lookPieces(o, d()).map(x => ({ itemId: x.item.id, garment: x.g, aspirational: x.item.aspirational, role: x.item.role, styling: x.item.styling || '' }))
     : pieces.map(g => ({ garment: g, role: roleFor(g.catalogue_id), styling: '' }));
-  openChild({ kind: 'look-form' }, drawLookForm, { o, name: o?.name || '', occasion: o?.occasion || '', status: o?.status || 'concept', items, then, tags: (o?.tags || []).join(', ') });
+  openChild({ kind: 'look-form' }, drawLookForm, { o, name: o?.name || name, occasion: o?.occasion || '', status: o?.status || 'concept', items, then, tags: (o?.tags || []).join(', ') });
 }
 registerSheet('look-form', () => drawLookForm());
 
@@ -165,7 +165,7 @@ function slotPiece(it, i) {
   const g = it.garment, m = g && mainPhoto(g.id, d().garment_assets, d().assets);
   return `<div class="slot-piece" data-testid="look-form-piece">
     <span class="lp-pic tone-${g ? esc(groupOf(g.category)) : 'acc'}">${m ? photoImg(m.thumb_key, '') : g ? svg(SHAPE[groupOf(g.category)]) : ''}</span>
-    <div class="stack tight grow"><span class="small">${g ? `<b>${esc(g.catalogue_id)}</b> ${esc(g.name)}${g.status === 'arriving' ? ' <span class="pill">Arriving</span>' : ''}` : `<b>${esc(it.aspirational)}</b> <span class="pill accent">Not owned</span>`}</span>
+    <div class="stack tight grow"><span class="small">${g ? `<b>${esc(g.catalogue_id)}</b> ${esc(g.name)}${g.status === 'arriving' ? ' <span class="pill">Arriving</span>' : g.status === 'wishlist' ? ' <span class="pill accent">Wishlist</span>' : ''}` : `<b>${esc(it.aspirational)}</b> <span class="pill accent">Not owned</span>`}</span>
       <input id="sty-${i}" maxlength="60" value="${esc(it.styling)}" data-input="look-styling" data-i="${i}" placeholder="How: tucked, open, cuffed" aria-label="How it’s worn"></div>
     <button type="button" class="x" data-action="look-remove" data-i="${i}" aria-label="Remove ${esc(g?.catalogue_id || it.aspirational)}">×</button></div>`;
 }
@@ -213,7 +213,7 @@ actions['look-remove'] = el => { A.form.items.splice(Number(el.dataset.i), 1); d
 actions['look-slot'] = el => {
   const role = el.dataset.role, f = A.form;
   openPicker({
-    title: `Choose ${SLOT_LABEL[role].toLowerCase()}`, group: SLOT_GROUP[role], multi: true, allowNew: true,
+    title: `Choose ${SLOT_LABEL[role].toLowerCase()}`, group: SLOT_GROUP[role], multi: true, allowNew: true, wishlist: true,
     exclude: f.items.filter(it => it.garment).map(it => it.garment.id),
     done: (ids, newText) => {
       // The picker has handed back to the builder, whose form is current again.

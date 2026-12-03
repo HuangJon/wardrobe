@@ -120,3 +120,30 @@ export function hasPhotoKind(groups, kind) {
   if (kind === 'waiting') return groups.waiting > 0;
   return (groups[kind] || []).length > 0;
 }
+
+/**
+ * Photo links pasted for one piece, as new waiting references. Lines that aren't web links, and
+ * links already on this piece, are left out and counted. Returns { writes, ids, skipped }.
+ */
+export function photoLinkWrites(text, { garmentId, type = 'product', view = null, model_height_mm = null, size_shown = '', data, newId }) {
+  // One link per line (several on a line are fine when the line is only links); any other line counts once as not a link.
+  const isLink = u => /^https?:\/\/\S+$/i.test(u) && u.length <= 400;
+  const lines = String(text || '').split(/\n/).map(l => l.trim()).filter(Boolean);
+  const urls = [...new Set(lines.flatMap(l => { const t = l.split(/[\s,]+/).filter(Boolean); return t.every(isLink) ? t : [l]; }))];
+  const onPiece = new Set(data.garment_assets.filter(l => l.garment_id === garmentId && !l.deleted)
+    .map(l => data.assets.find(a => a.id === l.asset_id)).filter(a => a && !a.deleted).map(a => a.source_url));
+  const assets = [], links = [], skipped = { notLink: 0, already: 0 };
+  let ref = nextRefId(data.assets);
+  for (const url of urls) {
+    if (!isLink(url)) { skipped.notLink += 1; continue; }
+    if (onPiece.has(url)) { skipped.already += 1; continue; }
+    const id = newId();
+    let host = 'link'; try { host = new URL(url).hostname.replace(/^www\./, ''); } catch { /* checked above */ }
+    assets.push({ id, ref_id: ref, type, ingestion_state: 'placeholder', source: host.slice(0, 120), source_url: url, match: 'exact',
+      ...(type === 'model' && model_height_mm ? { model_height_mm } : {}), ...(type === 'model' && size_shown ? { size_shown: String(size_shown).slice(0, 30) } : {}) });
+    links.push({ id: newId(), garment_id: garmentId, asset_id: id, view: view || null });
+    onPiece.add(url);
+    ref = `REF-${String(Number(ref.slice(4)) + 1).padStart(4, '0')}`;
+  }
+  return { writes: assets.length ? { insert: { assets, garment_assets: links } } : null, ids: assets.map(a => a.id), skipped };
+}

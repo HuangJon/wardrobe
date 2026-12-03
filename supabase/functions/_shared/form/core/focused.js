@@ -59,7 +59,8 @@ export function planFocusedFiles(refs, body, { sendAs = 'auto', bodyOnSheet = fa
 
 /** How sure the references let anyone be: high needs fit photos and measurements for every piece. */
 export function referenceConfidence(pieces, aspirational) {
-  if (aspirational.length) return 'exploratory';
+  // A piece not bought yet can only be shown from shop photos: the result is a try-out, not a record.
+  if (aspirational.length || pieces.some(p => p.g?.status === 'wishlist')) return 'exploratory';
   if (!pieces.length) return 'low';
   if (pieces.every(p => p.refs.some(r => r.asset.type === 'fit') && p.measured)) return 'high';
   if (pieces.every(p => p.refs.length && p.measured)) return 'moderate';
@@ -80,6 +81,7 @@ export function focusedBrief({ code, date, version, type, question, variable, pi
     const alts = data.alterations.filter(a => a.garment_id === g.id && !a.deleted && a.status !== 'validated')
       .map(a => `${a.description} (${ALTERATION_STATUSES[a.status].toLowerCase()}${a.target_mm ? `; target ${cm(a.target_mm)} / ${inch(a.target_mm)}${a.method ? `, ${METHODS[a.method].toLowerCase()}` : ''}` : ''})`);
     const out = [`- ${g.catalogue_id} · ${[g.name, g.brand, g.size_label && `size ${g.size_label}`, g.colour, STATUSES[g.status].toLowerCase()].filter(Boolean).join(' · ')}`];
+    if (g.status === 'wishlist') out.push('  NOT OWNED YET (on my wishlist): show it from its product and model photos and listed measurements, label it as a try-out, and say so in limitations.');
     if (g.product_name && g.product_name !== g.name) out.push(`  Official product name: ${g.product_name}`);
     if (g.materials) out.push(`  Made of: ${g.materials}`);
     if ((g.tags || []).length || g.product_code) out.push(`  ${[(g.tags || []).length ? `Vibes: ${g.tags.join(', ')}` : '', g.product_code ? `Product code: ${g.product_code}` : ''].filter(Boolean).join(' · ')}`);
