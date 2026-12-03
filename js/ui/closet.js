@@ -10,6 +10,7 @@ import { backupDue, lastBackup } from './backup.js';
 import { matchesQuery } from '../core/search.js';
 import { allTags } from '../core/tags.js';
 import { wearBanner } from './wear.js';
+import { fetchable } from './photos.js';
 
 const live = () => A.repo.data.garments.filter(g => !g.deleted);
 export const ctx = () => ({ measurements: A.repo.data.measurements, links: A.repo.data.garment_assets.filter(l => !l.deleted), assets: A.repo.data.assets, requirePhoto: FEATURES.photos });
@@ -62,7 +63,8 @@ export function closetScreen() {
   const f = A.closet;
   const tab = STATUS_TABS.find(t => t.key === f.tab) || STATUS_TABS[0];
   const all = live();
-  const inTab = all.filter(g => tab.statuses.includes(g.status));
+  // Photos waiting at their links are a job to do, not a status: show them whichever tab they're in.
+  const inTab = f.photo === 'waiting' ? all : all.filter(g => tab.statuses.includes(g.status));
   const withGaps = inTab.map(g => ({ g, gaps: gapsFor(g, data) }));
   const shown = withGaps
     .filter(({ g }) => f.group === 'all' || groupOf(g.category) === f.group)
@@ -80,6 +82,7 @@ export function closetScreen() {
     ${backupDue() ? `<div class="notice note-row"><span>${lastBackup() ? 'It’s been over a month since your last full backup.' : 'No full backup yet. Save one now that your pieces are in.'}</span><a class="btn small" href="#settings">Back up</a></div>` : ''}
     ${progress(data)}
     ${wearBanner()}
+    ${linksBanner()}
     <div class="seg" role="group" aria-label="Status">
       ${STATUS_TABS.map(t => `<button type="button" data-action="closet-tab" data-key="${t.key}" aria-pressed="${t.key === tab.key}">${t.label} <span class="count">${all.filter(g => t.statuses.includes(g.status)).length}</span></button>`).join('')}
     </div>
@@ -121,3 +124,12 @@ actions['closet-tag'] = el => { A.closet.tag = A.closet.tag === el.dataset.key ?
 actions['closet-by-tag'] = el => { A.closet = { ...A.closet, tab: 'owned', group: 'all', gap: 'all', q: '', photo: '', tag: el.dataset.tag }; location.hash = '#closet'; };
 actions['open-next'] = () => { const n = nextToDo(); if (n) location.hash = `#g-${n.g.catalogue_id}`; };
 inputs['closet-q'] = el => { A.closet.q = el.value; render(); };
+
+/** Photos waiting at their links, right where you'll see them: review them, or see which pieces they're for. */
+function linksBanner() {
+  const n = A.repo.data.assets.filter(fetchable).length;
+  if (!n) return '';
+  return `<div class="notice note-row" data-testid="links-banner"><span>${n} photo${n === 1 ? '' : 's'} waiting from links.<br><button type="button" class="linkish tiny" data-action="closet-waiting">Which pieces?</button></span>
+    <button type="button" class="btn small primary" data-action="fetch-all-photos">Review</button></div>`;
+}
+actions['closet-waiting'] = () => { A.closet.photo = 'waiting'; render(); };
