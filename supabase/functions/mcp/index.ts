@@ -52,7 +52,7 @@ Deno.serve(
         for (const t of TOOLS) {
           server.registerTool(
             t.name,
-            { description: t.description, inputSchema: t.input(z), annotations: { readOnlyHint: t.readOnly, destructiveHint: false, openWorldHint: false } },
+            { description: t.description, inputSchema: t.input(z), annotations: { readOnlyHint: t.readOnly, destructiveHint: Boolean(t.destructive), openWorldHint: false } },
             // deno-lint-ignore no-explicit-any
             async (args: any): Promise<any> => {
               try { return await t.run(args, store) } catch (e) {

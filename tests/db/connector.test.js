@@ -170,10 +170,41 @@ test('merging two entries goes through the database whole, can be undone, and th
   assert.equal((await as(OWNER, 'select count(*)::int n from public.measurements where garment_id = $1 and not deleted', [id('02')])).rows[0].n, 1);
 });
 
+test('removing wrong entries from a piece: marked removed, reported, undone', async () => {
+  const id = n => `aaaaaaaa-0000-0000-0000-0000000008${n}`;
+  await store.apply({ insert: {
+    garments: [{ id: id('01'), catalogue_id: 'SH-80', category: 'SH', name: 'Made-up shirt' }],
+    measurements: [
+      { id: id('11'), garment_id: id('01'), dimension: 'shoulder', value_mm: 475, original_value: 47.5, original_unit: 'cm', method: 'seam_to_seam', evidence: 'listed', source: 'Wrong shop chart' },
+      { id: id('12'), garment_id: id('01'), dimension: 'length', value_mm: 770, original_value: 77, original_unit: 'cm', method: 'other', evidence: 'listed', source: 'Wrong shop chart', note: 'x' },
+      { id: id('13'), garment_id: id('01'), dimension: 'length', value_mm: 760, original_value: 76, original_unit: 'cm', method: 'high_point_shoulder', evidence: 'physical' },
+    ],
+    alterations: [{ id: id('21'), garment_id: id('01'), description: 'Roll sleeves a little' }],
+    garment_assets: [{ id: id('31'), garment_id: id('01'), asset_id: 'aaaaaaaa-0000-0000-0000-0000000000a1', view: 'front' }],
+  } });
+  assert.equal(tool('remove_from_piece').destructive, true, 'clients are told it takes things away');
+  const r = await run('remove_from_piece', { id: 'SH-80', reason: 'Another product’s chart', measurements: [{ what: 'shoulder', from: 'wrong shop' }, { what: 'body length', source: 'listed' }, { what: 'sleeve' }], planned_changes: ['roll sleeves'], photo_links: ['REF-0001'] });
+  assert.match(said(r), /Removed 4 from SH-80/);
+  assert.match(said(r), /no sleeve on SH-80/, 'what it couldn’t find is said, not guessed');
+  const live = async (t, gid) => (await as(OWNER, `select count(*)::int n from public.${t} where garment_id = $1 and not deleted`, [gid])).rows[0].n;
+  assert.equal(await live('measurements', id('01')), 1, 'my own length stays');
+  assert.equal(await live('alterations', id('01')), 0);
+  assert.equal(await live('garment_assets', id('01')), 0);
+  assert.ok((await as(OWNER, 'select 1 from public.assets where ref_id = $1 and not deleted', ['REF-0001'])).rows.length, 'the photo itself stays');
+  assert.ok((await run('remove_from_piece', { id: 'SH-80', reason: 'Nothing there', measurements: [{ what: 'shoulder' }] })).isError, 'nothing left to remove is an error');
+  const [act] = (await as(OWNER, "select * from public.activity where tool = 'remove_from_piece'")).rows;
+  assert.match(act.summary, /Why: Another product’s chart/);
+  await store.apply(undoWrites(act, await store.load(['measurements', 'alterations', 'garment_assets', 'activity'])));
+  assert.equal(await live('measurements', id('01')), 3, 'undo brings them all back');
+  assert.equal(await live('alterations', id('01')), 1);
+  assert.equal(await live('garment_assets', id('01')), 1);
+});
+
 test('a stranger’s connector sees and changes nothing of the owner’s', async () => {
   const theirs = storeFor(STRANGER);
   assert.match(said(await run('overview', {}, theirs)), /0 pieces/);
   assert.ok((await run('update_piece', { id: 'TR-01', changes: { colour: 'Red' } }, theirs)).isError);
+  assert.ok((await run('remove_from_piece', { id: 'TR-01', reason: 'Trying', measurements: [{ what: 'waist' }] }, theirs)).isError, 'a stranger can’t remove anything either');
   await assert.rejects(theirs.apply({ insert: { activity: [{ actor: 'connector', tool: 'x', summary: 'x', undo: {} }] }, update: [{ table: 'garments', id: 'aaaaaaaa-0000-0000-0000-000000000001', revision: 1, fields: { colour: 'Red' } }] }), /conflict/);
   await assert.rejects(store.apply({ insert: { activity: [{ actor: 'someone', tool: 'x', summary: 'x' }] } }), /check/);
 });

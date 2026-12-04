@@ -95,7 +95,7 @@ function connector() {
   const address = SUPABASE_URL ? `${SUPABASE_URL}/functions/v1/mcp` : '';
   return `<section class="panel pad stack" aria-labelledby="cc">
     <h2 id="cc">Claude</h2>
-    <p class="small">Connect Claude to your wardrobe so it can look things up, add measurements and product details, add photo links and save looks. It can’t delete anything.</p>
+    <p class="small">Connect Claude to your wardrobe so it can look things up, add measurements and product details, add photo links and save looks. It can take a wrong entry off a piece, but never erases anything: every change shows below, where you can undo it.</p>
     ${A.preview ? '<p class="tiny muted">In the real app, this shows the address to add in Claude → Settings → Connectors → Add custom connector.</p>'
       : `<div class="row gap8"><input id="mcpAddress" class="grow" readonly value="${esc(address)}" aria-label="Connector address"><button type="button" class="btn small" data-action="copy-mcp">Copy</button></div>
          <p class="tiny muted">In Claude: Settings → Connectors → Add custom connector, paste this, then sign in and allow it here.</p>`}
