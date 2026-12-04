@@ -10,7 +10,7 @@ import { PHOTO_TYPES, VIEWS } from './photos.js';
 import { evidenceFor } from './evidence.js';
 import { STATUSES } from '../config/app.js';
 import { RESEARCH_HEADERS } from './intake.js';
-import { HANDOFF_FORMAT } from './bringin.js';
+import { HANDOFF_FORMAT, replyAsFile } from './bringin.js';
 import { totalCost, EXTRA_COSTS } from './units.js';
 
 const money = c => (Number.isInteger(c) ? (c / 100).toFixed(2) : '');
@@ -67,7 +67,7 @@ export function auditRows(data, filter = {}) {
 export const auditCsv = (data, filter = {}) => [AUDIT_HEADERS.join(','), ...auditRows(data, filter).map(r => r.map(cell).join(','))].join('\n') + '\n';
 
 /** The message: what to check, the rules, the reply format, then the table itself. */
-export function auditBrief(data, { firstRef, today, filter = {}, scope = '' }) {
+export function auditBrief(data, { firstRef, today, filter = {}, scope = '', fileName = `form-audit-${today}.md` }) {
   const n = auditPieces(data, filter).length;
   return `Please audit my wardrobe catalogue (an app called FORM, exported ${today}). The table below has one row per piece: ${n} in all${scope ? `, ${scope}` : ''}. Each piece has a permanent ID like TR-04: use only these IDs and never invent one.
 
@@ -101,6 +101,8 @@ ${RESEARCH_HEADERS.references},Notes
 - Reference IDs from ${firstRef} upwards. Type is Product photo, or Model photo when worn by a model. View is front, back, side, detail or label. In Notes, say why it's better and, for a model photo, the model's height and the size worn.
 
 After the blocks, list the pages you used for each piece.
+
+${replyAsFile(fileName)}
 
 ${HANDOFF_FORMAT}
 

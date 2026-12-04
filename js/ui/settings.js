@@ -185,5 +185,5 @@ actions['audit-make'] = () => {
   const scopeText = scope.length ? `just my ${[kind || 'pieces', brand && `from ${brand}`, filter.gapsOnly && 'that are still missing something'].filter(Boolean).join(' ')}` : '';
   const slug = [filter.group, filter.brand && filter.brand.replace(/[^a-z0-9]+/g, '-')].filter(Boolean).join('-');
   openResearch({ title: 'Audit with ChatGPT', covers: `It has ${n} piece${n === 1 ? '' : 's'} in a table at the end${scope.length ? ` (${scope.join(', ')})` : ''}. Check it all pasted.`,
-    brief: auditBrief(d, { firstRef: nextRefId(d.assets), today: date, filter, scope: scopeText }), file: { name: `form-audit-${slug ? `${slug}-` : ''}${date}.csv`, text: auditCsv(d, filter) } });
+    brief: auditBrief(d, { firstRef: nextRefId(d.assets), today: date, filter, scope: scopeText, fileName: `form-audit-${slug ? `${slug}-` : ''}${date}.md` }), file: { name: `form-audit-${slug ? `${slug}-` : ''}${date}.csv`, text: auditCsv(d, filter) } });
 };

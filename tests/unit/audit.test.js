@@ -45,6 +45,7 @@ test('the message asks for findings, fixes and better photos, and carries the ta
   assert.match(b, /from REF-0005 upwards/);
   assert.match(b, /Suggest better ones/);
   assert.match(b, /Name it by its REF ID/);
+  assert.match(b, /one Markdown file named form-audit-2026-12-03\.md/, 'the answer comes back as a file to download');
   assert.ok(b.trim().endsWith('```'), 'the table is the last thing');
 });
 

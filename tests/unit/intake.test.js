@@ -81,6 +81,7 @@ test('the ChatGPT brief lists each piece and what it lacks, and the reply is spl
   const { researchBrief, researchBlocks, RESEARCH_HEADERS } = await import('../../js/core/intake.js');
   const d = data();
   const brief = researchBrief([d.garments[0], d.garments[1]], d, { firstRef: 'REF-0015' });
+  assert.match(brief, /one Markdown file named form-research\.md/, 'the answer comes back as a file to download');
   assert.match(brief, /- TR-02 · Made-up TR-02\n  Missing: brand, size on label, colour, made of, product code or link; listed waist, front rise/);
   assert.match(brief, /TR-01 · Made-up TR-01 · Brand: Linea · Size on label: 2/);
   assert.match(brief, /from REF-0015 upwards/);

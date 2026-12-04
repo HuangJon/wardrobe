@@ -946,6 +946,8 @@ await eventually(async () => /Audit with ChatGPT/.test(await dialog.locator('.sh
 const auditMsg = await dialog.locator('textarea.brief').inputValue();
 if (!/ID,Problem,Suggested fix,How sure/.test(auditMsg) || !/\nTR-01,Wide pleated trousers,/.test(auditMsg) || !/better ones/.test(auditMsg)) await fail('The message asks for findings and better photos, with every piece in the table');
 if (!(await dialog.locator('[data-action=research-file]').count())) await fail('The table can be saved as a file too');
+if (!/one Markdown file named form-audit-bottoms-northfold-\d{4}-\d{2}-\d{2}\.md|one Markdown file named form-audit-\d{4}-\d{2}-\d{2}\.md/.test(auditMsg)) await fail('The audit asks for its answer as a .md file to download');
+if (!(await dialog.locator('[data-testid=research-file-in]').count())) await fail('The file ChatGPT makes can be opened straight from here');
 await dialog.locator('#researchReply').fill('Findings:\n```csv\nID,Problem,Suggested fix,How sure\nTE-02,Length looks like a different size,Check the chart,medium\nTR-01,Might be the same as TR-02,Compare them,low\n```\n```csv\nID,Brand,Product name,Size,Colour,Materials,Product code,Product link\nHW-01,,MADE-UP RIBBED BEANIE,,,,,\n```');
 await dialog.locator('[data-action=research-read]').click();
 await eventually(async () => /What it found · 2/.test(await dialog.locator('[data-testid=findings]').innerText().catch(() => '')), 'The findings are listed to read');

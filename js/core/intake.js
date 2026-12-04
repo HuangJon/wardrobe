@@ -3,7 +3,7 @@
  * after another, with Save and next, Skip, and stopping to carry on later. Everything here is
  * worked out from the records; the only thing kept is where you are in the list (on this device).
  */
-import { HANDOFF_FORMAT } from './bringin.js';
+import { HANDOFF_FORMAT, replyAsFile } from './bringin.js';
 import { GROUPS, groupOfId, compareIds } from './ids.js';
 import { DIMENSIONS, dimsFor, keyDimsFor, readings } from './measure.js';
 import { evidenceFor } from './evidence.js';
@@ -137,7 +137,7 @@ export const RESEARCH_HEADERS = {
 };
 
 /** The message to paste into ChatGPT: the pieces, what's missing, and exactly how to reply. */
-export function researchBrief(pieces, data, { firstRef }) {
+export function researchBrief(pieces, data, { firstRef, fileName = 'form-research.md' }) {
   const line = g => {
     const known = [['Brand', g.brand], ['Size on label', g.size_label], ['Colour', g.colour], ['Product code', g.product_code], ['Link', g.product_url], ['Bought from', g.bought_from]]
       .filter(([, v]) => String(v ?? '').trim()).map(([k, v]) => `${k}: ${v}`);
@@ -176,6 +176,8 @@ ${RESEARCH_HEADERS.references}
 - Type is Product photo, or Model photo when worn by a model. View is front, back, side, detail or label.
 
 After the blocks, add a line per piece saying which pages you used.
+
+${replyAsFile(fileName)}
 
 ${HANDOFF_FORMAT}`;
 }

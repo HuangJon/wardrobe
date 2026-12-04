@@ -257,7 +257,7 @@ function researchPieces(group) {
 }
 actions['research-open'] = () => {
   const pieces = researchPieces(A.form.group).slice(0, ASK_MAX);
-  const brief = researchBrief(pieces, d(), { firstRef: nextRefId(d().assets) });
+  const brief = researchBrief(pieces, d(), { firstRef: nextRefId(d().assets), fileName: `form-research-${today()}.md` });
   openChild({ kind: 'research' }, drawResearch, { brief, count: pieces.length, reply: '', blocks: null, done: {} });
 };
 /**
@@ -278,7 +278,9 @@ function drawResearch() {
         <li><b>Copy the message</b> and paste it into a new ChatGPT chat. ${f.covers ? esc(f.covers) : `It covers ${f.count} piece${f.count === 1 ? '' : 's'}.`}
           <textarea class="brief" readonly rows="6" aria-label="Message for ChatGPT">${esc(f.brief)}</textarea>
           <div class="row wrap gap8"><button type="button" class="btn" data-action="research-copy">Copy the message</button><a class="btn" href="https://chatgpt.com/" target="_blank" rel="noopener noreferrer">Open ChatGPT</a>${f.file ? '<button type="button" class="btn" data-action="research-file">Save the table (.csv)</button>' : ''}</div></li>
-        <li><b>Paste ChatGPT’s whole reply</b> here.
+        <li><b>Bring the answer back.</b> ChatGPT gives you a .md file: download it, then open it here. You’ll check everything before it’s saved.
+          <div class="row wrap gap8"><button type="button" class="btn" data-action="bring-in" data-testid="research-file-in">Open the file</button></div>
+          <span class="small muted">Or paste its reply:</span>
           <textarea id="researchReply" rows="6" placeholder="Paste the reply" data-input="research-reply" aria-label="ChatGPT’s reply">${esc(f.reply)}</textarea>
           <button type="button" class="btn" data-action="research-read" ${f.reply.trim() ? '' : 'disabled'} id="researchRead">Read the reply</button></li>
       </ol>

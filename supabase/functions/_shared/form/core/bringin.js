@@ -28,6 +28,12 @@ export const HANDOFF_HEADERS = {
   findings: 'ID,Problem,Suggested fix,How sure',
 };
 
+/**
+ * How to hand the answer back: as one Markdown file to download (a long answer pasted in chat
+ * is hard to copy on a phone), with the tables inside as csv code blocks so Bring things in reads it.
+ */
+export const replyAsFile = name => `Give me your answer as a file, not just in chat: put everything (each table as a \`\`\`csv code block with the headers above, your findings, notes and the pages you used) into one Markdown file named ${name}, and give me the download link. In chat, write only a short summary of what you found. If you also have photo files to send, use the .zip described below instead, with that Markdown file inside as notes.md.`;
+
 /** The few lines every outgoing message carries, so replies come back in a form the app reads. */
 export const HANDOFF_FORMAT = `If you send files (photos, or anything too long to paste), send one .zip, not separate files:
 - pieces.csv: ${HANDOFF_HEADERS.pieces}
