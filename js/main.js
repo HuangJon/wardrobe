@@ -153,7 +153,11 @@ dlg.addEventListener('close', () => { if (dlg.open) return; A.sheet = null; A.fo
 document.addEventListener('pointerdown', ev => {
   const typing = document.activeElement;
   if (!matchMedia('(pointer:coarse)').matches || !typing?.closest?.('dialog') || !typing.matches('input,textarea')) return;
-  if (!ev.target.closest?.('input,textarea,select,label')) typing.blur();
+  if (ev.target.closest?.('input,textarea,select,label')) return;
+  // On a button, close the keyboard only once the tap is done: closing it brings the bottom bar
+  // back, which would move the button out from under the finger and the tap would miss.
+  if (ev.target.closest?.('button,a,[data-action]')) { ev.preventDefault(); const done = () => typing.blur(); document.addEventListener('click', done, { once: true }); setTimeout(done, 600); return; }
+  typing.blur();
 });
 // Back on screen: pick up changes made on another device.
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && A.status === 'ready' && !A.preview) A.repo.load().catch(() => {}); });
