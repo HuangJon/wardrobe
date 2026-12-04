@@ -77,7 +77,7 @@ await page.goto(`${url}#g-TE-01`); await stop('02-piece-no-photo');
 await choose(page.locator('[data-testid=add-photos] [data-action=pick-photos]'), [variant(TEE, 1)]);
 await dialog.locator('[data-testid=new-photo]').first().waitFor(); await stop('03-add-photos');
 await save(); await page.locator('.pic-hero img').waitFor({ timeout: 15000 }); await stop('04-piece-with-photo');
-await page.locator('.thumb').first().click(); await dialog.waitFor(); await stop('05-photo'); await closeAll();
+await page.locator('.thumb').first().click(); await page.locator('#lightbox:not([hidden])').waitFor(); await stop('05-photo-full'); await page.locator('#lightbox:not([hidden]) [data-lb=details]').click(); await dialog.waitFor(); await stop('05-photo'); await closeAll();
 await page.locator('[data-action=add-measure]').last().click(); await dialog.waitFor(); await stop('06-measure-form'); await closeAll();
 await page.locator('[data-action=edit-garment]').click(); await dialog.waitFor(); await stop('07-piece-form'); await closeAll();
 await page.locator('[data-action=add-alteration]').click(); await dialog.waitFor(); await stop('08-change-form'); await closeAll();
