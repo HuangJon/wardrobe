@@ -78,7 +78,7 @@ img[data-photo]:not([src]) { visibility:hidden }
 .thumb { flex:none; width:96px; border:0; background:none; padding:0; display:grid; gap:4px; text-align:left; color:inherit }
 .thumb img { width:96px; height:120px; object-fit:cover; border-radius:10px; border:1px solid var(--line); background:var(--sunken) }
 .thumb-cap { font-size:.72rem; color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
-.photo-full { border-radius:14px; overflow:hidden; background:var(--sunken); border:1px solid var(--line) }
+.photo-full { display:block; width:100%; padding:0; border-radius:14px; overflow:hidden; background:var(--sunken); border:1px solid var(--line); cursor:zoom-in }
 .photo-full img { display:block; width:100%; max-height:70vh; object-fit:contain }
 .new-photo-top { align-items:flex-start }
 .new-photo-pic { width:72px; height:90px; object-fit:cover; border-radius:10px; flex:none; background:var(--sunken) }
@@ -151,7 +151,16 @@ div.outfit-pic { position:relative; aspect-ratio:3/4 } div.outfit-pic img { posi
 .pick-tick { position:absolute; top:6px; right:6px; width:22px; height:22px; border-radius:50%; background:var(--accent); color:var(--accent-ink); display:grid; place-items:center }
 .pick-tick svg { width:14px; height:14px; stroke-width:3 }
 .pick-flag { position:absolute; left:6px; bottom:6px; font-size:.65rem; padding:1px 6px; border-radius:99px; background:var(--surface); color:var(--ink) }
-.pick-id { font-size:.75rem; font-weight:600 } .pick-name { font-size:.75rem; color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
+.pick-name { font-size:.8rem; font-weight:600; line-height:1.25; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden }
+.pick-meta { font-size:.72rem; color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
+/* Chosen pieces: picture, name, ID */
+.chosen-row { display:grid; gap:6px }
+.chosen-piece { display:flex; align-items:center; gap:10px; padding:6px 6px 6px 6px; border:1px solid var(--line); border-radius:12px; background:var(--surface); min-width:0 }
+.cp-pic { flex:none; width:40px; height:50px; border-radius:8px; overflow:hidden; display:grid; place-items:center; background:var(--sunken); position:relative }
+.cp-pic img { position:absolute; inset:0; width:100%; height:100%; object-fit:cover } .cp-pic svg { width:60%; height:60%; fill:none; stroke-width:1 }
+.cp-text { display:grid; min-width:0; flex:1 } .cp-text b { font-size:.875rem; font-weight:600; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+.cp-text .tiny { overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+.chosen-piece .x { flex:none; width:44px; height:44px; border:0; background:none; color:var(--muted); font-size:1.3rem; cursor:pointer; border-radius:10px }
 .slots { display:grid; gap:8px }
 .slot { border:1px dashed var(--line); border-radius:12px; padding:8px 10px; display:grid; gap:8px }
 .slot.filled { border-style:solid; background:var(--surface) }
@@ -273,15 +282,21 @@ body:has(.select-bar) #toast { bottom:calc(148px + env(safe-area-inset-bottom,0p
 html.lightbox-open, html.lightbox-open body { overflow:hidden }
 .lb-top, .lb-bottom { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:8px 12px; font-size:.85rem }
 .lb-title { opacity:.8; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
-.lb-stage { position:relative; overflow:hidden; display:grid; place-items:center; touch-action:pan-y; cursor:zoom-in; min-height:0 }
-.lb-stage .lb-img { max-width:100%; max-height:100%; object-fit:contain; user-select:none; -webkit-user-drag:none; pointer-events:none }
-.lb-stage.zoomed { overflow:auto; display:block; touch-action:pan-x pan-y; cursor:zoom-out }
-.lb-stage.zoomed .lb-img { max-width:none; max-height:none; width:200%; height:auto }
+.lb-stage { position:relative; overflow:hidden; touch-action:none; cursor:zoom-in; min-height:0; user-select:none; -webkit-user-select:none }
+.lb-stage.zoomed { cursor:grab }
+.lb-stage .lb-img { position:absolute; left:50%; top:50%; max-width:none; max-height:none; transform-origin:50% 50%; user-select:none; -webkit-user-drag:none; pointer-events:none; will-change:transform }
 .lb-btn { min-width:44px; height:44px; border-radius:99px; border:0; background:rgba(255,255,255,.14); color:#fff; display:grid; place-items:center; cursor:pointer; font:inherit; padding:0 14px }
 .lb-btn svg { width:22px; height:22px }
 .lb-arrow { position:absolute; top:50%; transform:translateY(-50%); padding:0; background:rgba(0,0,0,.5); box-shadow:0 0 0 1px rgba(255,255,255,.25) }
 .lb-arrow.prev { left:max(8px, env(safe-area-inset-left,0px)) } .lb-arrow.next { right:max(8px, env(safe-area-inset-right,0px)) }
-.lb-hint { opacity:.6 }
+.lb-hint { position:absolute; left:0; right:0; bottom:calc(64px + env(safe-area-inset-bottom,0px)); margin:0; text-align:center; font-size:.75rem; opacity:.55; pointer-events:none }
+.lb-stage.zoomed ~ .lb-hint { display:none }
+.lb-zoom { display:flex; align-items:center; gap:6px }
+.lb-z { padding:0; width:44px }
+.lb-fit { min-width:64px; font-variant-numeric:tabular-nums }
+.lb-btn:disabled { opacity:.35; cursor:default }
+.lb-count, .lb-spacer { min-width:64px } .lb-details { min-width:64px }
+.lightbox.lb-bare .lb-top, .lightbox.lb-bare .lb-bottom, .lightbox.lb-bare .lb-arrow, .lightbox.lb-bare .lb-hint { visibility:hidden }
 /* Bring things in */
 .bi-row { display:grid; gap:4px; padding:10px 0; border-bottom:1px solid var(--line) }
 .bi-row select { min-width:0; flex:1; min-height:40px }

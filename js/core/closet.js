@@ -53,7 +53,7 @@ export const brandKey = g => text(g.brand).trim();
  * One change set for several pieces: a new status, a vibe added or taken off, a season. Returns
  * { writes, undo, changed } where undo puts each piece's old values back.
  */
-export function bulkWrites(garments, ids, { status = '', addTag = '', removeTag = '', season } = {}) {
+export function bulkWrites(garments, ids, { status = '', addTag = '', removeTag = '', season, photoToAdd = '' } = {}) {
   const update = [], undo = [];
   const add = cleanTags([addTag])[0] || '', off = cleanTags([removeTag])[0] || '';
   for (const id of ids) {
@@ -62,13 +62,14 @@ export function bulkWrites(garments, ids, { status = '', addTag = '', removeTag 
     const fields = {};
     if (status && g.status !== status) fields.status = status;
     if (season !== undefined && season !== null && String(season).trim() !== '' && g.season !== String(season).trim()) fields.season = String(season).trim();
+    if (photoToAdd && Boolean(g.photo_to_add) !== (photoToAdd === 'yes')) fields.photo_to_add = photoToAdd === 'yes';
     let tags = [...(g.tags || [])];
     if (add && !tags.includes(add)) tags = cleanTags([...tags, add]);
     if (off) tags = tags.filter(t => t !== off);
     if (tags.join('\n') !== (g.tags || []).join('\n')) fields.tags = tags;
     if (!Object.keys(fields).length) continue;
     update.push({ table: 'garments', id: g.id, revision: g.revision, fields });
-    undo.push({ id: g.id, fields: Object.fromEntries(Object.keys(fields).map(k => [k, g[k] ?? (k === 'tags' ? [] : null)])) });
+    undo.push({ id: g.id, fields: Object.fromEntries(Object.keys(fields).map(k => [k, g[k] ?? (k === 'tags' ? [] : k === 'photo_to_add' ? false : null)])) });
   }
   return { writes: { update }, undo, changed: update.length };
 }

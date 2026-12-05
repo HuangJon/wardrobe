@@ -53,9 +53,23 @@ function photos(g) {
     ${reviewStrip(g, fetchNow)}
     ${linked.length > fetchNow.length ? `<p class="small muted" data-testid="links-by-hand">${linked.length - fetchNow.length} more link${linked.length - fetchNow.length === 1 ? '' : 's'} to save by hand: see Photo links below.</p>` : ''}
     ${viewSlots(g, items)}
+    ${toAddRow(g)}
     <div class="row wrap gap8" data-testid="add-photos">${pickPhotos({ garmentId: g.id, label: ready.length ? 'Add more photos' : 'Add photos' })}
       <button type="button" class="btn" data-action="link-add" data-id="${g.id}" data-testid="link-add-open">${svg(ICON.upload)}Add photo links</button></div>`;
 }
+
+/** "I have a photo of me in it to add": a reminder I set, cleared by itself once that photo is in. */
+function toAddRow(g) {
+  if (!g.photo_to_add) return `<div class="row wrap gap8"><button type="button" class="btn small" data-action="photo-mark" data-id="${g.id}" data-on="1" data-testid="photo-mark">${svg(ICON.camera)}Mark: I have a photo of me in it to add</button></div>`;
+  return `<div class="notice stack tight" data-testid="photo-marked"><span class="small"><b>Photo of me to add.</b> It comes off this list by itself once a photo of you in it is added.</span>
+    <div class="row wrap gap8">${pickPhotos({ garmentId: g.id, view: 'fit', type: 'fit', multiple: false, label: 'Add it now', cls: 'btn small primary', testid: 'photo-mark-add' })}
+      <button type="button" class="btn small" data-action="photo-mark" data-id="${g.id}" data-on="0" data-testid="photo-unmark">Take the mark off</button></div></div>`;
+}
+actions['photo-mark'] = el => {
+  const on = el.dataset.on === '1', id = el.dataset.id;
+  send(A.repo.updateGarment(id, { photo_to_add: on }));
+  toast(on ? 'Marked: photo of me to add' : 'Mark taken off', () => send(A.repo.updateGarment(id, { photo_to_add: !on })));
+};
 
 function waitingRow(a, others) {
   const web = a.source_url && /^https?:\/\//i.test(a.source_url);

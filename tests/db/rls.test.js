@@ -324,6 +324,23 @@ test('shipping, duties and other costs: amounts kept, negative refused', async (
   await as(OWNER, async () => { await refused(apply({ insert: { garments: [{ catalogue_id: 'TR-74', category: 'TR', name: 'Bad', duties_cents: -1 }] } }), /duties_cents/); });
 });
 
+test('photo to add: the owner marks and clears it; a stranger can’t, and it must be yes or no', async () => {
+  const id = await asKept(OWNER, async () => {
+    await apply({ insert: { garments: [{ catalogue_id: 'TR-73', category: 'TR', name: 'Marked pants', photo_to_add: true }, { catalogue_id: 'TR-72', category: 'TR', name: 'Unmarked pants' }] } });
+    const r = (await db.query("select catalogue_id, id, photo_to_add from public.garments where catalogue_id in ('TR-72', 'TR-73') order by catalogue_id")).rows;
+    assert.deepEqual(r.map(x => x.photo_to_add), [false, true], 'off unless marked');
+    return r[1].id;
+  });
+  const rev = async () => (await db.query('select revision from public.garments where id = $1', [id])).rows[0].revision;
+  await as(OWNER, async () => {
+    await apply({ update: [{ table: 'garments', id, revision: await rev(), fields: { photo_to_add: false } }] });
+    assert.equal((await db.query('select photo_to_add from public.garments where id = $1', [id])).rows[0].photo_to_add, false);
+  });
+  await as(OWNER, async () => { await refused(apply({ update: [{ table: 'garments', id, revision: await rev(), fields: { photo_to_add: 'maybe' } }] })); });
+  await as(STRANGER, async () => { await refused(apply({ update: [{ table: 'garments', id, revision: 1, fields: { photo_to_add: false } }] })); });
+  await as(OWNER, async () => { assert.equal((await db.query('select photo_to_add from public.garments where id = $1', [id])).rows[0].photo_to_add, true, 'the stranger changed nothing'); });
+});
+
 test('official product name: kept up to 300 characters, longer refused', async () => {
   await as(OWNER, async () => {
     await apply({ insert: { garments: [{ catalogue_id: 'TR-78', category: 'TR', name: 'Zigzag pants', product_name: 'MADE-UP LINEN/COTTON ZIGZAG PANTS' }] } });

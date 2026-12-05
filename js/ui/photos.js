@@ -5,10 +5,12 @@
 import { A, actions, changes, inputs, render } from './state.js';
 import { esc, svg, ICON, openSheet, openChild, sheetHead, finishSheet, closeSheet, toast, send, failed, registerSheet } from './dom.js';
 import { preparePhoto, photoImg, showPhotos, rememberPhoto } from './images.js';
-import { PHOTO, PHOTO_TYPES, VIEWS, nextRefId, sameFile, storageUsed, storageLevel, photoKeys, fmtBytes, photoLinkWrites } from '../core/photos.js';
+import { PHOTO, PHOTO_TYPES, VIEWS, nextRefId, sameFile, storageUsed, storageLevel, photoKeys, fmtBytes, photoLinkWrites, OF_ME, photoAddedWrites } from '../core/photos.js';
 import { compareIds, uuid } from '../core/ids.js';
 import { lastPhotoType, rememberPhotoType } from './prefs.js';
 import { parsePhotoName } from '../core/photo-names.js';
+import { openPicker, chosenRow } from './picker.js';
+import { openLightbox } from './lightbox.js';
 
 const garments = () => A.repo.data.garments.filter(g => !g.deleted).sort((a, b) => compareIds(a.catalogue_id, b.catalogue_id));
 const gById = id => A.repo.data.garments.find(g => g.id === id);
@@ -22,11 +24,11 @@ export const PRODUCT = t => t === 'product' || t === 'retailer';
  * redrawn area (index.html), so new data arriving while the picker is open can't lose the choice.
  * It never lists image/heic: that makes Safari turn JPEGs into HEIC.
  */
-export const pickPhotos = ({ garmentId = '', assetId = '', multiple = true, label = 'Add photos', cls = 'btn', view = '', icon = ICON.photo, byName = false } = {}) =>
-  `<button type="button" class="${cls}" data-action="pick-photos" data-garment="${esc(garmentId)}" data-asset="${esc(assetId)}" data-view="${esc(view)}" data-byname="${byName ? 1 : 0}" data-multiple="${multiple ? 1 : 0}">${svg(icon)}<span>${esc(label)}</span></button>`;
+export const pickPhotos = ({ garmentId = '', assetId = '', multiple = true, label = 'Add photos', cls = 'btn', view = '', icon = ICON.photo, byName = false, type = '', testid = '' } = {}) =>
+  `<button type="button" class="${cls}" data-action="pick-photos" data-garment="${esc(garmentId)}" data-asset="${esc(assetId)}" data-view="${esc(view)}" data-type="${esc(type)}" data-byname="${byName ? 1 : 0}" data-multiple="${multiple ? 1 : 0}"${testid ? ` data-testid="${esc(testid)}"` : ''}>${svg(icon)}<span>${esc(label)}</span></button>`;
 actions['pick-photos'] = el => {
   const input = document.getElementById('photoInput');
-  A.pick = { garmentId: el.dataset.garment || null, assetId: el.dataset.asset || null, view: el.dataset.view || null, byName: el.dataset.byname === '1' };
+  A.pick = { garmentId: el.dataset.garment || null, assetId: el.dataset.asset || null, view: el.dataset.view || null, type: PHOTO_TYPES[el.dataset.type] ? el.dataset.type : null, byName: el.dataset.byname === '1' };
   input.multiple = el.dataset.multiple === '1';
   input.value = '';
   input.click();
@@ -37,7 +39,7 @@ changes['photos-picked'] = async el => {
   const files = [...(el.files || [])];
   el.value = '';
   if (!files.length || !A.pick) return;
-  const { garmentId, assetId, view: wantView, byName } = A.pick;
+  const { garmentId, assetId, view: wantView, type: wantType, byName } = A.pick;
   A.pick = null;
   if (storageLevel(storageUsed(A.repo.data.assets)) === 'full') { failed('Photo storage is nearly full (900 MB). Archive older photos in Settings before adding more.'); return; }
   if (A.sheet?.kind === 'add-menu' || A.sheet?.kind === 'photo') closeSheet();
@@ -49,10 +51,10 @@ changes['photos-picked'] = async el => {
       const prep = await preparePhoto(file);
       const dup = target ? null : sameFile(A.repo.data.assets, prep.sha);
       const remembered = lastPhotoType() || 'fit';
-      const type = target?.type || (wantView === 'fit' ? 'fit' : wantView && remembered === 'fit' ? 'flat_lay' : remembered);
+      const type = target?.type || wantType || (wantView === 'fit' ? 'fit' : wantView && remembered === 'fit' ? 'flat_lay' : remembered);
       if (byName) { A.form.items.push(fromName(file.name, prep, dup)); continue; }
       A.form.items.push({
-        prep, dup, type, view: wantView && !A.form.items.length ? wantView : A.form.items.length ? 'detail' : (type === 'fit' ? 'fit' : 'front'), captured_on: prep.capturedOn || '',
+        prep, dup, type, view: wantView && !A.form.items.length ? wantView : type === 'outfit' ? '' : A.form.items.length ? 'detail' : (type === 'fit' ? 'fit' : 'front'), captured_on: prep.capturedOn || '',
         shows: target ? liveLinks().filter(l => l.asset_id === target.id).map(l => l.garment_id) : garmentId ? [garmentId] : [],
       });
     } catch (e) { A.form.problems.push(`${file.name}: ${e.reason || 'couldn’t be read.'}`); }
@@ -111,9 +113,9 @@ function drawAdd() {
         <label class="f"><span>View</span><select id="np-view-${i}" data-change="np-view" data-i="${i}"><option value="">None</option>${Object.entries(VIEWS).map(([k, v]) => `<option value="${k}" ${k === it.view ? 'selected' : ''}>${esc(v)}</option>`).join('')}</select></label>
       </div>
       <label class="f"><span>Taken on</span><input id="np-date-${i}" type="date" value="${esc(it.captured_on)}" data-input="np-date" data-i="${i}"></label>`}
-      ${target || it.fill ? '' : `<div class="stack tight"><span class="flabel">Shows ${NEEDS_PIECE(it.type) && !it.dup ? '' : '<span class="optional">(optional)</span>'}</span>
-        <div class="chips">${shows.map(g => `<span class="chip on">${esc(g.catalogue_id)} ${esc(g.name)}<button type="button" class="x" data-action="np-unshow" data-i="${i}" data-id="${g.id}" aria-label="Remove ${esc(g.catalogue_id)}">×</button></span>`).join('') || '<span class="tiny muted">No piece yet</span>'}</div>
-        <select id="np-add-${i}" data-change="np-show" data-i="${i}" aria-label="Add a piece this photo shows"><option value="">Add a piece it shows…</option>${options.filter(g => !it.shows.includes(g.id)).map(g => `<option value="${g.id}">${esc(g.catalogue_id)} ${esc(g.name)}</option>`).join('')}</select></div>`}
+      ${target || it.fill ? '' : `<div class="stack tight" data-testid="np-shows"><span class="flabel">Shows ${NEEDS_PIECE(it.type) && !it.dup ? '' : '<span class="optional">(optional)</span>'}</span>
+        ${shows.length ? chosenRow(shows, g => `data-action="np-unshow" data-i="${i}" data-id="${g.id}"`) : '<span class="tiny muted">No piece yet</span>'}
+        <button type="button" class="btn" data-action="np-choose" data-i="${i}" data-testid="np-choose">${svg(ICON.search)}${shows.length ? 'Change pieces' : 'Choose the pieces in it'}</button></div>`}
     </div>`;
   };
   openSheet(`<div class="sheet">${sheetHead(target ? `File for ${target.ref_id}` : 'New photos')}
@@ -127,8 +129,11 @@ function drawAdd() {
     </div>
     <div class="sheet-foot"><p class="why tiny">${esc(p.join(' '))}</p><button type="button" class="btn primary" data-action="np-save" ${p.length ? 'disabled' : ''}>${esc(addLabel())}</button></div>
   </div>`);
+  showPhotos(document.getElementById('dlg'));
 }
 
+// Registered so the piece picker can step back to it.
+registerSheet('add-photos', () => drawAdd());
 const item = el => A.form.items[Number(el.dataset.i)];
 changes['np-type'] = el => {
   const it = item(el);
@@ -141,6 +146,12 @@ changes['np-type'] = el => {
 changes['np-view'] = el => { item(el).view = el.value; };
 inputs['np-date'] = el => { item(el).captured_on = el.value; };
 changes['np-show'] = el => { if (el.value) item(el).shows.push(el.value); drawAdd(); };
+/** Which pieces a photo shows: the searchable picker, starting on pieces marked "photo of me to add" when it's a photo of me. */
+actions['np-choose'] = el => {
+  const it = item(el);
+  const marked = OF_ME.includes(it.type) && A.repo.data.garments.some(g => g.photo_to_add && !g.deleted && !it.shows.includes(g.id));
+  openPicker({ title: 'Which pieces are in this photo?', selected: it.shows, wishlist: true, quick: marked && !it.shows.length ? 'to_add' : '', done: ids => { it.shows = ids; drawAdd(); } });
+};
 actions['np-unshow'] = el => { const it = item(el); it.shows = it.shows.filter(id => id !== el.dataset.id); drawAdd(); };
 
 /** Links an existing photo to a piece, bringing back an old link rather than adding a second. */
@@ -160,11 +171,13 @@ actions['np-save'] = async () => {
   finishSheet();
   const uid = A.repo.uid();
   let done = 0, broke = 0;
+  const ofMe = new Set();
   for (const it of items) {
     try {
       if (it.dup) {
         const w = linkWrites(it.dup.id, it.shows, it.view || null);
         if (w.insert.length || w.update.length) await A.repo.apply({ insert: { garment_assets: w.insert }, update: w.update });
+        if (OF_ME.includes(it.dup.type)) it.shows.forEach(id => ofMe.add(id));
         done += 1;
         continue;
       }
@@ -189,6 +202,7 @@ actions['np-save'] = async () => {
       rememberPhoto(keys.thumb_key, it.prep.thumb.blob);
       const now = A.repo.data.assets.find(a => a.id === id);
       await A.repo.apply({ update: [{ table: 'assets', id, revision: now.revision, fields: { ingestion_state: 'ready' } }] });
+      if (OF_ME.includes(now.type)) (existing ? liveLinks().filter(l => l.asset_id === id).map(l => l.garment_id) : it.shows).forEach(g => ofMe.add(g));
       done += 1;
     } catch {
       broke += 1;
@@ -196,6 +210,7 @@ actions['np-save'] = async () => {
       if (now) send(A.repo.apply({ update: [{ table: 'assets', id: now.id, revision: now.revision, fields: { ingestion_state: 'failed' } }] }));
     }
   }
+  await clearPhotoToAdd([...ofMe]);
   render();
   if (broke) failed(`${broke === 1 ? 'A photo' : `${broke} photos`} didn’t upload. Check your connection, then use “Add the file” on it.`);
   else toast(done === 1 ? 'Photo added' : `${done} photos added`);
@@ -214,7 +229,7 @@ function drawPhoto() {
   const shows = links.map(l => ({ l, g: gById(l.garment_id) })).filter(x => x.g);
   openSheet(`<div class="sheet">${sheetHead(a.ref_id || 'Photo')}
     <div class="sheet-body">
-      ${a.ingestion_state === 'ready' ? `<div class="photo-full">${photoImg(a.object_key, `${a.ref_id}: ${TYPE_LABEL[a.type] || a.type}`)}</div>` : `<div class="notice">${a.ingestion_state === 'failed' ? 'This upload didn’t finish.' : 'No file yet.'}</div>${pickPhotos({ assetId: a.id, multiple: false, label: 'Add the file' })}`}
+      ${a.ingestion_state === 'ready' ? `<button type="button" class="photo-full" data-action="ph-view" data-testid="ph-view" aria-label="View ${esc(a.ref_id || 'the photo')} full screen">${photoImg(a.object_key, `${a.ref_id}: ${TYPE_LABEL[a.type] || a.type}`)}</button>` : `<div class="notice">${a.ingestion_state === 'failed' ? 'This upload didn’t finish.' : 'No file yet.'}</div>${pickPhotos({ assetId: a.id, multiple: false, label: 'Add the file' })}`}
       <dl class="facts">
         <div><dt>Reference</dt><dd>${esc(a.ref_id || '–')}</dd></div>
         <div><dt>Kind</dt><dd><select id="phType" data-change="ph-type" aria-label="Kind of photo">${Object.entries(PHOTO_TYPES).map(([k, v]) => `<option value="${k}" ${k === a.type ? 'selected' : ''}>${esc(v)}</option>`).join('')}</select></dd></div>
@@ -227,8 +242,8 @@ function drawPhoto() {
         ${a.source_url ? `<div><dt>From</dt><dd class="wrap-any">${/^https?:\/\//i.test(a.source_url) ? `<a href="${esc(a.source_url)}" target="_blank" rel="noopener noreferrer" data-testid="photo-source">Open on ${esc(hostOf(a.source_url))}</a>` : esc(a.source_url)}</dd></div>` : ''}
       </dl>
       <div class="stack tight"><span class="flabel">Shows</span>
-        <div class="chips">${shows.map(({ l, g }) => `<span class="chip on"><a href="#g-${esc(g.catalogue_id)}">${esc(g.catalogue_id)}</a> ${esc(g.name)}${l.view ? ` · ${esc(VIEWS[l.view] || l.view)}` : ''}<button type="button" class="x" data-action="ph-unlink" data-id="${l.id}" aria-label="Remove ${esc(g.catalogue_id)} from this photo">×</button></span>`).join('') || '<span class="tiny muted">No piece</span>'}</div>
-        <select id="phAdd" data-change="ph-link" aria-label="Add a piece this photo shows"><option value="">Add a piece it shows…</option>${garments().filter(g => !shows.some(s => s.g.id === g.id)).map(g => `<option value="${g.id}">${esc(g.catalogue_id)} ${esc(g.name)}</option>`).join('')}</select>
+        ${shows.length ? chosenRow(shows.map(x => x.g), g => `data-action="ph-unlink" data-id="${shows.find(x => x.g.id === g.id).l.id}"`) : '<span class="tiny muted">No piece</span>'}
+        <button type="button" class="btn" data-action="ph-choose" data-testid="ph-choose">${svg(ICON.search)}${shows.length ? 'Change pieces' : 'Choose the pieces in it'}</button>
         <span class="tiny muted">One photo, stored once, can show several pieces.</span></div>
       <button type="button" class="btn danger" data-action="ph-delete">Delete ${esc(a.ref_id || 'this photo')}</button>
     </div></div>`);
@@ -239,6 +254,7 @@ const current = () => A.repo.data.assets.find(x => x.id === A.sheet.id);
 const redrawPhoto = p => p.then(() => { if (A.sheet?.kind === 'photo') drawPhoto(); });
 const MATCH = { exact: 'Exact item', other_size: 'Same item, other size', other_colour: 'Same item, other colour', other_season: 'Same item, other season' };
 const setPhoto = fields => { const a = current(); send(redrawPhoto(A.repo.apply({ update: [{ table: 'assets', id: a.id, revision: a.revision, fields }] }))); };
+actions['ph-view'] = () => { const a = current(); if (a) openLightbox([a], 0, { title: a.ref_id || '' }); };
 changes['ph-model-h'] = el => { const cm = Number(el.value); setPhoto({ model_height_mm: el.value && cm >= 100 && cm <= 250 ? Math.round(cm * 10) : null }); };
 changes['ph-size'] = el => setPhoto({ size_shown: el.value.trim().slice(0, 30) || null });
 changes['ph-match'] = el => setPhoto({ match: el.value || null });
@@ -249,6 +265,23 @@ changes['ph-canvas'] = el => {
   send(redrawPhoto(A.repo.apply({ update: [...others, { table: 'assets', id: a.id, revision: a.revision, fields: { canvas: el.checked } }] })));
 };
 changes['ph-type'] = el => { const a = current(); send(redrawPhoto(A.repo.apply({ update: [{ table: 'assets', id: a.id, revision: a.revision, fields: { type: el.value } }] }))); };
+actions['ph-choose'] = () => {
+  const id = A.sheet.id, had = liveLinks().filter(l => l.asset_id === id);
+  openPicker({ title: 'Which pieces are in this photo?', selected: had.map(l => l.garment_id), wishlist: true, done: ids => {
+    const keep = new Set(ids);
+    const w = linkWrites(id, ids.filter(g => !had.some(l => l.garment_id === g)));
+    const update = [...w.update, ...had.filter(l => !keep.has(l.garment_id)).map(l => ({ table: 'garment_assets', id: l.id, revision: l.revision, fields: { deleted: true } }))];
+    const a = current();
+    if (!w.insert.length && !update.length) return;
+    send(redrawPhoto(A.repo.apply({ insert: { garment_assets: w.insert }, update }).then(() => (OF_ME.includes(a?.type) ? clearPhotoToAdd(ids) : null))));
+    toast('Pieces in this photo changed', () => {
+      const now = l => A.repo.data.garment_assets.find(x => x.id === l.id);
+      const back = [...w.insert.map(l => [now(l), true]), ...update.map(u => [now(u), !u.fields.deleted])].filter(([l]) => l)
+        .map(([l, deleted]) => ({ table: 'garment_assets', id: l.id, revision: l.revision, fields: { deleted } }));
+      send(redrawPhoto(A.repo.apply({ update: back })));
+    });
+  } });
+};
 changes['ph-link'] = el => {
   if (!el.value) return;
   const w = linkWrites(A.sheet.id, [el.value]);
@@ -370,7 +403,14 @@ export async function storeNewPhoto(prep, { type, source = 'My photo', captured_
   rememberPhoto(keys.thumb_key, prep.thumb.blob);
   const now = A.repo.data.assets.find(a => a.id === id);
   await A.repo.apply({ update: [{ table: 'assets', id, revision: now.revision, fields: { ingestion_state: 'ready' } }] });
+  if (OF_ME.includes(type)) await clearPhotoToAdd(garmentIds);
   return A.repo.data.assets.find(a => a.id === id);
+}
+
+/** A photo of me in these pieces is in: their "photo of me to add" mark comes off. Never blocks the save. */
+export async function clearPhotoToAdd(garmentIds) {
+  const update = photoAddedWrites(A.repo.data.garments, garmentIds || []);
+  if (update.length) { try { await A.repo.apply({ update }); } catch { /* the mark stays; it can be taken off by hand */ } }
 }
 
 /** Stores a prepared photo as the file of a reference that was waiting for one. */

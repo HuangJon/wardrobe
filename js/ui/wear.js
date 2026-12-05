@@ -6,7 +6,7 @@ import { fmtMoney, totalCost } from '../core/units.js';
 import { wearStats, coverage, toTag, recentSets, tagSuggestions, wearWrites, retagWrites, piecesByEvent } from '../core/wear.js';
 import { openPicker } from './picker.js';
 import { preparePhoto, photoImg, showPhotos } from './images.js';
-import { storeNewPhoto } from './photos.js';
+import { storeNewPhoto, clearPhotoToAdd } from './photos.js';
 
 const d = () => A.repo.data;
 const gById = id => d().garments.find(g => g.id === id);
@@ -80,6 +80,7 @@ actions['outfit-save'] = async () => {
       const fields = { ...(w.update.find(u => u.table === 'wear_events')?.fields || {}), ...(noteChanged ? { note: f.note.trim().slice(0, 200) || null } : {}) };
       if (Object.keys(fields).length) await A.repo.apply({ update: [{ table: 'wear_events', id: ev.id, revision: ev.revision, fields }] });
     } catch { failed('That didn’t save. Check your connection and try again.'); return; }
+    if (f.event.asset_id) await clearPhotoToAdd(ids);
     render();
     toast(ids.length ? `Tagged ${ids.length} piece${ids.length === 1 ? '' : 's'}` : 'Left to tag later');
     return;
@@ -94,6 +95,7 @@ actions['outfit-save'] = async () => {
     try { asset = await storeNewPhoto(f.prep, { type: 'outfit', source: 'My photo', captured_on: f.prep.capturedOn || f.day }); } catch { failed('The photo didn’t upload. Nothing was logged; try again.'); return; }
   }
   try { await A.repo.apply(wearWrites({ id, worn_on: f.day, asset_id: asset?.id || null, garmentIds: ids, note: f.note, uid: uuid, today: today() })); } catch { failed('That didn’t save. Check your connection and try again.'); return; }
+  if (asset) await clearPhotoToAdd(ids);
   render();
   toast(ids.length ? `Logged ${ids.length} piece${ids.length === 1 ? '' : 's'} as worn` : 'Saved. It’s in “to tag” on the Closet');
 };

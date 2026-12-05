@@ -111,11 +111,18 @@ export function photoGroups(garmentId, data) {
   return { ...out, waiting };
 }
 
-/** Does a piece match a photo filter: a kind above, 'any', 'none' (no photo yet) or 'waiting' (links not fetched)? */
+/** Photos of me wearing a piece: on me, or in an outfit. */
+export const OF_ME = ['fit', 'outfit'];
+
+/**
+ * Does a piece match a photo filter: a kind above, 'any', 'none' (no photo yet), 'not_on_me'
+ * (no photo of me in it yet) or 'waiting' (links not fetched)?
+ */
 export function hasPhotoKind(groups, kind) {
   const total = Object.keys(PHOTO_GROUPS).reduce((n, k) => n + groups[k].length, 0);
   if (kind === 'any') return total > 0;
   if (kind === 'none') return total === 0;
+  if (kind === 'not_on_me') return !groups.on_me.length && !groups.outfit.length;
   if (kind === 'waiting') return groups.waiting > 0;
   return (groups[kind] || []).length > 0;
 }
@@ -145,4 +152,11 @@ export function photoLinkWrites(text, { garmentId, type = 'product', view = null
     ref = `REF-${String(Number(ref.slice(4)) + 1).padStart(4, '0')}`;
   }
   return { writes: assets.length ? { insert: { assets, garment_assets: links } } : null, ids: assets.map(a => a.id), skipped };
+}
+
+/** Takes the "photo to add" mark off pieces that just got a photo of me in them. */
+export function photoAddedWrites(garments, ids) {
+  const want = new Set(ids);
+  return garments.filter(g => want.has(g.id) && g.photo_to_add && !g.deleted)
+    .map(g => ({ table: 'garments', id: g.id, revision: g.revision, fields: { photo_to_add: false } }));
 }

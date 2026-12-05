@@ -187,7 +187,15 @@ const newPhotos = dialog.locator('[data-testid=new-photo]');
 await eventually(async () => (await newPhotos.count()) === 2, 'Both chosen photos are ready to describe', 15);
 if (!(await newPhotos.first().innerText()).includes('1200×1600')) await fail('A 1500×2000 photo is resized to 1200×1600, whole');
 await page.locator('#np-type-0').selectOption('flat_lay');
-await page.locator('#np-add-1').selectOption({ label: 'TE-01 Fitted heavy tee' });
+{
+  // Which pieces a photo shows: the searchable picker, not a long list of IDs.
+  await dialog.locator('[data-testid=np-choose]').nth(1).click();
+  await page.locator('#pickerSearch').fill('fitted heavy');
+  await dialog.locator('[data-testid=picker-grid] .pick-cell', { hasText: 'TE-01' }).click();
+  if (!(await dialog.locator('[data-testid=picker-chosen]').innerText()).includes('Fitted heavy tee')) await fail('The picker lists what’s chosen, by name');
+  await dialog.locator('[data-action=picker-done]').click();
+  await eventually(async () => (await dialog.locator('[data-testid=new-photo]').nth(1).locator('[data-testid=chosen-piece]').allInnerTexts()).some(t => t.includes('Fitted heavy tee') && t.includes('TE-01')), 'The photo shows its pieces by name, with the ID beside');
+}
 if ((await dialog.locator('.sheet-foot .btn.primary').innerText()) !== 'Add 2 photos to TR-01') await fail(`The button says what will happen: ${await dialog.locator('.sheet-foot .btn.primary').innerText()}`);
 await shot('add-photos');
 await save();
@@ -221,9 +229,38 @@ await eventually(async () => lb.locator('.lb-img').evaluate(i => i.complete && i
 await lb.locator('[data-lb=next]').click();
 await eventually(async () => (await lb.locator('[data-testid=lb-count]').innerText()) === '2 / 2', 'Arrows move through the photos full screen');
 await shot('lightbox');
-await lb.locator('[data-lb-stage]').click();
-await eventually(async () => (await lb.locator('.lb-stage.zoomed').count()) === 1, 'Tapping zooms in');
-await lb.locator('[data-lb-stage]').click();
+{
+  // It opens whole: the photo fits inside the screen, not cropped or zoomed.
+  const inside = async () => lb.evaluate(el => { const s = el.querySelector('[data-lb-stage]').getBoundingClientRect(), i = el.querySelector('.lb-img').getBoundingClientRect(); return i.width > 50 && i.left >= s.left - 1 && i.right <= s.right + 1 && i.top >= s.top - 1 && i.bottom <= s.bottom + 1; });
+  await eventually(inside, 'The photo opens whole, fitted to the screen');
+  const width = () => lb.locator('.lb-img').evaluate(i => i.getBoundingClientRect().width);
+  const w0 = await width();
+  await lb.locator('[data-testid=lb-in]').click();
+  await eventually(async () => (await width()) > w0 * 1.4, '+ zooms in');
+  if (!(await lb.locator('[data-testid=lb-fit]').innerText()).includes('%')) await fail('Zoomed in, the Fit button shows how far');
+  const left = () => lb.locator('.lb-img').evaluate(i => i.getBoundingClientRect().left);
+  const l0 = await left();
+  const st = await lb.locator('[data-lb-stage]').boundingBox();
+  await page.mouse.move(st.x + st.width / 2, st.y + st.height / 2); await page.mouse.down();
+  await page.mouse.move(st.x + st.width / 2 + 60, st.y + st.height / 2 + 10, { steps: 6 }); await page.mouse.up();
+  await eventually(async () => Math.abs((await left()) - l0) > 20, 'Dragging moves around a zoomed photo');
+  if ((await lb.locator('[data-testid=lb-count]').innerText()) !== '2 / 2') await fail('Dragging a zoomed photo doesn’t flip to another');
+  await lb.locator('[data-testid=lb-fit]').click();
+  await eventually(inside, 'Fit shows the whole photo again');
+  await lb.locator('[data-lb-stage]').dblclick({ position: { x: st.width / 3, y: st.height / 3 } });
+  await eventually(async () => (await lb.locator('.lb-stage.zoomed').count()) === 1, 'Double-tap zooms in');
+  await lb.locator('[data-lb-stage]').dblclick();
+  await eventually(inside, 'Double-tap again goes back to the whole photo');
+  await page.mouse.move(st.x + st.width / 2, st.y + st.height / 2);
+  await page.mouse.wheel(0, -400);
+  await eventually(async () => (await lb.locator('.lb-stage.zoomed').count()) === 1, 'The scroll wheel zooms');
+  await page.keyboard.press('0');
+  await eventually(inside, '0 goes back to the whole photo');
+  await lb.locator('[data-lb-stage]').click({ position: { x: 20, y: 20 } });
+  await eventually(async () => lb.evaluate(el => el.classList.contains('lb-bare')), 'One tap hides the bars to see the photo alone');
+  await lb.locator('[data-lb-stage]').click({ position: { x: 20, y: 20 } });
+  await eventually(async () => lb.evaluate(el => !el.classList.contains('lb-bare')), 'Another tap brings them back');
+}
 await page.keyboard.press('Escape');
 await lb.waitFor({ state: 'detached' }).catch(() => {});
 if (await page.locator('#lightbox:not([hidden])').count()) await fail('Escape closes the full-screen view');
@@ -235,6 +272,70 @@ await page.keyboard.press('Escape');
 await noSideways('Item with photos');
 await shot('item-photos');
 
+/* ---------- Photos of me to add: mark a piece, find it, add one outfit photo, the mark clears ---------- */
+await page.goto(`${url}#g-JK-01`);
+await page.locator('[data-testid=photo-mark]').click();
+await page.locator('[data-testid=photo-marked]').waitFor();
+if (!(await page.locator('[data-testid=photo-marked]').innerText()).includes('Photo of me to add')) await fail('The piece says it has a photo of me to add');
+await page.goto(`${url}#closet`);
+await page.locator('[data-testid=needs-to-add]').waitFor();
+if (!/1 piece with a photo of me to add/.test(await page.locator('[data-testid=needs-to-add]').innerText())) await fail('Needs you counts the pieces with a photo of me to add');
+await page.locator('[data-testid=needs-to-add] button').click();
+await eventually(async () => (await page.locator('[data-testid=to-add-chip]').getAttribute('aria-pressed')) === 'true', 'Show opens the Photos of me to add list');
+await eventually(async () => (await page.locator('[data-testid=card] .card-id').allInnerTexts()).join() === 'JK-01', 'Only the marked piece is listed');
+if (!(await page.locator('[data-testid=photo-filter] option[value=not_on_me]').count())) await fail('The photo filter can show pieces with no photo of me yet');
+await page.locator('[data-testid=to-add-help]').waitFor();
+await shot('photos-to-add');
+{
+  const dir = mkdtempSync(join(tmpdir(), 'form-outfit-'));
+  const outfit = join(dir, 'outfit.png');
+  writeFileSync(outfit, Buffer.concat([readFileSync(TEE), Buffer.from('made-up-outfit-photo')]));
+  await choose(page.locator('[data-testid=to-add-help] [data-action=pick-photos]'), [outfit]);
+}
+await dialog.waitFor();
+await eventually(async () => (await dialog.locator('[data-testid=new-photo]').count()) === 1, 'The outfit photo is ready to describe', 15);
+if (await dialog.locator('#np-type-0').inputValue() !== 'outfit') await fail('From the list, it’s added as an outfit photo');
+await dialog.locator('[data-testid=np-choose]').click();
+await eventually(async () => (await dialog.locator('.picker [data-action=picker-quick][data-key=to_add]').getAttribute('aria-pressed')) === 'true', 'The picker starts on the pieces marked to add');
+await eventually(async () => (await dialog.locator('[data-testid=picker-grid] .pick-cell').count()) === 1, 'Only the marked piece shows at first');
+await shot('picker-to-add');
+await dialog.locator('[data-testid=picker-grid] .pick-cell', { hasText: 'JK-01' }).click();
+await dialog.locator('[data-action=picker-done]').click();
+await dialog.locator('[data-testid=chosen-piece]').waitFor();
+await shot('add-outfit-photo');
+await save();
+await dialog.waitFor({ state: 'detached' });
+await eventually(async () => !(await page.locator('[data-testid=needs-to-add]').count()), 'Adding the photo takes the piece off the list', 20);
+await page.goto(`${url}#g-JK-01`);
+await page.locator('[data-testid=photos-outfit]').waitFor({ timeout: 20000 });
+if (await page.locator('[data-testid=photo-marked]').count()) await fail('The piece no longer says it has a photo to add');
+// The photo's own popup picks pieces the same way, and opens full screen.
+await page.locator('[data-testid=photos-outfit] .thumb').first().click();
+await page.locator('#lightbox:not([hidden])').waitFor();
+await page.locator('#lightbox [data-lb=details]').click();
+await dialog.waitFor();
+await dialog.locator('[data-testid=chosen-piece]').first().waitFor();
+await dialog.locator('[data-testid=ph-view]').click();
+await page.locator('#lightbox:not([hidden])').waitFor();
+await page.keyboard.press('Escape');
+await page.locator('#lightbox').waitFor({ state: 'hidden' });
+// Tidy up so the studies below count the same photos as before.
+await dialog.locator('[data-action=ph-delete]').click();
+await dialog.waitFor({ state: 'detached' }).catch(() => {});
+// Several at once from Select.
+await page.goto(`${url}#closet`);
+await page.locator('[data-testid=photo-filter]').selectOption('');
+await page.locator('[data-testid=select-toggle]').click();
+await page.locator('[data-testid=card]').nth(0).click();
+await page.locator('[data-testid=card]').nth(1).click();
+await page.locator('[data-testid=bulk-open]').click();
+await dialog.locator('[data-testid=bulk-to-add]').selectOption('yes');
+await eventually(async () => (await dialog.locator('[data-testid=bulk-save]').innerText()).trim() === 'Change 2 pieces', 'Marking two pieces at once');
+await dialog.locator('[data-testid=bulk-save]').click();
+await eventually(async () => /2 pieces with a photo of me to add/.test(await page.locator('[data-testid=needs-to-add]').innerText().catch(() => '')), 'Both are on the list');
+await page.locator('#toast button', { hasText: 'Undo' }).click();
+await eventually(async () => !(await page.locator('[data-testid=needs-to-add]').count()), 'Undo takes the marks back off');
+
 // The second photo shows TE-01 too, stored once.
 await page.goto(`${url}#g-TE-01`);
 await page.getByRole('heading', { name: 'Fitted heavy tee' }).waitFor();
@@ -242,10 +343,10 @@ await eventually(async () => (await thumbs.count()) === 1, 'The shared photo sho
 await thumbs.first().click();
 await page.locator('#lightbox:not([hidden]) [data-lb=details]').click();
 await dialog.waitFor();
-await dialog.locator('.chip.on', { hasText: 'TE-01' }).locator('[data-action=ph-unlink]').click();
-await eventually(async () => (await dialog.locator('.chip.on', { hasText: 'TE-01' }).count()) === 0, 'Removing TE-01 from the photo');
+await dialog.locator('[data-testid=chosen-piece]', { hasText: 'TE-01' }).locator('[data-action=ph-unlink]').click();
+await eventually(async () => (await dialog.locator('[data-testid=chosen-piece]', { hasText: 'TE-01' }).count()) === 0, 'Removing TE-01 from the photo');
 await page.locator('#toast button', { hasText: 'Undo' }).click();
-await eventually(async () => (await dialog.locator('.chip.on', { hasText: 'TE-01' }).count()) === 1, 'Undo puts the link back');
+await eventually(async () => (await dialog.locator('[data-testid=chosen-piece]', { hasText: 'TE-01' }).count()) === 1, 'Undo puts the link back');
 await page.keyboard.press('Escape');
 
 // The same file again is linked, not stored twice; a placeholder reference gets its file.
@@ -536,7 +637,11 @@ await page.locator('[data-action=closet-tag][data-key=rockstar]').click();
   if (await dialog.locator('#np-type-0').inputValue() !== 'product') await fail('“product” in the name makes it a product photo');
   await shot('named-batch');
   // The file with no ID gets a piece chosen by hand.
-  await dialog.locator('#np-add-2').selectOption({ label: 'SH-01 Open-collar short-sleeve' }).catch(async () => { await dialog.locator('#np-add-2').selectOption({ index: 1 }); });
+  await dialog.locator('[data-testid=np-choose]').nth(2).click();
+  await page.locator('#pickerSearch').fill('SH-01');
+  await dialog.locator('[data-testid=picker-grid] .pick-cell').first().click();
+  await dialog.locator('[data-action=picker-done]').click();
+  await dialog.locator('[data-testid=new-photo]').nth(2).locator('[data-testid=chosen-piece]').waitFor();
   await save();
   await page.goto(`${url}#g-TE-03`);
   await page.locator('[data-testid=photos-shop]').waitFor({ timeout: 20000 });

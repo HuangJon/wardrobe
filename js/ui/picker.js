@@ -16,14 +16,14 @@ const d = () => A.repo.data;
 const LIVE_STATUSES = ['owned', 'arriving', 'to_sell'];
 
 /**
- * opts: { title, group ('all' or a group key), multi, selected: [ids], exclude: [ids],
- *         allowNew (offer "a piece I don't own"), done(ids, newText) }
+ * opts: { title, group ('all' or a group key), multi, selected: [ids], exclude: [ids], quick (a quick
+ *         filter to start on), allowNew (offer "a piece I don't own"), done(ids, newText) }
  */
 export function openPicker(opts) {
   openChild({ kind: 'picker' }, draw, {
     picker: true, title: opts.title || 'Choose pieces', group: opts.group || 'all', multi: opts.multi !== false,
     chosen: new Set(opts.selected || []), exclude: new Set(opts.exclude || []), allowNew: Boolean(opts.allowNew), wishlist: Boolean(opts.wishlist),
-    q: '', quick: '', tag: '', newText: '', done: opts.done,
+    q: '', quick: opts.quick || '', tag: '', newText: '', done: opts.done,
   });
 }
 registerSheet('picker', () => draw());
@@ -36,15 +36,28 @@ function candidates() {
     .filter(g => f.group === 'all' || groupOf(g.category) === f.group)
     .filter(g => matchesQuery(g, f.q))
     .filter(g => !f.tag || (g.tags || []).includes(f.tag))
-    .filter(g => f.quick === 'recent' ? recent.has(g.id) : f.quick === 'owned' ? g.status === 'owned' : f.quick === 'photo' ? hasPhoto(g) : true)
-    .sort((a, b) => (recent.has(b.id) - recent.has(a.id)) || compareIds(a.catalogue_id, b.catalogue_id));
+    .filter(g => f.quick === 'recent' ? recent.has(g.id) : f.quick === 'owned' ? g.status === 'owned' : f.quick === 'photo' ? hasPhoto(g) : f.quick === 'to_add' ? g.photo_to_add : f.quick === 'chosen' ? f.chosen.has(g.id) : true)
+    .sort((a, b) => (Boolean(b.photo_to_add) - Boolean(a.photo_to_add)) || (recent.has(b.id) - recent.has(a.id)) || compareIds(a.catalogue_id, b.catalogue_id));
 }
 
 function cell(g, on) {
   const m = mainPhoto(g.id, d().garment_assets, d().assets);
   return `<button type="button" class="pick-cell" data-action="picker-toggle" data-id="${g.id}" aria-pressed="${on}" aria-label="${esc(g.catalogue_id)} ${esc(g.name)}">
     <span class="pick-pic tone-${esc(groupOf(g.category))}">${m ? photoImg(m.thumb_key, '') : svg(SHAPE[groupOf(g.category)])}${on ? '<span class="pick-tick" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span>' : ''}${g.status === 'arriving' ? '<span class="pick-flag">Arriving</span>' : g.status === 'wishlist' ? '<span class="pick-flag">Wishlist</span>' : ''}</span>
-    <span class="pick-id">${esc(g.catalogue_id)}</span><span class="pick-name">${esc(g.name)}</span></button>`;
+    <span class="pick-name">${esc(g.name)}</span><span class="pick-meta">${esc([g.catalogue_id, g.colour].filter(Boolean).join(' · '))}</span></button>`;
+}
+
+/**
+ * Chosen pieces, easy to read: a small picture, the name, and the ID with its colour. `remove(g)`
+ * gives the attributes of the × button (leave it out for a list that can't change).
+ */
+export function chosenRow(pieces, remove = null) {
+  return `<div class="chosen-row">${pieces.map(g => {
+    const m = mainPhoto(g.id, d().garment_assets, d().assets);
+    return `<div class="chosen-piece" data-testid="chosen-piece"><span class="cp-pic tone-${esc(groupOf(g.category))}">${m ? photoImg(m.thumb_key, '') : svg(SHAPE[groupOf(g.category)])}</span>
+      <span class="cp-text"><b>${esc(g.name)}</b><span class="tiny muted">${esc([g.catalogue_id, g.colour].filter(Boolean).join(' · '))}</span></span>
+      ${remove ? `<button type="button" class="x" ${remove(g)} aria-label="Take ${esc(g.catalogue_id)} off">×</button>` : ''}</div>`;
+  }).join('')}</div>`;
 }
 
 function draw() {
@@ -55,7 +68,8 @@ function draw() {
     <div class="sheet-body">
       <label class="search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg><input id="pickerSearch" type="search" placeholder="Search: black, loafer, TE-01…" value="${esc(f.q)}" data-input="picker-q" enterkeyhint="search" aria-label="Search pieces"></label>
       <div class="chips scroll" role="group" aria-label="Kind">${chip('picker-group', 'all', 'All', f.group === 'all')}${GROUPS.map(g => chip('picker-group', g.key, g.label, f.group === g.key)).join('')}</div>
-      <div class="chips scroll" role="group" aria-label="Quick filters">${[['recent', 'Worn lately'], ['owned', 'Owned'], ['photo', 'Has a photo']].map(([k, l]) => chip('picker-quick', k, l, f.quick === k)).join('')}${allTags(d()).slice(0, 16).map(({ tag }) => chip('picker-tag', tag, tag, f.tag === tag)).join('')}</div>
+      ${n ? `<div class="stack tight" data-testid="picker-chosen"><span class="flabel">Chosen <span class="tiny muted">${n}</span></span>${chosenRow([...f.chosen].map(id => d().garments.find(g => g.id === id)).filter(Boolean), g => `data-action="picker-toggle" data-id="${g.id}"`)}</div>` : ''}
+      <div class="chips scroll" role="group" aria-label="Quick filters">${[...(d().garments.some(g => g.photo_to_add && !g.deleted) ? [['to_add', 'Photo of me to add']] : []), ['recent', 'Worn lately'], ['owned', 'Owned'], ['photo', 'Has a photo']].map(([k, l]) => chip('picker-quick', k, l, f.quick === k)).join('')}${allTags(d()).slice(0, 16).map(({ tag }) => chip('picker-tag', tag, tag, f.tag === tag)).join('')}</div>
       ${list.length ? `<div class="pick-grid" data-testid="picker-grid">${list.map(g => cell(g, f.chosen.has(g.id))).join('')}</div>`
         : `<p class="small muted">Nothing matches${f.q ? ` “${esc(f.q)}”` : ''}${f.group !== 'all' ? ` in ${esc(GROUPS.find(g => g.key === f.group)?.label)}` : ''}.</p>`}
       ${f.allowNew ? `<div class="panel pad stack tight"><span class="flabel">Or a piece you don’t own yet</span><div class="row gap8"><input id="pickerNew" class="grow" maxlength="100" value="${esc(f.newText)}" data-input="picker-new" placeholder="black leather loafer" aria-label="A piece you don’t own yet"><button type="button" class="btn small" data-action="picker-add-new">Add</button></div></div>` : ''}

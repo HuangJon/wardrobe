@@ -40,3 +40,12 @@ test('several pieces change at once, and only the ones that need it', () => {
   const back = bulkUndo(r.undo, l.map(x => ({ ...x, revision: 2 })));
   assert.deepEqual(back.update.map(u => [u.id, u.revision, u.fields]), [['a', 2, { status: 'arriving' }], ['b', 2, { tags: [] }]]);
 });
+
+test('marking several pieces as having a photo of me to add, and taking it off', () => {
+  const l = [g('a', 'TE-01', { photo_to_add: true }), g('b', 'TE-02', {}), g('c', 'TE-03', { photo_to_add: false })];
+  const on = bulkWrites(l, ['a', 'b', 'c'], { photoToAdd: 'yes' });
+  assert.deepEqual(on.writes.update.map(u => [u.id, u.fields]), [['b', { photo_to_add: true }], ['c', { photo_to_add: true }]], 'already marked: left alone');
+  assert.deepEqual(bulkUndo(on.undo, l).update.map(u => u.fields), [{ photo_to_add: false }, { photo_to_add: false }], 'undo puts the mark back off');
+  assert.deepEqual(bulkWrites(l, ['a', 'b'], { photoToAdd: 'no' }).writes.update.map(u => [u.id, u.fields]), [['a', { photo_to_add: false }]]);
+  assert.equal(bulkWrites(l, ['a'], { photoToAdd: '' }).changed, 0, 'left as it is');
+});

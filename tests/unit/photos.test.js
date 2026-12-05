@@ -85,6 +85,19 @@ test('a piece’s photos fall into kinds the closet and the piece page share', a
   assert.ok(hasPhotoKind(g, 'outfit') && hasPhotoKind(g, 'waiting') && hasPhotoKind(g, 'any') && !hasPhotoKind(g, 'none'));
   const empty = photoGroups('g2', data);
   assert.ok(hasPhotoKind(empty, 'none') && !hasPhotoKind(empty, 'any'));
+  assert.ok(!hasPhotoKind(g, 'not_on_me') && hasPhotoKind(empty, 'not_on_me'));
+  const shopOnly = photoGroups('g3', { ...data, garment_assets: [{ id: 'l9', garment_id: 'g3', asset_id: 'p2', deleted: false }] });
+  assert.ok(hasPhotoKind(shopOnly, 'not_on_me'), 'shop photos aren’t photos of me');
+  const outfitOnly = photoGroups('g4', { ...data, garment_assets: [], wear_event_garments: [{ id: 'x2', wear_event_id: 'w1', garment_id: 'g4', deleted: false }] });
+  assert.ok(!hasPhotoKind(outfitOnly, 'not_on_me'), 'an outfit photo I was tagged in counts');
+});
+
+test('a photo of me in a piece takes its "photo to add" mark off, and only that', async () => {
+  const { photoAddedWrites, OF_ME } = await import('../../js/core/photos.js');
+  assert.deepEqual(OF_ME, ['fit', 'outfit']);
+  const gs = [{ id: 'a', revision: 3, photo_to_add: true }, { id: 'b', revision: 1, photo_to_add: false }, { id: 'c', revision: 2, photo_to_add: true }, { id: 'd', revision: 1, photo_to_add: true, deleted: true }];
+  assert.deepEqual(photoAddedWrites(gs, ['a', 'b', 'd']), [{ table: 'garments', id: 'a', revision: 3, fields: { photo_to_add: false } }]);
+  assert.deepEqual(photoAddedWrites(gs, []), []);
 });
 
 test('links pasted for one piece become waiting photos, skipping non-links and repeats', async () => {

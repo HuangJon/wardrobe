@@ -85,6 +85,7 @@ function pieceFields(input, have = null) {
     const c = input[k] == null || input[k] === '' ? null : parseMoney(String(input[k]));
     if (input[k] && c == null) problems.push(`${k} is an amount like 120 or 120.50`); else fields[col] = c;
   }
+  if ('photo_to_add' in input) fields.photo_to_add = input.photo_to_add === true;
   if ('year' in input) { const y = input.year == null || input.year === '' ? null : Number(input.year); if (y != null && !(Number.isInteger(y) && y > 1900 && y < 2100)) problems.push('year has four digits'); else fields.year = y; }
   if ('vibes' in input || 'add_vibes' in input || 'remove_vibes' in input) {
     let tags = 'vibes' in input ? cleanTags(input.vibes) : [...(have?.tags || [])];
@@ -113,13 +114,14 @@ export const TOOLS = [
     input: z => z.object({
       query: z.string().max(200).optional(), kind: z.enum(['tops', 'outer', 'bottoms', 'shoes', 'bags', 'acc']).optional(),
       status: z.enum(Object.keys(STATUSES)).optional(), vibe: z.string().max(30).optional(),
-      needs: z.enum(['my_photo', 'product_photo', 'model_photo', 'measurements', 'materials', 'product_code', 'product_name', 'evidence']).optional(), limit: z.number().int().min(1).max(200).default(50),
+      needs: z.enum(['my_photo', 'my_photo_to_add', 'product_photo', 'model_photo', 'measurements', 'materials', 'product_code', 'product_name', 'evidence']).optional(), limit: z.number().int().min(1).max(200).default(50),
     }),
     async run({ query, kind, status, vibe, needs, limit = 50 }, store) {
       const data = await store.load(PIECE_TABLES);
       const need = g => {
         const ph = photosOf(data, g.id).filter(x => x.a.ingestion_state === 'ready');
         if (needs === 'my_photo') return !ph.some(x => !PRODUCT(x.a.type));
+        if (needs === 'my_photo_to_add') return Boolean(g.photo_to_add);
         if (needs === 'product_photo') return !ph.some(x => PRODUCT(x.a.type));
         if (needs === 'model_photo') return !ph.some(x => x.a.type === 'model');
         if (needs === 'evidence') return evidenceFor(g, data).gaps.length > 0;
@@ -154,7 +156,7 @@ export const TOOLS = [
         id: g.catalogue_id, kind: PREFIXES[g.category], name: g.name, brand: g.brand, size: g.size_label, colour: g.colour, status: STATUSES[g.status],
         product_name: g.product_name, quantity: g.qty, season: g.season, materials: g.materials, vibes: g.tags || [], bought_from: g.bought_from, product_code: g.product_code, product_url: g.product_url,
         price: g.price_cents != null ? (g.price_cents / 100).toFixed(2) : null,
-        ...(hasExtras(g) ? { shipping: money(g.shipping_cents), duties: money(g.duties_cents), other_costs: money(g.other_costs_cents), total_cost: money(totalCost(g)) } : {}), year: g.year, notes: g.notes, verification: g.verification,
+        ...(hasExtras(g) ? { shipping: money(g.shipping_cents), duties: money(g.duties_cents), other_costs: money(g.other_costs_cents), total_cost: money(totalCost(g)) } : {}), year: g.year, notes: g.notes, verification: g.verification, ...(g.photo_to_add ? { photo_of_me_to_add: true } : {}),
         unchecked_measurement_notes: g.raw_measurements_text || undefined,
         measurements: ms,
         planned_changes: live(data.alterations).filter(a => a.garment_id === g.id).map(a => ({ change: a.description, status: a.status, target: a.target_mm ? fmtLen(a.target_mm, 'cm') : undefined, how: METHODS[a.method] })),
@@ -194,7 +196,7 @@ export const TOOLS = [
   },
   {
     name: 'update_piece', readOnly: false,
-    description: 'Change facts on one piece: name (the short name the owner uses), product_name (the official name exactly as the brand or shop lists it), brand, size_label, colour, season, materials (e.g. "Shell: 48% cotton, 26% wool… Lining: 100% cotton"), notes, verification, product_url, product_code, bought_from, status, price (the item’s own price), shipping, duties, other_costs (each an amount; the app adds them to the price for the total), year, and vibes (replace with vibes, or add_vibes / remove_vibes). Only the fields given change. The ID never changes.',
+    description: 'Change facts on one piece: name (the short name the owner uses), product_name (the official name exactly as the brand or shop lists it), brand, size_label, colour, season, materials (e.g. "Shell: 48% cotton, 26% wool… Lining: 100% cotton"), notes, verification, product_url, product_code, bought_from, status, price (the item’s own price), shipping, duties, other_costs (each an amount; the app adds them to the price for the total), year, vibes (replace with vibes, or add_vibes / remove_vibes), and photo_to_add (true when the owner says they have a photo of themselves in it still to add; the app takes it off once that photo is in). Only the fields given change. The ID never changes.',
     input: z => z.object({
       id: z.string(), changes: z.object({
         name: z.string().optional(), brand: z.string().nullable().optional(), size_label: z.string().nullable().optional(), colour: z.string().nullable().optional(),
@@ -203,6 +205,7 @@ export const TOOLS = [
         status: z.enum(Object.keys(STATUSES)).optional(), price: z.union([z.string(), z.number()]).nullable().optional(),
         shipping: z.union([z.string(), z.number()]).nullable().optional(), duties: z.union([z.string(), z.number()]).nullable().optional(), other_costs: z.union([z.string(), z.number()]).nullable().optional(), year: z.union([z.string(), z.number()]).nullable().optional(),
         vibes: z.array(z.string()).optional(), add_vibes: z.array(z.string()).optional(), remove_vibes: z.array(z.string()).optional(),
+        photo_to_add: z.boolean().optional(),
       }),
     }),
     async run({ id, changes }, store) {
@@ -214,7 +217,7 @@ export const TOOLS = [
       const changed = Object.fromEntries(Object.entries(fields).filter(([k, v]) => (k === 'tags' ? !sameTags(v, g.tags) : (g[k] ?? null) !== (v ?? null))));
       if (!Object.keys(changed).length) return text(`Nothing to change on ${g.catalogue_id}: it already says that.`);
       const before = Object.fromEntries(Object.keys(changed).map(k => [k, k === 'tags' ? (g.tags || []) : (g[k] ?? null)]));
-      const label = Object.keys(changed).map(k => (k === 'tags' ? 'vibes' : k.endsWith('_cents') ? k.replace('_cents', '').replace(/_/g, ' ') : k.replace(/_/g, ' '))).join(', ');
+      const label = Object.keys(changed).map(k => (k === 'tags' ? 'vibes' : k === 'photo_to_add' ? (changed.photo_to_add ? 'marked: photo of me to add' : 'photo-to-add mark off') : k.endsWith('_cents') ? k.replace('_cents', '').replace(/_/g, ' ') : k.replace(/_/g, ' '))).join(', ');
       await store.apply({
         update: [{ table: 'garments', id: g.id, revision: g.revision, fields: changed }],
         insert: { activity: [activity('update_piece', `${g.catalogue_id}: changed ${label}`, { restore: [{ table: 'garments', id: g.id, fields: before }] })] },

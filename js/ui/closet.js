@@ -12,7 +12,7 @@ import { allTags } from '../core/tags.js';
 import { wearBanner } from './wear.js';
 import { toTag } from '../core/wear.js';
 import { activitySeen } from './prefs.js';
-import { fetchable } from './photos.js';
+import { fetchable, pickPhotos } from './photos.js';
 import { SORTS, sortPieces, brandList, brandKey, bulkWrites, bulkUndo } from '../core/closet.js';
 import { wearStats } from '../core/wear.js';
 import { closetSort, setClosetSort } from './prefs.js';
@@ -22,9 +22,12 @@ const live = () => A.repo.data.garments.filter(g => !g.deleted);
 export const ctx = () => ({ measurements: A.repo.data.measurements, links: A.repo.data.garment_assets.filter(l => !l.deleted), assets: A.repo.data.assets, requirePhoto: FEATURES.photos });
 
 const matches = (g, q) => matchesQuery(g, q);
-/** The photo filter's choices, in order: any photo, each kind, none yet, links waiting. */
-const PHOTO_FILTERS = [['any', 'Any photo'], ...Object.entries(PHOTO_GROUPS).map(([k, v]) => [k, v.label]), ['none', 'No photo yet'], ['waiting', 'Photos to review']];
-const photoFilter = (g, kind) => hasPhotoKind(photoGroups(g.id, A.repo.data), kind);
+/** The photo filter's choices, in order: any photo, each kind, none yet, none of me yet, links waiting, marked to add. */
+const PHOTO_FILTERS = [['any', 'Any photo'], ...Object.entries(PHOTO_GROUPS).map(([k, v]) => [k, v.label]), ['none', 'No photo yet'], ['not_on_me', 'No photo of me yet'], ['waiting', 'Photos to review'], ['to_add', 'Photos of me to add']];
+/** 'to_add' is a mark I set on the piece; the rest come from its photos. */
+const photoFilter = (g, kind, groups) => (kind === 'to_add' ? Boolean(g.photo_to_add) : hasPhotoKind(groups || photoGroups(g.id, A.repo.data), kind));
+/** Jobs, not statuses: these photo filters show pieces from every tab. */
+const ACROSS_TABS = new Set(['waiting', 'to_add']);
 
 /** The next piece that still needs something, in catalogue order. */
 export function nextToDo(data = ctx()) {
@@ -71,8 +74,8 @@ export function closetScreen() {
   const f = A.closet;
   const tab = STATUS_TABS.find(t => t.key === f.tab) || STATUS_TABS[0];
   const all = live();
-  // Photos waiting at their links are a job to do, not a status: show them whichever tab they're in.
-  const inTab = f.photo === 'waiting' ? all : all.filter(g => tab.statuses.includes(g.status));
+  // Photos waiting at their links, and photos of me to add, are jobs to do, not statuses: show them whichever tab they're in.
+  const inTab = ACROSS_TABS.has(f.photo) ? all : all.filter(g => tab.statuses.includes(g.status));
   const withGaps = inTab.map(g => ({ g, gaps: gapsFor(g, data) }));
   const shown = withGaps
     .filter(({ g }) => f.group === 'all' || groupOf(g.category) === f.group)
@@ -108,13 +111,15 @@ export function closetScreen() {
     ${(() => {
       // Only filters that would show something (or are on) appear, so an empty closet isn't a wall of zeros.
       const groups = new Map(inTab.map(g => [g.id, photoGroups(g.id, A.repo.data)]));
-      const photo = PHOTO_FILTERS.map(([k, label]) => ({ k, label, n: inTab.filter(g => hasPhotoKind(groups.get(g.id), k)).length }));
+      const photo = PHOTO_FILTERS.map(([k, label]) => ({ k, label, n: inTab.filter(g => photoFilter(g, k, groups.get(g.id))).length }));
       const vibes = allTags(A.repo.data).slice(0, 24).filter(({ tag, count }) => count || f.tag === tag);
       const needs = (tab.key === 'owned' || tab.key === 'arriving') ? Object.entries(GAPS).filter(([k]) => FEATURES.photos || k !== 'photo').filter(([k]) => gapCounts[k] || f.gap === k) : [];
       const brands = brandList(inTab);
       // Photos waiting at links count across every tab, like the "Which pieces?" filter.
       const review = all.filter(g => hasPhotoKind(groups.get(g.id) || photoGroups(g.id, A.repo.data), 'waiting')).length;
       const reviewChip = review || f.photo === 'waiting' ? `<button type="button" class="chip small-chip" data-action="closet-photo" data-key="waiting" aria-pressed="${f.photo === 'waiting'}" data-testid="review-chip">Photos to review <span class="count">${review}</span></button>` : '';
+      const toAdd = all.filter(g => g.photo_to_add).length;
+      const addChip = toAdd || f.photo === 'to_add' ? `<button type="button" class="chip small-chip" data-action="closet-photo" data-key="to_add" aria-pressed="${f.photo === 'to_add'}" data-testid="to-add-chip">Photos of me to add <span class="count">${toAdd}</span></button>` : '';
       if (inTab.length < 2 && !f.photo && !f.tag && !f.brand && f.gap === 'all') return '';
       // Photos: always there once the closet has pieces, so it's findable even before any photo is in.
       return `<div class="closet-selects">
@@ -129,8 +134,10 @@ export function closetScreen() {
       ${vibes.length ? `<div class="chips scroll" role="group" aria-label="Vibes">
         ${vibes.map(({ tag, count }) => `<button type="button" class="chip small-chip vibe" data-action="closet-tag" data-key="${esc(tag)}" aria-pressed="${f.tag === tag}">${esc(tag)} <span class="count">${count}</span></button>`).join('')}
       </div>` : ''}
-      ${needs.length || reviewChip ? `<div class="chips" role="group" aria-label="What it needs">${reviewChip}${needs.map(([k, label]) => `<button type="button" class="chip small-chip" data-action="closet-gap" data-key="${k}" aria-pressed="${f.gap === k}">${esc(label)} <span class="count">${gapCounts[k]}</span></button>`).join('')}</div>` : ''}`;
+      ${needs.length || reviewChip || addChip ? `<div class="chips" role="group" aria-label="What it needs">${reviewChip}${addChip}${needs.map(([k, label]) => `<button type="button" class="chip small-chip" data-action="closet-gap" data-key="${k}" aria-pressed="${f.gap === k}">${esc(label)} <span class="count">${gapCounts[k]}</span></button>`).join('')}</div>` : ''}`;
     })()}
+    ${f.photo === 'to_add' && shown.length ? `<div class="panel pad stack tight" data-testid="to-add-help"><p class="small">Tap a piece to add its photo. One photo with several of these in it?</p>
+      <div class="row wrap gap8">${pickPhotos({ type: 'outfit', label: 'Add an outfit photo', cls: 'btn small' })}</div></div>` : ''}
     ${shown.length ? `<div class="cards" data-testid="cards">${shown.map(x => card(x.g, x.gaps)).join('')}</div>`
       : `<section class="panel empty"><h2>${inTab.length ? 'Nothing matches' : `Nothing ${tab.key === 'past' ? 'in the past' : `in ${esc(tab.label)}`} yet`}</h2>
         <p class="muted">${inTab.length ? 'Try another filter.' : tab.key === 'owned' ? 'Add your first piece with the + below, or import your catalogue in Settings.' : 'Pieces show here when their status is ' + esc(tab.statuses.map(s => STATUSES[s]).join(' or ')) + '.'}</p>
@@ -166,6 +173,8 @@ function needsYou(all) {
   const data = ctx();
   const confirm = all.filter(g => ['owned', 'arriving', 'to_sell'].includes(g.status) && gapsFor(g, data).includes('confirm')).length;
   if (confirm) items.push({ key: 'confirm', text: `${confirm} piece${confirm === 1 ? '' : 's'} to confirm`, button: '<button type="button" class="btn small" data-action="needs-confirm">Show</button>' });
+  const toAdd = all.filter(g => g.photo_to_add).length;
+  if (toAdd) items.push({ key: 'to-add', text: `${toAdd} piece${toAdd === 1 ? '' : 's'} with a photo of me to add`, button: '<button type="button" class="btn small" data-action="closet-to-add">Show</button>' });
   const seen = activitySeen();
   const fresh = (d.activity || []).filter(a => !a.deleted && !a.undone && String(a.created_at || '') > seen).length;
   if (fresh) items.push({ key: 'claude', text: `${fresh} new change${fresh === 1 ? '' : 's'} from Claude`, button: '<a class="btn small" href="#settings" data-testid="needs-claude">See</a>' });
@@ -177,6 +186,7 @@ function needsYou(all) {
 }
 actions['needs-confirm'] = () => { A.closet = { ...A.closet, tab: 'owned', group: 'all', gap: 'confirm', q: '', photo: '', tag: '', brand: '' }; render(); };
 actions['closet-waiting'] = () => { A.closet.photo = 'waiting'; render(); };
+actions['closet-to-add'] = () => { A.closet = { ...A.closet, group: 'all', gap: 'all', q: '', photo: 'to_add', tag: '', brand: '' }; render(); };
 
 /* ---------- Select several and change them at once ---------- */
 function selectBar(shownCount) {
@@ -210,6 +220,8 @@ function drawBulk() {
         <datalist id="bulkVibes">${allTags(A.repo.data).map(t => `<option value="${esc(t.tag)}">`).join('')}</datalist></label>
       ${tagsOn.length ? `<label class="field"><span>Take a vibe off</span><select id="bulkRemove" data-change="bulk-field" data-key="removeTag">
         <option value="">None</option>${tagsOn.map(t => `<option value="${esc(t)}" ${f.change.removeTag === t ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></label>` : ''}
+      <label class="field"><span>Photo of me to add</span><select id="bulkToAdd" data-change="bulk-field" data-key="photoToAdd" data-testid="bulk-to-add">
+        <option value="">Leave as it is</option><option value="yes" ${f.change.photoToAdd === 'yes' ? 'selected' : ''}>Mark: I have one to add</option><option value="no" ${f.change.photoToAdd === 'no' ? 'selected' : ''}>Take the mark off</option></select></label>
       <label class="field"><span>Season</span><input id="bulkSeason" value="${esc(f.change.season || '')}" data-input="bulk-field" data-key="season" placeholder="Leave as it is, or e.g. 26FW" autocomplete="off" maxlength="20" enterkeyhint="done"></label>
     </div>
     <div class="sheet-foot"><button type="button" class="btn primary block" data-action="bulk-save" data-testid="bulk-save" ${r.changed ? '' : 'disabled'}>${r.changed ? `Change ${r.changed} piece${r.changed === 1 ? '' : 's'}` : 'Pick a change first'}</button></div>

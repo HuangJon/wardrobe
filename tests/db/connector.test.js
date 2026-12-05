@@ -86,7 +86,12 @@ test('changing a piece: only what is given, checked, recorded, and undone', asyn
   assert.match(said(await run('update_piece', { id: 'TR-01', changes: { price: 325, shipping: '23.56', duties: 49.19, other_costs: '5.21' } })), /Changed price, shipping, duties, other costs on TR-01/);
   assert.match(said(await run('get_piece', { id: 'TR-01' })), /"total_cost": "402.96"/);
   assert.ok((await run('update_piece', { id: 'TR-01', changes: { duties: 'lots' } })).isError);
-  const [act] = (await as(OWNER, "select * from public.activity where tool = 'update_piece'")).rows;
+  assert.match(said(await run('update_piece', { id: 'TR-01', changes: { photo_to_add: true } })), /marked: photo of me to add on TR-01/);
+  assert.match(said(await run('find_pieces', { needs: 'my_photo_to_add' })), /TR-01/);
+  assert.match(said(await run('get_piece', { id: 'TR-01' })), /"photo_of_me_to_add": true/);
+  assert.match(said(await run('update_piece', { id: 'TR-01', changes: { photo_to_add: false } })), /photo-to-add mark off on TR-01/);
+  assert.match(said(await run('find_pieces', { needs: 'my_photo_to_add' })), /^0 found/);
+  const [act] = (await as(OWNER, "select * from public.activity where tool = 'update_piece' order by created_at")).rows;
   const data = await store.load(['garments', 'activity']);
   await store.apply(undoWrites(act, data));
   g = (await as(OWNER, "select * from public.garments where catalogue_id = 'TR-01'")).rows[0];
