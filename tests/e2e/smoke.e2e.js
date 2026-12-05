@@ -1062,7 +1062,15 @@ await page.keyboard.press('Escape');
 
 /* ---------- Back up, then restore on a fresh device ---------- */
 await page.goto(`${url}#settings`);
-const [dl] = await Promise.all([page.waitForEvent('download', { timeout: 30000 }), page.locator('[data-action=backup-zip]').click()]);
+await page.locator('[data-action=backup-zip]').click();
+// It runs in the background: the rest of the app stays usable, and a popup says when it's ready.
+await page.goto(`${url}#closet`);
+await page.getByRole('heading', { name: 'Closet' }).waitFor();
+await dialog.locator('[data-testid=backup-done]').waitFor({ timeout: 30000 });
+if (!/Your backup is ready/.test(await dialogText())) await fail('The popup says the backup is ready');
+await shot('backup-ready');
+const [dl] = await Promise.all([page.waitForEvent('download', { timeout: 30000 }), dialog.locator('[data-testid=backup-save]').click()]);
+await dialog.waitFor({ state: 'detached' }).catch(() => {});
 const zipPath = '/tmp/form-smoke-backup.zip';
 await dl.saveAs(zipPath);
 const fresh = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, reducedMotion: 'reduce' });

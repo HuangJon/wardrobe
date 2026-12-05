@@ -5,7 +5,7 @@ import { unit, setUnit, setActivitySeen } from './prefs.js';
 import { openImport } from './import.js';
 import { APP_VERSION, SCHEMA_VERSION } from '../config/app.js';
 import { exampleData } from '../data/example.js';
-import { buildBackup, lastBackup, markBackedUp } from './backup.js';
+import { lastBackup, startBackup, backupJob } from './backup.js';
 import { pickPhotos, fetchable, byHand } from './photos.js';
 import { photoImg } from './images.js';
 import { PHOTO, storageUsed, storageLevel, fmtBytes, nextRefId } from '../core/photos.js';
@@ -48,9 +48,9 @@ export function settingsScreen() {
       <h2 id="bk">Back up everything</h2>
       <p class="small">One .zip with every record, every stored photo named by its reference ID, and a checksum for each. Save it to Google Drive. Your free database keeps no backups of its own, so this is the backup.</p>
       <p class="tiny ${lastBackup() ? 'muted' : 'nudge'}">${lastBackup() ? `Last full backup from this device: ${esc(lastBackup().slice(0, 10))}` : 'No full backup from this device yet.'}</p>
-      <div class="row wrap gap8"><button type="button" class="btn primary" data-action="backup-zip">Download full backup (.zip)</button>
+      <div class="row wrap gap8"><button type="button" class="btn primary" data-action="backup-zip" ${backupJob()?.state === 'running' ? 'disabled' : ''}>${backupJob()?.state === 'running' ? 'Backing up…' : 'Download full backup (.zip)'}</button>
         <button type="button" class="btn" data-action="export-json">Records only (.json)</button></div>
-      <p class="tiny muted" id="backupProgress" role="status"></p>
+      <p class="tiny muted" id="backupProgress">${backupJob()?.state === 'running' ? 'It carries on while you use the rest of the app; a popup tells you when it’s ready.' : 'It runs in the background; a popup tells you when it’s ready to save.'}</p>
     </section>
     <section class="panel pad stack" aria-labelledby="rs">
       <h2 id="rs">Restore from a backup</h2>
@@ -134,20 +134,7 @@ function storage() {
   </section>`;
 }
 
-actions['backup-zip'] = async el => {
-  const out = document.getElementById('backupProgress');
-  el.disabled = true;
-  try {
-    const { zip, manifest, exportedAt } = await buildBackup((done, total) => { if (out) out.textContent = `Adding photos: ${done} of ${total}`; });
-    const url = URL.createObjectURL(new Blob([zip], { type: 'application/zip' }));
-    const a = Object.assign(document.createElement('a'), { href: url, download: `form-backup-${today()}.zip` });
-    document.body.appendChild(a); a.click(); a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 5000);
-    markBackedUp(exportedAt);
-    if (out) out.textContent = manifest.missing.length ? `Done. ${manifest.photos.length} photos included; ${manifest.missing.length} listed as missing in the manifest.` : `Done. ${manifest.photos.length} photos included.`;
-    A.redraw();
-  } catch { if (out) out.textContent = 'The backup didn’t finish. Check your connection and try again.'; } finally { el.disabled = false; }
-};
+actions['backup-zip'] = () => startBackup();
 
 /* An audit of part of the wardrobe: by kind, brand, or only pieces still missing something. */
 function drawAuditSetup() {
