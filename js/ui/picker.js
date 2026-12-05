@@ -22,7 +22,7 @@ const LIVE_STATUSES = ['owned', 'arriving', 'to_sell'];
 export function openPicker(opts) {
   openChild({ kind: 'picker' }, draw, {
     picker: true, title: opts.title || 'Choose pieces', group: opts.group || 'all', multi: opts.multi !== false,
-    chosen: new Set(opts.selected || []), exclude: new Set(opts.exclude || []), allowNew: Boolean(opts.allowNew), wishlist: Boolean(opts.wishlist),
+    chosen: new Set(opts.selected || []), exclude: new Set(opts.exclude || []), pinned: new Set(opts.pinned || []), pinnedLabel: opts.pinnedLabel || 'Suggested', allowNew: Boolean(opts.allowNew), wishlist: Boolean(opts.wishlist),
     q: '', quick: opts.quick || '', tag: '', newText: '', done: opts.done,
   });
 }
@@ -36,8 +36,8 @@ function candidates() {
     .filter(g => f.group === 'all' || groupOf(g.category) === f.group)
     .filter(g => matchesQuery(g, f.q))
     .filter(g => !f.tag || (g.tags || []).includes(f.tag))
-    .filter(g => f.quick === 'recent' ? recent.has(g.id) : f.quick === 'owned' ? g.status === 'owned' : f.quick === 'photo' ? hasPhoto(g) : f.quick === 'to_add' ? g.photo_to_add : f.quick === 'chosen' ? f.chosen.has(g.id) : true)
-    .sort((a, b) => (Boolean(b.photo_to_add) - Boolean(a.photo_to_add)) || (recent.has(b.id) - recent.has(a.id)) || compareIds(a.catalogue_id, b.catalogue_id));
+    .filter(g => f.quick === 'recent' ? recent.has(g.id) : f.quick === 'owned' ? g.status === 'owned' : f.quick === 'photo' ? hasPhoto(g) : f.quick === 'pinned' ? f.pinned.has(g.id) : f.quick === 'to_add' ? g.photo_to_add : f.quick === 'chosen' ? f.chosen.has(g.id) : true)
+    .sort((a, b) => (f.pinned.has(b.id) - f.pinned.has(a.id)) || (Boolean(b.photo_to_add) - Boolean(a.photo_to_add)) || (recent.has(b.id) - recent.has(a.id)) || compareIds(a.catalogue_id, b.catalogue_id));
 }
 
 function cell(g, on) {
@@ -69,7 +69,7 @@ function draw() {
       <label class="search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg><input id="pickerSearch" type="search" placeholder="Search: black, loafer, TE-01…" value="${esc(f.q)}" data-input="picker-q" enterkeyhint="search" aria-label="Search pieces"></label>
       <div class="chips scroll" role="group" aria-label="Kind">${chip('picker-group', 'all', 'All', f.group === 'all')}${GROUPS.map(g => chip('picker-group', g.key, g.label, f.group === g.key)).join('')}</div>
       ${n ? `<div class="stack tight" data-testid="picker-chosen"><span class="flabel">Chosen <span class="tiny muted">${n}</span></span>${chosenRow([...f.chosen].map(id => d().garments.find(g => g.id === id)).filter(Boolean), g => `data-action="picker-toggle" data-id="${g.id}"`)}</div>` : ''}
-      <div class="chips scroll" role="group" aria-label="Quick filters">${[...(d().garments.some(g => g.photo_to_add && !g.deleted) ? [['to_add', 'Photo of me to add']] : []), ['recent', 'Worn lately'], ['owned', 'Owned'], ['photo', 'Has a photo']].map(([k, l]) => chip('picker-quick', k, l, f.quick === k)).join('')}${allTags(d()).slice(0, 16).map(({ tag }) => chip('picker-tag', tag, tag, f.tag === tag)).join('')}</div>
+      <div class="chips scroll" role="group" aria-label="Quick filters">${[...(f.pinned.size ? [['pinned', f.pinnedLabel]] : []), ...(d().garments.some(g => g.photo_to_add && !g.deleted) ? [['to_add', 'Photo of me to add']] : []), ['recent', 'Worn lately'], ['owned', 'Owned'], ['photo', 'Has a photo']].map(([k, l]) => chip('picker-quick', k, l, f.quick === k)).join('')}${allTags(d()).slice(0, 16).map(({ tag }) => chip('picker-tag', tag, tag, f.tag === tag)).join('')}</div>
       ${list.length ? `<div class="pick-grid" data-testid="picker-grid">${list.map(g => cell(g, f.chosen.has(g.id))).join('')}</div>`
         : `<p class="small muted">Nothing matches${f.q ? ` “${esc(f.q)}”` : ''}${f.group !== 'all' ? ` in ${esc(GROUPS.find(g => g.key === f.group)?.label)}` : ''}.</p>`}
       ${f.allowNew ? `<div class="panel pad stack tight"><span class="flabel">Or a piece you don’t own yet</span><div class="row gap8"><input id="pickerNew" class="grow" maxlength="100" value="${esc(f.newText)}" data-input="picker-new" placeholder="black leather loafer" aria-label="A piece you don’t own yet"><button type="button" class="btn small" data-action="picker-add-new">Add</button></div></div>` : ''}

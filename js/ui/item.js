@@ -108,7 +108,7 @@ function looksWith(g) {
   const list = A.repo.data.outfits.filter(o => ids.has(o.id) && !o.deleted)
     .sort((a, b) => Number(isStudyIdea(a)) - Number(isStudyIdea(b)) || compareIds(b.look_id, a.look_id));
   if (!list.length) return '';
-  return `<section class="stack" aria-labelledby="lwh" data-testid="looks-with"><h2 id="lwh">Looks with this piece <span class="count">${list.length}</span></h2>
+  return `<section class="stack" aria-labelledby="lwh" data-testid="looks-with"><div class="row between"><h2 id="lwh">Looks with this piece <span class="count">${list.length}</span></h2>${list.length > 1 ? `<button type="button" class="btn small" data-action="looks-with-piece" data-g="${g.id}" data-testid="looks-with-open">See in Lookbook</button>` : ''}</div>
     <div class="row gap8 scroll-x look-strip">${list.map(o => `<a class="look-mini" href="#look-${esc(o.look_id)}">${pictureHtml(o)}<b class="small block">${esc(o.name)}</b><span class="tiny muted">${esc(isStudyIdea(o) ? 'Study idea' : LOOK_STATUS[o.status])}</span></a>`).join('')}</div></section>`;
 }
 /** Product and model photo links still to fetch or save, kept below the facts so they don't push the piece down. */

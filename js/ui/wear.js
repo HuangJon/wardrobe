@@ -7,6 +7,8 @@ import { wearStats, coverage, toTag, recentSets, tagSuggestions, wearWrites, ret
 import { openPicker } from './picker.js';
 import { preparePhoto, photoImg, showPhotos } from './images.js';
 import { storeNewPhoto, clearPhotoToAdd } from './photos.js';
+import { matchLooks, coreOf } from '../core/look-match.js';
+import { openLookForm } from './looks.js';
 
 const d = () => A.repo.data;
 const gById = id => d().garments.find(g => g.id === id);
@@ -94,9 +96,18 @@ actions['outfit-save'] = async () => {
     toast('Saving the photo…');
     try { asset = await storeNewPhoto(f.prep, { type: 'outfit', source: 'My photo', captured_on: f.prep.capturedOn || f.day }); } catch { failed('The photo didn’t upload. Nothing was logged; try again.'); return; }
   }
-  try { await A.repo.apply(wearWrites({ id, worn_on: f.day, asset_id: asset?.id || null, garmentIds: ids, note: f.note, uid: uuid, today: today() })); } catch { failed('That didn’t save. Check your connection and try again.'); return; }
+  // The same clothes and shoes as a look: this day counts for that look (extras can differ).
+  const match = matchLooks(d(), ids), look = match.same[0] || null;
+  try { await A.repo.apply(wearWrites({ id, worn_on: f.day, asset_id: asset?.id || null, outfit_id: look?.id || null, garmentIds: ids, note: f.note, uid: uuid, today: today() })); } catch { failed('That didn’t save. Check your connection and try again.'); return; }
   if (asset) await clearPhotoToAdd(ids);
   render();
+  if (look) { toast(`Logged as ${look.look_id} ${look.name}`); return; }
+  const core = coreOf(ids, d());
+  if (core.length >= 2) {
+    const close = match.close[0]?.o;
+    toast(`Logged ${ids.length} piece${ids.length === 1 ? '' : 's'} as worn`, () => openLookForm(null, { pieces: ids.map(gById).filter(Boolean), name: close ? `${close.name}, variation` : '', variantOf: close?.id || null }), 'Save as a look');
+    return;
+  }
   toast(ids.length ? `Logged ${ids.length} piece${ids.length === 1 ? '' : 's'} as worn` : 'Saved. It’s in “to tag” on the Closet');
 };
 

@@ -495,6 +495,7 @@ await eventually(async () => (await dialog.locator('[data-testid=outfit-chosen] 
 await shot('outfit-form');
 if (!/Log 2 pieces as worn today/.test(await dialog.locator('.sheet-foot .btn.primary').innerText())) await fail(`The button says what will happen: ${await dialog.locator('.sheet-foot .btn.primary').innerText()}`);
 await save();
+await eventually(async () => (await page.locator('#toast button', { hasText: 'Save as a look' }).count()) === 1, 'Clothes that aren’t a look yet: it offers to save them as one');
 await eventually(async () => /Logged <?b?>?1/.test(await page.locator('[data-testid=wear-banner]').innerHTML()) || (await page.locator('[data-testid=wear-banner]').innerText()).includes('Logged 1 of the last 30 days'), 'The Closet shows one logged day', 15);
 // A photo saved without pieces waits to be tagged.
 await page.locator('nav [data-action=add-garment]').click();
@@ -568,10 +569,88 @@ await page.locator('[data-action=edit-look]').click();
 await dialog.locator('[data-testid=look-form-piece]', { hasText: 'NEW: grey scarf' }).locator('[data-action=look-remove]').click();
 await dialog.locator('[data-action=look-save]').click();
 await page.locator('[data-action=look-worn]').click();
-await eventually(async () => (await page.locator('[data-testid=look-wears]').innerText()).startsWith('Worn 1 time'), 'Wearing the look logs a day');
+await eventually(async () => (await page.locator('[data-testid=look-wears]').innerText()).startsWith('1 time'), 'Wearing the look logs a day');
 if (!(await page.locator('[data-action=look-worn]').isDisabled())) await fail('It can’t be logged twice the same day');
 await page.locator('#lsc-aesthetic').selectOption('7');
 await noSideways('Look');
+{
+  // A photo of the look: it starts out showing the look's pieces, and shows on top of the page.
+  const lookId = (await page.locator('header .label').first().innerText()).split(' · ')[0];
+  const dir = mkdtempSync(join(tmpdir(), 'form-look-'));
+  const pic = join(dir, 'look.png');
+  writeFileSync(pic, Buffer.concat([readFileSync(TEE), Buffer.from('made-up-look-photo')]));
+  await choose(page.locator('[data-testid=look-add-photo]'), [pic]);
+  await dialog.waitFor();
+  await eventually(async () => (await dialog.locator('[data-testid=chosen-piece]').count()) === 2, 'The photo starts out showing the look’s two pieces', 15);
+  if ((await dialog.locator('.sheet-foot .btn.primary').innerText()).trim() !== `Add photo to ${lookId}`) await fail('The button says it goes to this look');
+  await save();
+  await dialog.waitFor({ state: 'detached' });
+  await page.locator('[data-testid=look-stage] .ls-img').waitFor({ timeout: 20000 });
+  // Tag a piece: tap where it is, choose it from the look's own pieces.
+  await page.locator('[data-testid=look-tag-start]').click();
+  await page.locator('[data-testid=tagging-bar]').waitFor();
+  const hit = await page.locator('[data-testid=ls-hit]').boundingBox();
+  await page.mouse.click(hit.x + hit.width * 0.5, hit.y + hit.height * 0.3);
+  await dialog.waitFor();
+  await eventually(async () => (await dialog.locator('[data-action=picker-quick][data-key=pinned]').getAttribute('aria-pressed')) === 'true', 'The picker starts on the pieces in this look');
+  await dialog.locator('.pick-cell', { hasText: 'TE-01' }).click();
+  await page.locator('[data-testid=tag-dot]').waitFor();
+  const dot = await page.locator('[data-testid=tag-dot]').boundingBox();
+  if (Math.abs(dot.x + dot.width / 2 - (hit.x + hit.width * 0.5)) > 8 || Math.abs(dot.y + dot.height / 2 - (hit.y + hit.height * 0.3)) > 8) await fail('The tag sits where it was tapped');
+  await page.locator('[data-testid=tagging-bar] [data-action=look-tag-done]').click();
+  await shot('look-tagged');
+  await page.locator('[data-testid=tag-dot]').click();
+  await dialog.locator('[data-testid=piece-panel]').waitFor();
+  if (!/Fitted heavy tee/.test(await dialog.locator('[data-testid=piece-panel]').innerText())) await fail('Tapping a tag opens that piece beside the look');
+  await shot('look-piece-panel');
+  await page.keyboard.press('Escape');
+  await dialog.waitFor({ state: 'detached' }).catch(() => {});
+  // A piece in the list opens the same panel.
+  await page.locator('[data-testid=look-pieces] [data-action=look-piece]').first().click();
+  await dialog.locator('[data-testid=piece-panel]').waitFor();
+  await page.keyboard.press('Escape');
+  await dialog.waitFor({ state: 'detached' }).catch(() => {});
+  // A variation: same pieces to start (it says so), swap the trousers, saved linked to this look.
+  await page.locator('[data-testid=look-variation]').click();
+  await dialog.waitFor();
+  if (!(await dialog.locator('[data-testid=look-same]').count())) await fail('Same clothes and shoes: the form says which look it already is');
+  await dialog.locator('[data-testid=look-form-piece]', { hasText: 'TR-01' }).locator('[data-action=look-remove]').click();
+  await dialog.locator('.slot[data-role=trousers] [data-action=look-slot]').click();
+  await dialog.locator('.pick-cell', { hasText: 'TR-02' }).click();
+  await save();
+  await dialog.locator('[data-testid=look-close]').waitFor();
+  await dialog.locator('[data-action=look-save]').click();
+  await page.locator('[data-testid=look-variations]').waitFor();
+  if (!new RegExp(`A variation of ${lookId}`).test(await page.locator('[data-testid=look-variations]').innerText())) await fail('The new look says it is a variation');
+  if (!/different bottoms/.test(await page.locator('[data-testid=look-variations]').innerText())) await fail('It says what differs');
+  // The lookbook finds looks by their pieces.
+  await page.locator('nav a[href="#looks"]').click();
+  await page.locator('[data-testid=looks-pieces]').click();
+  await page.locator('#pickerSearch').fill('TR-02');
+  await dialog.locator('.pick-cell', { hasText: 'TR-02' }).click();
+  await dialog.locator('[data-action=picker-done]').click();
+  await eventually(async () => (await page.locator('[data-testid=look-card]').count()) === 1 && /variation/.test(await page.locator('[data-testid=look-card]').innerText()), 'Looks with TR-02: only the variation');
+  await shot('looks-filtered');
+  await page.locator('[data-testid=looks-pieces-chosen] [data-action=looks-piece-off]').click();
+  await page.locator('[data-testid=looks-sort]').selectOption('recent');
+  await eventually(async () => (await page.locator('[data-testid=look-card]').first().innerText()).includes(lookId), 'Worn most recently puts the worn look first');
+  // Wearing the same clothes with a different extra counts for that look.
+  await page.locator('nav [data-action=add-garment]').click();
+  await dialog.locator('[data-action=worn-today]').click();
+  await dialog.locator('[data-action=outfit-pick]').click();
+  for (const id of ['TE-01', 'TR-01', 'HW-01']) {
+    await page.locator('#pickerSearch').fill(id);
+    await dialog.locator('[data-testid=picker-grid] .pick-cell', { hasText: id }).click();
+  }
+  await page.locator('#pickerSearch').blur();
+  await save();
+  await eventually(async () => (await dialog.locator('[data-testid=outfit-chosen] .chip').count()) === 3, 'Three pieces chosen, one a hat');
+  await save();
+  await eventually(async () => new RegExp(`Logged as ${lookId}`).test(await page.locator('#toast').innerText().catch(() => '')), 'Same clothes and shoes, different hat: logged as the same look');
+  await page.goto(`${url}#look-${lookId}`);
+  await page.locator('[data-testid=look-pieces]').waitFor();
+  if (!/Also worn with it:.*Ribbed beanie/i.test(await page.locator('main, #app').first().innerText())) await fail('The look lists the extra worn with it that day');
+}
 // Study it with Claude: same look, an analysis brief with no picture rules.
 await page.locator('[data-action=study-from-outfit]').click();
 await dialog.locator('[data-testid=fs-ready]').waitFor();

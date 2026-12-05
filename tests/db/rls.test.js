@@ -341,6 +341,31 @@ test('photo to add: the owner marks and clears it; a stranger can’t, and it mu
   await as(OWNER, async () => { assert.equal((await db.query('select photo_to_add from public.garments where id = $1', [id])).rows[0].photo_to_add, true, 'the stranger changed nothing'); });
 });
 
+test('a look’s cover and variation, and tags on a photo: kept when right, refused when wrong', async () => {
+  const [a, o1, o2, g, ga, sa] = ['0b0b0b0b-0000-0000-0000-000000000001', '0b0b0b0b-0000-0000-0000-000000000002', '0b0b0b0b-0000-0000-0000-000000000003', '0b0b0b0b-0000-0000-0000-000000000004', '0b0b0b0b-0000-0000-0000-000000000005', '0b0b0b0b-0000-0000-0000-000000000006'];
+  await asKept(STRANGER, async () => {
+    await apply({ insert: { assets: [{ id: sa, ref_id: 'REF-0801', type: 'outfit', ingestion_state: 'placeholder' }] } });
+  });
+  await asKept(OWNER, async () => {
+    await apply({ insert: {
+      assets: [{ id: a, ref_id: 'REF-0800', type: 'outfit', ingestion_state: 'placeholder' }],
+      garments: [{ id: g, catalogue_id: 'TE-90', category: 'TE', name: 'Tagged tee' }],
+      outfits: [{ id: o1, look_id: 'LOOK-090', name: 'First' }, { id: o2, look_id: 'LOOK-091', name: 'Second', variant_of: o1, cover_asset_id: a }],
+      garment_assets: [{ id: ga, garment_id: g, asset_id: a, tag_x: 420, tag_y: 610 }],
+    } });
+  });
+  await as(OWNER, async () => {
+    assert.deepEqual((await db.query('select variant_of, cover_asset_id from public.outfits where id = $1', [o2])).rows[0], { variant_of: o1, cover_asset_id: a });
+    assert.deepEqual((await db.query('select tag_x, tag_y from public.garment_assets where id = $1', [ga])).rows[0], { tag_x: 420, tag_y: 610 });
+  });
+  const rev = async (t, id) => (await db.query(`select revision from public.${t} where id = $1`, [id])).rows[0].revision;
+  await as(OWNER, async () => { await refused(apply({ update: [{ table: 'outfits', id: o1, revision: await rev('outfits', o1), fields: { variant_of: o1 } }] }), /not_own_variant/); });
+  await as(OWNER, async () => { await refused(apply({ update: [{ table: 'outfits', id: o1, revision: await rev('outfits', o1), fields: { cover_asset_id: sa } }] }), /outfits_cover_fk|foreign key/, 'not someone else’s photo'); });
+  await as(OWNER, async () => { await refused(apply({ update: [{ table: 'garment_assets', id: ga, revision: await rev('garment_assets', ga), fields: { tag_x: 1001 } }] }), /tag_x/); });
+  await as(OWNER, async () => { await refused(apply({ update: [{ table: 'garment_assets', id: ga, revision: await rev('garment_assets', ga), fields: { tag_y: null } }] }), /tag_both/); });
+  await as(STRANGER, async () => { await refused(apply({ update: [{ table: 'garment_assets', id: ga, revision: 1, fields: { tag_x: 1, tag_y: 1 } }] })); });
+});
+
 test('official product name: kept up to 300 characters, longer refused', async () => {
   await as(OWNER, async () => {
     await apply({ insert: { garments: [{ catalogue_id: 'TR-78', category: 'TR', name: 'Zigzag pants', product_name: 'MADE-UP LINEN/COTTON ZIGZAG PANTS' }] } });

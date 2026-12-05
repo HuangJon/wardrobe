@@ -12,20 +12,21 @@ import { wearWrites } from '../core/wear.js';
 import { cleanTags, allTags, sameTags } from '../core/tags.js';
 import { unit } from './prefs.js';
 import { photoImg, showPhotos } from './images.js';
+import { matchLooks, lookPhotos, looksWith, isExtra, coreOf, tagsOn, tagPoint } from '../core/look-match.js';
+import { openLightbox } from './lightbox.js';
+import { pickPhotos, openPhoto } from './photos.js';
+import { chosenRow } from './picker.js';
+import { readings, DIMENSIONS } from '../core/measure.js';
 
 const d = () => A.repo.data;
 const live = () => d().outfits.filter(o => !o.deleted);
 const STATE_PILL = { owned: '', arriving: '<span class="pill">Arriving</span>', wishlist: '<span class="pill accent">Wishlist</span>', new: '<span class="pill accent">Not owned</span>', gone: '<span class="pill warn">No longer here</span>' };
 
-/** The best picture of a look: a day it was worn, then a render, then its pieces. */
+/** The best picture of a look: its cover, a day it was worn, a photo of it, a render; else its pieces. */
 function lookPicture(o) {
-  const worn = d().wear_events.filter(e => e.outfit_id === o.id && !e.deleted && e.asset_id).sort((a, b) => (b.worn_on > a.worn_on ? 1 : -1))[0];
-  const asset = id => d().assets.find(a => a.id === id && !a.deleted && a.ingestion_state === 'ready');
-  if (worn && asset(worn.asset_id)) return { kind: 'worn', a: asset(worn.asset_id) };
-  const variants = new Set(d().study_variants.filter(v => v.outfit_id === o.id && !v.deleted).map(v => v.id));
-  const render = d().asset_links.filter(l => !l.deleted && (l.outfit_id === o.id || variants.has(l.variant_id))).map(l => asset(l.asset_id)).find(Boolean);
-  if (render) return { kind: 'render', a: render };
-  return { kind: 'pieces', pieces: lookPieces(o, d()).slice(0, 4) };
+  const first = lookPhotos(o, d())[0];
+  if (first) return { kind: first.kind === 'render' ? 'render' : 'worn', a: first.a };
+  return { kind: 'pieces', pieces: lookPieces(o, d()).filter(x => !x.g || !isExtra(x.g)).slice(0, 4) };
 }
 export function pictureHtml(o, big = false) {
   const p = lookPicture(o);
@@ -44,7 +45,22 @@ export function lookbookScreen() {
   // Shown shelf: your choice, else whichever has looks in it.
   const shelf = !ideas.length ? 'mine' : f.chosen ? f.shelf : mine.length ? 'mine' : 'ideas';
   const pool = shelf === 'ideas' ? ideas : mine;
-  const shown = pool.filter(o => (shelf === 'ideas' || f.status === 'all' || o.status === f.status) && (!f.tag || (o.tags || []).includes(f.tag)));
+  const withPieces = looksWith(d(), f.pieces || []);
+  const lastWorn = new Map(), timesWorn = new Map();
+  for (const e of d().wear_events.filter(x => !x.deleted && x.outfit_id)) { timesWorn.set(e.outfit_id, (timesWorn.get(e.outfit_id) || 0) + 1); if ((lastWorn.get(e.outfit_id) || '') < e.worn_on) lastWorn.set(e.outfit_id, e.worn_on); }
+  const shown = pool.filter(o => (shelf === 'ideas' || f.status === 'all' || o.status === f.status) && (!f.tag || (o.tags || []).includes(f.tag))
+    && (!withPieces || withPieces.has(o.id)) && (!f.season || o.season === f.season) && (!f.occasion || o.occasion === f.occasion));
+  const sort = f.sort || 'new';
+  if (sort === 'recent') shown.sort((a, b) => (lastWorn.get(b.id) || '').localeCompare(lastWorn.get(a.id) || '') || compareIds(b.look_id, a.look_id));
+  else if (sort === 'most') shown.sort((a, b) => (timesWorn.get(b.id) || 0) - (timesWorn.get(a.id) || 0) || compareIds(b.look_id, a.look_id));
+  const seasons = [...new Set(pool.map(o => o.season).filter(Boolean))].sort(), occasions = [...new Set(pool.map(o => o.occasion).filter(Boolean))].sort();
+  const chosenPieces = (f.pieces || []).map(id => d().garments.find(g => g.id === id)).filter(Boolean);
+  const filterBar = pool.length ? `<div class="stack tight look-filters">
+      <div class="row wrap gap8"><button type="button" class="btn small" data-action="looks-pieces" data-testid="looks-pieces">${svg(ICON.search)}${chosenPieces.length ? 'Change pieces' : 'Looks with…'}</button>
+        <label class="photo-filter inline"><select data-change="looks-sort" aria-label="Sort looks" data-testid="looks-sort"><option value="new" ${sort === 'new' ? 'selected' : ''}>Newest look</option><option value="recent" ${sort === 'recent' ? 'selected' : ''}>Worn most recently</option><option value="most" ${sort === 'most' ? 'selected' : ''}>Worn most</option></select></label></div>
+      ${chosenPieces.length ? `<div data-testid="looks-pieces-chosen"><span class="tiny muted">Looks with all of:</span>${chosenRow(chosenPieces, g => `data-action="looks-piece-off" data-id="${g.id}"`)}</div>` : ''}
+      ${seasons.length || occasions.length ? `<div class="chips scroll" role="group" aria-label="Season and occasion">${seasons.map(x => `<button type="button" class="chip small-chip" data-action="looks-season" data-key="${esc(x)}" aria-pressed="${f.season === x}">${esc(x)}</button>`).join('')}${occasions.map(x => `<button type="button" class="chip small-chip" data-action="looks-occasion" data-key="${esc(x)}" aria-pressed="${f.occasion === x}">${esc(x)}</button>`).join('')}</div>` : ''}
+    </div>` : '';
   const lookTags = allTags({ outfits: pool });
   const statusChips = shelf === 'mine' && mine.length ? `<div class="chips scroll" role="group" aria-label="How far along">
       <button type="button" class="chip small-chip" data-action="looks-status" data-key="all" aria-pressed="${f.status === 'all'}">All <span class="count">${mine.length}</span></button>
@@ -55,11 +71,12 @@ export function lookbookScreen() {
       <button type="button" data-action="looks-shelf" data-key="mine" aria-pressed="${shelf === 'mine'}">My looks <span class="count">${mine.length}</span></button>
       <button type="button" data-action="looks-shelf" data-key="ideas" aria-pressed="${shelf === 'ideas'}">Study ideas <span class="count">${ideas.length}</span></button></div>` : ''}
     ${shelf === 'ideas' ? '<p class="small muted">Suggested by ChatGPT or Claude in your studies. Open one and tap “I’ll try this” to move it to My looks.</p>' : statusChips}
+    ${filterBar}
     ${lookTags.length ? `<div class="chips scroll" role="group" aria-label="Vibes">${lookTags.map(({ tag, count }) => `<button type="button" class="chip small-chip vibe" data-action="looks-tag" data-key="${esc(tag)}" aria-pressed="${f.tag === tag}">${esc(tag)} <span class="count">${count}</span></button>`).join('')}</div>` : ''}
     ${shown.length ? `<div class="cards" data-testid="looks">${shown.map(o => {
       const r = lookReadiness(lookPieces(o, d()));
       return `<a class="card" href="#look-${esc(o.look_id)}" data-testid="look-card">${pictureHtml(o)}
-        <div class="card-text"><b class="card-name">${esc(o.name)}</b><span class="tiny muted">${esc(o.look_id)} · ${esc(shelf === 'ideas' ? fromStudy(o) : LOOK_STATUS[o.status])}</span></div>
+        <div class="card-text"><b class="card-name">${esc(o.name)}</b><span class="tiny muted">${esc(o.look_id)} · ${esc(shelf === 'ideas' ? fromStudy(o) : timesWorn.get(o.id) ? `worn ${timesWorn.get(o.id)}×` : LOOK_STATUS[o.status])}${o.variant_of ? ' · variation' : ''}</span></div>
         ${r.blockers.length ? `<div class="badges">${r.blockers.map(b => `<span class="pill">${esc(b)}</span>`).join('')}</div>` : ''}</a>`;
     }).join('')}</div>`
       : `<section class="panel empty"><h2>${pool.length ? 'Nothing here' : 'No looks yet'}</h2><p class="muted">${pool.length ? 'Try another filter.' : ideas.length ? 'Your own looks go here. Make one with “New look”, or move a study idea here with “I’ll try this”.' : 'Make one from pieces you own with “New look”. Ideas from studies get their own shelf.'}</p></section>`}`;
@@ -71,41 +88,110 @@ function fromStudy(o) {
   return st ? `from ${st.study_code}` : 'from a study';
 }
 actions['looks-shelf'] = el => { A.looks.shelf = el.dataset.key; A.looks.chosen = true; A.looks.status = 'all'; A.looks.tag = ''; render(); };
+actions['looks-pieces'] = () => openPicker({ title: 'Looks with these pieces', selected: A.looks.pieces || [], wishlist: true, done: ids => { A.looks.pieces = ids; closeSheet(); render(); } });
+actions['looks-piece-off'] = el => { A.looks.pieces = (A.looks.pieces || []).filter(id => id !== el.dataset.id); render(); };
+actions['looks-season'] = el => { A.looks.season = A.looks.season === el.dataset.key ? '' : el.dataset.key; render(); };
+actions['looks-occasion'] = el => { A.looks.occasion = A.looks.occasion === el.dataset.key ? '' : el.dataset.key; render(); };
+changes['looks-sort'] = el => { A.looks.sort = el.value; render(); };
 actions['looks-status'] = el => { A.looks.status = el.dataset.key; render(); };
 actions['looks-tag'] = el => { A.looks.tag = A.looks.tag === el.dataset.key ? '' : el.dataset.key; render(); };
 actions['looks-by-tag'] = el => { const o = d().outfits.find(x => x.look_id === location.hash.slice(6)); A.looks = { status: 'all', tag: el.dataset.tag, shelf: o && isStudyIdea(o) ? 'ideas' : 'mine' }; location.hash = '#looks'; };
 
 const SCORES = [['aesthetic', 'How it looks'], ['physical_fit', 'How it really fits']];
+/** Which photo of the look is showing, per look, while you're on it. */
+const shownPhoto = new Map();
+/** A short "different shoes" / "TE-04 instead of TE-01" for a variation. */
+function diffWords(added, removed) {
+  const g = id => d().garments.find(x => x.id === id);
+  const kind = id => ({ FW: 'shoes', TR: 'bottoms', DN: 'bottoms', CG: 'bottoms', SO: 'bottoms' }[g(id)?.category] || 'piece');
+  const name = id => g(id)?.name || 'a piece';
+  if (added.length === 1 && removed.length === 1) return kind(added[0]) === kind(removed[0]) && kind(added[0]) !== 'piece' ? `different ${kind(added[0])}` : `${name(added[0])} instead of ${name(removed[0])}`;
+  if (added.length) return `with ${name(added[0])} added`;
+  return `without ${name(removed[0])}`;
+}
+function variationNote(o) {
+  const base = o.variant_of && live().find(x => x.id === o.variant_of);
+  const kids = live().filter(x => x.variant_of === o.id);
+  if (!base && !kids.length) return '';
+  const core = lookCoreIds(o);
+  const vs = x => { const c = lookCoreIds(x); return diffWords(core.filter(id => !c.includes(id)), c.filter(id => !core.includes(id))); };
+  return `<div class="stack tight" data-testid="look-variations">${base ? `<p class="small">A variation of <a href="#look-${esc(base.look_id)}">${esc(base.look_id)} ${esc(base.name)}</a>: ${esc(vs(base))}.</p>` : ''}
+    ${kids.length ? `<p class="small">Variations: ${kids.map(k => `<a href="#look-${esc(k.look_id)}">${esc(k.look_id)}</a> (${esc(diffWords(lookCoreIds(k).filter(id => !core.includes(id)), core.filter(id => !lookCoreIds(k).includes(id))))})`).join(', ')}</p>` : ''}</div>`;
+}
+const lookCoreIds = o => coreOf(lookPieces(o, d()).filter(x => x.g).map(x => x.g.id), d());
+
+/** The look's photos: one at a time, swipe or arrows, tag dots on top. */
+function photoStage(o) {
+  const list = lookPhotos(o, d());
+  if (!list.length) return `${pictureHtml(o, true)}<div class="row wrap gap8">${pickPhotos({ type: 'outfit', label: 'Add a photo of this look', cls: 'btn small', testid: 'look-add-photo' }).replace('data-action="pick-photos"', `data-action="pick-photos" data-look="${o.id}"`)}</div>`;
+  let i = Math.min(shownPhoto.get(o.id) || 0, list.length - 1);
+  const p = list[i], tags = tagsOn(p.a.id, d());
+  const tagging = A.tagging?.lookId === o.id && A.tagging?.assetId === p.a.id;
+  const label = p.kind === 'render' ? 'Render' : p.worn_on ? `Worn ${fmtDate(p.worn_on)}` : 'Photo';
+  return `<div class="look-stage ${tagging ? 'tagging' : ''}" data-testid="look-stage">
+      <div class="ls-frame">
+        ${photoImg(p.a.object_key, `${o.name}: ${label}`, 'ls-img')}
+        <button type="button" class="ls-hit" data-action="${tagging ? 'look-tag-here' : 'look-view'}" data-id="${o.id}" data-asset="${p.a.id}" data-testid="ls-hit" aria-label="${tagging ? 'Tap where the piece is' : 'View the photo full screen'}"></button>
+        ${tags.map(t => { const g = d().garments.find(x => x.id === t.garment_id); return g ? `<button type="button" class="tag-dot" style="left:${t.x / 10}%;top:${t.y / 10}%" data-action="look-piece" data-g="${g.id}" data-asset="${p.a.id}" data-testid="tag-dot" aria-label="${esc(g.catalogue_id)} ${esc(g.name)}"><span class="tag-label">${esc(g.name)}</span></button>` : ''; }).join('')}
+      </div>
+      ${list.length > 1 ? `<button type="button" class="hero-arrow prev" data-action="look-photo-step" data-id="${o.id}" data-d="-1" aria-label="Previous photo">${svg('<path d="M15 5l-7 7 7 7"/>')}</button>
+        <button type="button" class="hero-arrow next" data-action="look-photo-step" data-id="${o.id}" data-d="1" aria-label="Next photo">${svg('<path d="M9 5l7 7-7 7"/>')}</button>` : ''}
+      <span class="hero-kind">${esc(label)}${o.cover_asset_id === p.a.id ? ' · Cover' : ''}</span>${list.length > 1 ? `<span class="hero-count" data-testid="look-photo-count">${i + 1} / ${list.length}</span>` : ''}
+    </div>
+    ${tagging ? `<div class="notice row between gap8" data-testid="tagging-bar"><span class="small"><b>Tap where a piece is</b> on the photo, then choose it.</span><button type="button" class="btn small primary" data-action="look-tag-done">Done</button></div>`
+      : `<div class="row wrap gap8 look-photo-actions">
+      <button type="button" class="btn small" data-action="look-tag-start" data-id="${o.id}" data-asset="${p.a.id}" data-testid="look-tag-start">${svg('<path d="M4 4h7l9 9-7 7-9-9z"/><circle cx="8.5" cy="8.5" r="1.5"/>')}${tags.length ? 'Tag more pieces' : 'Tag pieces'}</button>
+      ${o.cover_asset_id === p.a.id ? '' : `<button type="button" class="btn small" data-action="look-cover" data-id="${o.id}" data-asset="${p.a.id}" data-testid="look-cover">Use as cover</button>`}
+      ${pickPhotos({ type: 'outfit', label: 'Add a photo', cls: 'btn small', testid: 'look-add-photo' }).replace('data-action="pick-photos"', `data-action="pick-photos" data-look="${o.id}"`)}</div>`}`;
+}
+
+/** One row per piece; tapping it opens the piece beside the look. */
+function pieceRows(pieces, u) {
+  return pieces.map(x => {
+    const m = x.g && mainPhoto(x.g.id, d().garment_assets, d().assets);
+    const how = howWorn(x.item, mm => fmtLength(mm, u));
+    return `<li class="look-piece">${x.g ? `<button type="button" class="lp-pic tone-${esc(groupOf(x.g.category))}" data-action="look-piece" data-g="${x.g.id}" aria-label="${esc(x.g.catalogue_id)} ${esc(x.g.name)}">${m ? photoImg(m.thumb_key, '') : svg(SHAPE[groupOf(x.g.category)])}</button>` : '<span class="lp-pic tone-acc"></span>'}
+      ${x.g ? `<button type="button" class="lp-text stack tight grow" data-action="look-piece" data-g="${x.g.id}">` : '<div class="stack tight grow">'}<span class="tiny muted">${esc(ROLE_NAMES[x.item.role] || x.item.role)}</span>
+        <span>${x.g ? `<b class="lp-name">${esc(x.g.name)}</b> <span class="tiny muted">${esc(x.g.catalogue_id)}</span>` : `<b>${esc(x.item.aspirational)}</b>`} ${STATE_PILL[x.state]}</span>
+        ${how ? `<span class="tiny">${esc(how)}</span>` : ''}${x.g ? '</button>' : '</div>'}</li>`;
+  }).join('');
+}
+
 export function lookScreen(lookId) {
   const o = live().find(x => x.look_id === lookId);
   if (!o) return `<section class="panel empty"><h2>${esc(lookId)} isn’t in your lookbook</h2><a class="btn" href="#looks">Back to the lookbook</a></section>`;
   const pieces = lookPieces(o, d()), r = lookReadiness(pieces), u = unit();
+  const core = pieces.filter(x => !x.g || !isExtra(x.g)), extras = pieces.filter(x => x.g && isExtra(x.g));
   const wears = d().wear_events.filter(e => e.outfit_id === o.id && !e.deleted).sort((a, b) => (b.worn_on > a.worn_on ? 1 : -1));
   const ev = d().evaluations.find(e => e.outfit_id === o.id && !e.deleted) || {};
   const wornToday = wears.some(e => e.worn_on === today());
+  const extrasWorn = (() => { // Extras worn on its days that aren't in the look itself.
+    const inLook = new Set(extras.map(x => x.g.id)), byDay = new Map();
+    for (const w of wears) for (const x of d().wear_event_garments.filter(y => y.wear_event_id === w.id && !y.deleted)) { const g = d().garments.find(z => z.id === x.garment_id); if (g && isExtra(g) && !inLook.has(g.id)) byDay.set(g.id, g); }
+    return [...byDay.values()];
+  })();
   return `<header class="topbar"><a class="icon-btn" href="#looks" aria-label="Back to the lookbook">${svg(ICON.back)}</a>
       <span class="grow label">${esc(o.look_id)} · ${esc(LOOK_STATUS[o.status])}</span>
-      <button type="button" class="btn small" data-action="edit-look" data-id="${o.id}">Edit</button></header>
-    ${pictureHtml(o, true)}
+      <button type="button" class="btn small" data-action="edit-look" data-id="${o.id}" data-testid="edit-look">Edit</button></header>
+    ${photoStage(o)}
     <div class="stack tight"><h1 class="detail-title">${esc(o.name)}</h1>
-      ${o.occasion ? `<p class="small muted">${esc(o.occasion)}</p>` : ''}
+      ${o.occasion || o.season ? `<p class="small muted">${esc([o.occasion, o.season].filter(Boolean).join(' · '))}</p>` : ''}
       ${(o.tags || []).length ? `<div class="row wrap gap6">${o.tags.map(t => `<button type="button" class="chip small-chip vibe" data-action="looks-by-tag" data-tag="${esc(t)}">${esc(t)}</button>`).join('')}</div>` : ''}
-      <p class="small" data-testid="look-wears">${wears.length ? `Worn ${wears.length} time${wears.length === 1 ? '' : 's'} · last ${esc(fmtDate(wears[0].worn_on))}` : 'Not worn yet.'}</p></div>
+      ${variationNote(o)}</div>
     ${isStudyIdea(o) ? `<div class="notice note-row" data-testid="idea-banner"><span>An idea ${esc(fromStudy(o))}. It isn’t in My looks until you choose it.</span><button type="button" class="btn small" data-action="look-adopt" data-id="${o.id}">I’ll try this</button></div>` : ''}
     <div class="row wrap gap8">
       ${r.wearable ? `<button type="button" class="btn primary" data-action="look-worn" data-id="${o.id}" ${wornToday ? 'disabled' : ''}>${wornToday ? 'Logged as worn today' : 'I’m wearing this today'}</button>` : `<p class="small nudge">Can’t wear it as is yet: ${esc(r.blockers.join(', '))}.</p>`}
+      <button type="button" class="btn" data-action="look-variation" data-id="${o.id}" data-testid="look-variation">Make a variation</button>
       <button type="button" class="btn" data-action="study-from-outfit" data-id="${o.id}">Study this look</button>
     </div>
     <section class="stack" aria-labelledby="lp"><h2 id="lp">Pieces</h2>
-      <ol class="look-pieces" data-testid="look-pieces">${pieces.map(x => {
-        const m = x.g && mainPhoto(x.g.id, d().garment_assets, d().assets);
-        const how = howWorn(x.item, mm => fmtLength(mm, u));
-        return `<li class="look-piece">${x.g ? `<a class="lp-pic tone-${esc(groupOf(x.g.category))}" href="#g-${esc(x.g.catalogue_id)}" aria-label="${esc(x.g.catalogue_id)} ${esc(x.g.name)}">${m ? photoImg(m.thumb_key, '') : svg(SHAPE[groupOf(x.g.category)])}</a>` : '<span class="lp-pic tone-acc"></span>'}
-          <div class="stack tight grow"><span class="tiny muted">${esc(ROLE_NAMES[x.item.role] || x.item.role)}</span>
-            <span>${x.g ? `<a href="#g-${esc(x.g.catalogue_id)}"><b>${esc(x.g.catalogue_id)}</b></a> ${esc(x.g.name)}` : `<b>${esc(x.item.aspirational)}</b>`} ${STATE_PILL[x.state]}</span>
-            ${how ? `<span class="tiny">${esc(how)}</span>` : ''}</div></li>`;
-      }).join('')}</ol>
+      <ol class="look-pieces" data-testid="look-pieces">${pieceRows(core, u)}</ol>
+      ${extras.length ? `<h3 class="flabel">Extras <span class="tiny muted">jewellery, hats, bags, belts: swap them and it’s still this look</span></h3><ol class="look-pieces" data-testid="look-extras">${pieceRows(extras, u)}</ol>` : ''}
+      ${extrasWorn.length ? `<p class="tiny muted">Also worn with it: ${extrasWorn.map(g => `<button type="button" class="linkish tiny" data-action="look-piece" data-g="${g.id}">${esc(g.name)}</button>`).join(', ')}</p>` : ''}
       ${pieces.some(x => Number.isInteger(x.item?.simulated_length_mm)) ? '<p class="tiny muted">A length marked “planned, not real yet” is how a study pictured it, not a measurement.</p>' : ''}
+    </section>
+    <section class="stack" aria-labelledby="lw"><h2 id="lw">Worn${wears.length ? ` <span class="count" data-testid="look-wears">${wears.length} time${wears.length === 1 ? '' : 's'}</span>` : ''}</h2>
+      ${wears.length ? `<div class="panel list">${wears.slice(0, 12).map(w => { const a = w.asset_id && d().assets.find(x => x.id === w.asset_id && x.ingestion_state === 'ready' && !x.deleted); return `<div class="tap worn-row"><span class="grow small">${esc(fmtDate(w.worn_on))}${w.note ? ` <span class="tiny muted">· ${esc(w.note)}</span>` : ''}</span>${a ? `<button type="button" class="worn-thumb" data-action="look-view" data-id="${o.id}" data-asset="${a.id}" aria-label="Photo from ${esc(fmtDate(w.worn_on))}">${photoImg(a.thumb_key, '')}</button>` : ''}</div>`; }).join('')}</div>${wears.length > 12 ? `<p class="tiny muted">And ${wears.length - 12} earlier.</p>` : ''}` : '<p class="small muted">Not worn yet.</p>'}
     </section>
     <section class="panel pad stack" aria-labelledby="ls"><h2 id="ls">Your scores</h2>
       <div class="scores two">${SCORES.map(([k, label]) => `<label class="f"><span>${label}</span><select id="lsc-${k}" data-change="look-score" data-id="${o.id}" data-k="${k}"><option value="">–</option>${Array.from({ length: 10 }, (_, i) => `<option value="${i + 1}" ${ev[k] === i + 1 ? 'selected' : ''}>${i + 1}</option>`).join('')}</select></label>`).join('')}</div>
@@ -114,6 +200,85 @@ export function lookScreen(lookId) {
     ${studiesOf(o)}
     ${o.notes ? `<p class="small">${esc(o.notes)}</p>` : ''}`;
 }
+
+/* ---------- The look's photos ---------- */
+actions['look-photo-step'] = el => {
+  const o = live().find(x => x.id === el.dataset.id), n = lookPhotos(o, d()).length;
+  shownPhoto.set(o.id, (((shownPhoto.get(o.id) || 0) + Number(el.dataset.d)) % n + n) % n);
+  A.tagging = null;
+  render();
+};
+actions['look-view'] = el => {
+  const o = live().find(x => x.id === el.dataset.id), list = lookPhotos(o, d()).map(p => p.a);
+  openLightbox(list, Math.max(0, list.findIndex(a => a.id === el.dataset.asset)), { details: openPhoto, title: o.look_id });
+};
+actions['look-cover'] = el => {
+  const o = live().find(x => x.id === el.dataset.id), before = o.cover_asset_id || null;
+  send(A.repo.apply({ update: [{ table: 'outfits', id: o.id, revision: o.revision, fields: { cover_asset_id: el.dataset.asset } }] }));
+  shownPhoto.set(o.id, 0);
+  toast('This photo is the cover now', () => { const now = live().find(x => x.id === o.id); send(A.repo.apply({ update: [{ table: 'outfits', id: now.id, revision: now.revision, fields: { cover_asset_id: before } }] })); });
+};
+
+/* ---------- Tags: tap where a piece is, choose it ---------- */
+actions['look-tag-start'] = el => { A.tagging = { lookId: el.dataset.id, assetId: el.dataset.asset }; render(); };
+actions['look-tag-done'] = () => { A.tagging = null; render(); };
+actions['look-tag-here'] = (el, ev) => {
+  const box = el.parentElement.querySelector('.ls-img')?.getBoundingClientRect() || el.getBoundingClientRect();
+  const e = ev || window.event;
+  if (!e || e.clientX == null) return;
+  const [x, y] = tagPoint((e.clientX - box.left) / box.width, (e.clientY - box.top) / box.height);
+  const o = live().find(z => z.id === el.dataset.id), assetId = el.dataset.asset;
+  const onPhoto = new Set(tagsOn(assetId, d()).map(t => t.garment_id));
+  const first = lookPieces(o, d()).filter(p => p.g && !onPhoto.has(p.g.id)).map(p => p.g.id);
+  openPicker({ title: 'Which piece is here?', multi: false, wishlist: true, quick: first.length ? 'pinned' : '', selected: [], exclude: [...onPhoto], pinned: first, pinnedLabel: 'In this look',
+    done: ids => { if (ids[0]) placeTag(assetId, ids[0], x, y); } });
+};
+function placeTag(assetId, garmentId, x, y) {
+  const old = d().garment_assets.find(l => l.asset_id === assetId && l.garment_id === garmentId);
+  const w = old ? { update: [{ table: 'garment_assets', id: old.id, revision: old.revision, fields: { tag_x: x, tag_y: y, deleted: false } }] }
+    : { insert: { garment_assets: [{ id: uuid(), garment_id: garmentId, asset_id: assetId, tag_x: x, tag_y: y, confirmed: true }] } };
+  send(A.repo.apply(w).then(() => render()));
+}
+
+/* ---------- One piece, beside the look ---------- */
+actions['look-piece'] = el => {
+  if (A.tagging) return;
+  openChild({ kind: 'look-piece' }, drawPiecePanel, { g: el.dataset.g, asset: el.dataset.asset || null, look: A.route?.id || '' });
+};
+function drawPiecePanel() {
+  const f = A.form, g = d().garments.find(x => x.id === f.g);
+  if (!g) { closeSheet(); return; }
+  const m = mainPhoto(g.id, d().garment_assets, d().assets), u = unit();
+  const rd = readings(d().measurements, g.id);
+  const rows = Object.entries(rd).map(([dim, r]) => [dim, r.physical || r.listed]).filter(([, x]) => x).slice(0, 5);
+  const tag = f.asset && tagsOn(f.asset, d()).find(t => t.garment_id === g.id);
+  const inLooks = looksWith(d(), [g.id]);
+  openSheet(`<div class="sheet">${sheetHead(g.catalogue_id)}
+    <div class="sheet-body stack" data-testid="piece-panel">
+      <div class="pp-pic tone-${esc(groupOf(g.category))}">${m ? photoImg(m.object_key, g.name) : svg(SHAPE[groupOf(g.category)])}</div>
+      <div class="stack tight"><h2>${esc(g.name)}</h2><span class="small muted">${esc([g.brand, g.size_label, g.colour].filter(Boolean).join(' · '))}</span></div>
+      ${rows.length ? `<dl class="facts">${rows.map(([dim, x]) => `<div><dt>${esc(DIMENSIONS[dim] || dim)}</dt><dd>${esc(fmtLength(x.value_mm, u))} <span class="tiny muted">${x.evidence === 'listed' ? 'listed' : 'mine'}</span></dd></div>`).join('')}</dl>` : '<p class="small muted">No measurements yet.</p>'}
+      <div class="row wrap gap8"><a class="btn primary" href="#g-${esc(g.catalogue_id)}" data-testid="pp-open">Open the piece</a>
+        ${inLooks?.size > 1 ? `<button type="button" class="btn" data-action="looks-with-piece" data-g="${g.id}">In ${inLooks.size} looks</button>` : ''}</div>
+      ${tag ? `<button type="button" class="btn small" data-action="look-untag" data-link="${tag.link.id}" data-testid="pp-untag">Take its tag off this photo</button>` : ''}
+    </div></div>`);
+  showPhotos(document.getElementById('dlg'));
+}
+registerSheet('look-piece', drawPiecePanel);
+actions['look-untag'] = el => {
+  const l = d().garment_assets.find(x => x.id === el.dataset.link);
+  const back = { tag_x: l.tag_x, tag_y: l.tag_y };
+  send(A.repo.apply({ update: [{ table: 'garment_assets', id: l.id, revision: l.revision, fields: { tag_x: null, tag_y: null } }] }).then(() => render()));
+  closeSheet();
+  toast('Tag taken off', () => { const now = d().garment_assets.find(x => x.id === l.id); send(A.repo.apply({ update: [{ table: 'garment_assets', id: now.id, revision: now.revision, fields: back }] }).then(() => render())); });
+};
+actions['looks-with-piece'] = el => { closeSheet(); A.looks = { status: 'all', tag: '', shelf: 'mine', chosen: true, pieces: [el.dataset.g] }; location.hash = '#looks'; };
+
+/* ---------- Variations ---------- */
+actions['look-variation'] = el => {
+  const o = live().find(x => x.id === el.dataset.id);
+  openLookForm(null, { pieces: lookPieces(o, d()).filter(x => x.g).map(x => x.g), name: `${o.name}, variation`, variantOf: o.id });
+};
 
 /** The studies made from this look, newest first, with whether a reply came back. */
 function studiesOf(o) {
@@ -154,10 +319,10 @@ actions['new-look'] = () => openLookForm(null);
 actions['edit-look'] = el => openLookForm(d().outfits.find(o => o.id === el.dataset.id));
 
 /** Opens the builder for a look (or a new one). then: 'study' opens a study of it after saving. */
-export function openLookForm(o, { pieces = [], then = null, name = '' } = {}) {
+export function openLookForm(o, { pieces = [], then = null, name = '', variantOf = null } = {}) {
   const items = o ? lookPieces(o, d()).map(x => ({ itemId: x.item.id, garment: x.g, aspirational: x.item.aspirational, role: x.item.role, styling: x.item.styling || '' }))
     : pieces.map(g => ({ garment: g, role: roleFor(g.catalogue_id), styling: '' }));
-  openChild({ kind: 'look-form' }, drawLookForm, { o, name: o?.name || name, occasion: o?.occasion || '', status: o?.status || 'concept', items, then, tags: (o?.tags || []).join(', ') });
+  openChild({ kind: 'look-form' }, drawLookForm, { o, name: o?.name || name, occasion: o?.occasion || '', season: o?.season || '', notes: o?.notes || '', status: o?.status || 'concept', items, then, tags: (o?.tags || []).join(', '), variantOf: o ? o.variant_of || null : variantOf });
 }
 registerSheet('look-form', () => drawLookForm());
 
@@ -189,6 +354,10 @@ function drawLookForm() {
       <label class="f"><span>Vibes <span class="optional">(optional, separated by commas)</span></span><input id="lookTags" maxlength="400" value="${esc(f.tags)}" data-input="look-field" data-field="tags" placeholder="rockstar, quiet tailoring" autocomplete="off"></label>
       ${(() => { const have = cleanTags(f.tags), used = allTags(d()).map(x => x.tag).filter(t => !have.includes(t)).slice(0, 12); return used.length ? `<div class="chips scroll">${used.map(t => `<button type="button" class="chip small-chip" data-action="look-tag" data-tag="${esc(t)}">+ ${esc(t)}</button>`).join('')}</div>` : ''; })()}
       <label class="f"><span>Occasion (optional)</span><input id="lookOccasion" maxlength="60" value="${esc(f.occasion)}" data-input="look-field" data-field="occasion" placeholder="Office, dinner"></label>
+      <div class="grid2"><label class="f"><span>Season (optional)</span><input id="lookSeason" maxlength="20" value="${esc(f.season)}" data-input="look-field" data-field="season" placeholder="Summer, 26FW"></label></div>
+      <label class="f"><span>Notes (optional)</span><textarea id="lookNotes" rows="2" maxlength="2000" data-input="look-field" data-field="notes" placeholder="Why it works, what to change">${esc(f.notes)}</textarea></label>
+      ${sameNote(f)}
+      ${f.o ? `<button type="button" class="btn danger" data-action="look-delete" data-id="${f.o.id}" data-testid="look-delete">Delete ${esc(f.o.look_id)}</button>` : ''}
       ${missing.length && f.items.length ? `<p class="tiny muted">No ${esc(missing.join(' or '))} yet. Fine for an idea; a study will ask for it.</p>` : ''}
     </div>
     <div class="sheet-foot"><p class="why tiny">${esc(problem)}</p>
@@ -196,6 +365,18 @@ function drawLookForm() {
       <button type="button" class="btn primary grow" data-action="look-save" ${problem ? 'disabled' : ''}>${esc(saveLabel)}</button></div></div>
   </div>`);
   showPhotos(document.getElementById('dlg'));
+}
+/** The same clothes and shoes as another look: say so. One piece away: it'll be saved as a variation. */
+function lookMatch(f) {
+  const ids = f.items.filter(it => it.garment).map(it => it.garment.id);
+  return matchLooks(d(), ids, { exclude: f.o?.id || null });
+}
+function sameNote(f) {
+  const m = lookMatch(f);
+  if (m.same.length) return `<div class="notice" data-testid="look-same"><span class="small">Same clothes and shoes as <a href="#look-${esc(m.same[0].look_id)}">${esc(m.same[0].look_id)} ${esc(m.same[0].name)}</a>. Different extras still make it that look; you could add a photo or a day worn there instead.</span></div>`;
+  const base = f.variantOf ? live().find(x => x.id === f.variantOf) : m.close[0]?.o;
+  if (base && !f.o?.variant_of) return `<p class="tiny muted" data-testid="look-close">Saved as a variation of ${esc(base.look_id)} ${esc(base.name)}.</p>`;
+  return '';
 }
 const keepFocus = id => { const b = document.getElementById(id); if (b) { b.focus(); b.setSelectionRange?.(b.value.length, b.value.length); } };
 inputs['look-field'] = el => {
@@ -233,13 +414,17 @@ async function saveLook() {
     const w = newLookWrites({ id, look_id, name: f.name, occasion: f.occasion, status: f.status, pieces: pieces.map(p => (p.garment ? { garment: p.garment, role: p.role } : { aspirational: p.aspirational, role: p.role })), uid: uuid });
     if (w.error) { failed(w.error); return null; }
     w.insert.outfits[0].tags = cleanTags(f.tags);
+    w.insert.outfits[0].season = f.season.trim().slice(0, 20) || null;
+    w.insert.outfits[0].notes = f.notes.trim().slice(0, 2000) || null;
+    const m = lookMatch(f), base = f.variantOf || (!m.same.length && m.close[0]?.o.id) || null;
+    if (base) w.insert.outfits[0].variant_of = base;
     w.insert.outfit_items.forEach((row, i) => { row.styling = pieces[i].styling.trim().slice(0, 60) || null; row.layer_order = pieces[i].layer; });
     await A.repo.apply(w);
     return d().outfits.find(o => o.id === id);
   }
   const o = f.o, existing = d().outfit_items.filter(i => i.outfit_id === o.id && !i.deleted);
   const update = [], insert = [];
-  const fields = { name: f.name.trim().slice(0, 80), occasion: f.occasion.trim().slice(0, 60) || null, status: f.status, tags: cleanTags(f.tags) };
+  const fields = { name: f.name.trim().slice(0, 80), occasion: f.occasion.trim().slice(0, 60) || null, season: f.season.trim().slice(0, 20) || null, notes: f.notes.trim().slice(0, 2000) || null, status: f.status, tags: cleanTags(f.tags) };
   if (Object.entries(fields).some(([k, v]) => (k === 'tags' ? !sameTags(o.tags, v) : (o[k] ?? null) !== v))) update.push({ table: 'outfits', id: o.id, revision: o.revision, fields });
   for (const p of pieces) {
     const row = { role: p.role, layer_order: p.layer, styling: p.styling.trim().slice(0, 60) || null };
@@ -261,5 +446,12 @@ async function save(flag) {
   if (study) setTimeout(() => openStudyOfLook(o.id), 0);
   else toast(isNew ? `Added ${o.look_id}` : 'Saved');
 }
+actions['look-delete'] = el => {
+  const o = d().outfits.find(x => x.id === el.dataset.id);
+  closeSheet();
+  send(A.repo.apply({ update: [{ table: 'outfits', id: o.id, revision: o.revision, fields: { deleted: true } }] }));
+  location.hash = '#looks';
+  toast(`Deleted ${o.look_id}`, () => { const now = d().outfits.find(x => x.id === o.id); send(A.repo.apply({ update: [{ table: 'outfits', id: now.id, revision: now.revision, fields: { deleted: false } }] })); location.hash = `#look-${o.look_id}`; });
+};
 actions['look-save'] = () => save(false);
 actions['look-save-study'] = () => save(true);

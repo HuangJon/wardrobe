@@ -28,7 +28,7 @@ export const pickPhotos = ({ garmentId = '', assetId = '', multiple = true, labe
   `<button type="button" class="${cls}" data-action="pick-photos" data-garment="${esc(garmentId)}" data-asset="${esc(assetId)}" data-view="${esc(view)}" data-type="${esc(type)}" data-byname="${byName ? 1 : 0}" data-multiple="${multiple ? 1 : 0}"${testid ? ` data-testid="${esc(testid)}"` : ''}>${svg(icon)}<span>${esc(label)}</span></button>`;
 actions['pick-photos'] = el => {
   const input = document.getElementById('photoInput');
-  A.pick = { garmentId: el.dataset.garment || null, assetId: el.dataset.asset || null, view: el.dataset.view || null, type: PHOTO_TYPES[el.dataset.type] ? el.dataset.type : null, byName: el.dataset.byname === '1' };
+  A.pick = { garmentId: el.dataset.garment || null, assetId: el.dataset.asset || null, view: el.dataset.view || null, type: PHOTO_TYPES[el.dataset.type] ? el.dataset.type : null, look: el.dataset.look || null, byName: el.dataset.byname === '1' };
   input.multiple = el.dataset.multiple === '1';
   input.value = '';
   input.click();
@@ -39,13 +39,15 @@ changes['photos-picked'] = async el => {
   const files = [...(el.files || [])];
   el.value = '';
   if (!files.length || !A.pick) return;
-  const { garmentId, assetId, view: wantView, type: wantType, byName } = A.pick;
+  const { garmentId, assetId, view: wantView, type: wantType, look: lookId, byName } = A.pick;
   A.pick = null;
   if (storageLevel(storageUsed(A.repo.data.assets)) === 'full') { failed('Photo storage is nearly full (900 MB). Archive older photos in Settings before adding more.'); return; }
   if (A.sheet?.kind === 'add-menu' || A.sheet?.kind === 'photo') closeSheet();
   const target = assetId ? A.repo.data.assets.find(a => a.id === assetId) : null;
   // Open on top first, so the popup underneath (a study, say) keeps its own state for Back.
-  openChild({ kind: 'add-photos' }, drawAdd, { busy: true, items: [], garmentId, assetId, problems: [], byName, kind: 'mine' });
+  openChild({ kind: 'add-photos' }, drawAdd, { busy: true, items: [], garmentId, assetId, lookId, problems: [], byName, kind: 'mine' });
+  // A photo added to a look starts out showing that look's pieces.
+  const lookIds = lookId ? A.repo.data.outfit_items.filter(i => i.outfit_id === lookId && !i.deleted && i.garment_id).map(i => i.garment_id) : [];
   for (const file of files) {
     try {
       const prep = await preparePhoto(file);
@@ -55,7 +57,7 @@ changes['photos-picked'] = async el => {
       if (byName) { A.form.items.push(fromName(file.name, prep, dup)); continue; }
       A.form.items.push({
         prep, dup, type, view: wantView && !A.form.items.length ? wantView : type === 'outfit' ? '' : A.form.items.length ? 'detail' : (type === 'fit' ? 'fit' : 'front'), captured_on: prep.capturedOn || '',
-        shows: target ? liveLinks().filter(l => l.asset_id === target.id).map(l => l.garment_id) : garmentId ? [garmentId] : [],
+        shows: target ? liveLinks().filter(l => l.asset_id === target.id).map(l => l.garment_id) : garmentId ? [garmentId] : [...lookIds],
       });
     } catch (e) { A.form.problems.push(`${file.name}: ${e.reason || 'couldn’t be read.'}`); }
   }
@@ -90,6 +92,7 @@ function addProblems() {
 }
 function addLabel() {
   const f = A.form, n = f.items.length;
+  if (f.lookId) { const o = A.repo.data.outfits.find(x => x.id === f.lookId); if (o) return `Add ${n === 1 ? 'photo' : `${n} photos`} to ${o.look_id}`; }
   if (f.assetId) return `Add the file for ${A.repo.data.assets.find(a => a.id === f.assetId)?.ref_id || 'this reference'}`;
   const g = f.garmentId && gById(f.garmentId);
   const word = n === 1 ? 'photo' : `${n} photos`;
@@ -176,7 +179,8 @@ actions['np-save'] = async () => {
     try {
       if (it.dup) {
         const w = linkWrites(it.dup.id, it.shows, it.view || null);
-        if (w.insert.length || w.update.length) await A.repo.apply({ insert: { garment_assets: w.insert }, update: w.update });
+        const toLook = f.lookId && !A.repo.data.asset_links.some(l => l.asset_id === it.dup.id && l.outfit_id === f.lookId && !l.deleted) ? [{ id: uuid(), asset_id: it.dup.id, outfit_id: f.lookId }] : [];
+        if (w.insert.length || w.update.length || toLook.length) await A.repo.apply({ insert: { garment_assets: w.insert, asset_links: toLook }, update: w.update });
         if (OF_ME.includes(it.dup.type)) it.shows.forEach(id => ofMe.add(id));
         done += 1;
         continue;
@@ -193,7 +197,7 @@ actions['np-save'] = async () => {
       if (existing) await A.repo.apply({ update: [{ table: 'assets', id, revision: existing.revision, fields: facts }] });
       else {
         const w = linkWrites(id, it.shows, it.view || null);
-        await A.repo.apply({ insert: { assets: [{ id, ref_id: nextRefId(A.repo.data.assets), type: it.type, source: PRODUCT(it.type) ? 'Product photo' : 'My photo', ...facts }], garment_assets: w.insert } });
+        await A.repo.apply({ insert: { assets: [{ id, ref_id: nextRefId(A.repo.data.assets), type: it.type, source: PRODUCT(it.type) ? 'Product photo' : 'My photo', ...facts }], garment_assets: w.insert, asset_links: f.lookId ? [{ id: uuid(), asset_id: id, outfit_id: f.lookId }] : [] } });
       }
       toast(`Uploading ${done + broke + 1} of ${items.length}…`);
       await A.repo.uploadImage(keys.object_key, it.prep.view.blob);

@@ -313,3 +313,23 @@ html.lightbox-open, html.lightbox-open body { overflow:hidden }
 
 /* A job running in the background (the backup) */
 .job-pill { position:fixed; left:50%; transform:translateX(-50%); bottom:calc(84px + env(safe-area-inset-bottom,0px)); z-index:55; background:var(--ink); color:var(--ground); font-size:.8rem; padding:8px 14px; border-radius:99px; box-shadow:0 4px 16px rgba(0,0,0,.18); pointer-events:none; white-space:nowrap }
+
+/* A look's photo, with tags */
+.look-stage { position:relative; border-radius:14px; overflow:hidden; background:var(--sunken); display:grid; place-items:center; min-height:240px; max-height:72vh }
+.ls-frame { position:relative; display:inline-block; max-width:100%; line-height:0 }
+.ls-img { display:block; max-width:100%; max-height:72vh; width:auto; height:auto; object-fit:contain }
+.ls-hit { position:absolute; inset:0; border:0; background:transparent; cursor:zoom-in; padding:0 }
+.look-stage.tagging .ls-hit { cursor:crosshair; box-shadow:inset 0 0 0 3px var(--accent) }
+.tag-dot { position:absolute; width:26px; height:26px; margin:-13px 0 0 -13px; border-radius:50%; border:2px solid #fff; background:rgba(0,0,0,.55); box-shadow:0 1px 4px rgba(0,0,0,.4); padding:0; cursor:pointer; z-index:2 }
+.tag-dot::after { content:''; position:absolute; inset:7px; border-radius:50%; background:#fff }
+.tag-label { position:absolute; left:50%; top:calc(100% + 6px); transform:translateX(-50%); white-space:nowrap; max-width:46vw; overflow:hidden; text-overflow:ellipsis; font-size:.72rem; line-height:1.2; padding:3px 8px; border-radius:99px; background:rgba(0,0,0,.72); color:#fff; pointer-events:none }
+.look-photo-actions { margin-top:-4px }
+.pp-pic { position:relative; aspect-ratio:4/5; max-height:52vh; border-radius:14px; overflow:hidden; display:grid; place-items:center; background:var(--sunken) }
+.pp-pic img { position:absolute; inset:0; width:100%; height:100%; object-fit:contain } .pp-pic svg { width:40%; height:40%; fill:none; stroke-width:1 }
+.lp-text { font:inherit; text-align:left; padding:0; color:inherit; background:none; border:0; cursor:pointer; min-height:44px; align-content:start }
+.lp-text .lp-name { text-decoration:underline; text-underline-offset:3px; text-decoration-thickness:1px }
+button.lp-pic { border:0; padding:0; cursor:pointer }
+.worn-row { display:flex; align-items:center; gap:10px; min-height:52px }
+.worn-thumb { flex:none; width:40px; height:50px; border-radius:8px; overflow:hidden; border:0; padding:0; background:var(--sunken); position:relative; cursor:zoom-in }
+.worn-thumb img { position:absolute; inset:0; width:100%; height:100%; object-fit:cover }
+.photo-filter.inline select { min-height:36px }
