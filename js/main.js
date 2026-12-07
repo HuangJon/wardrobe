@@ -1,6 +1,6 @@
 /** Starts the app: picks the backend, follows the link, keeps data fresh and draws the screens. */
 import { A, actions, inputs, changes, setRender } from './ui/state.js';
-import { esc, svg, ICON, closeSheet, sheetBack, refreshOpenSheet, redrawKeeping } from './ui/dom.js';
+import { esc, svg, ICON, closeSheet, sheetBack, canDismissDraft, hasUnsavedDraft, refreshOpenSheet, redrawKeeping } from './ui/dom.js';
 import { closetScreen } from './ui/closet.js';
 import { itemScreen } from './ui/item.js';
 import { settingsScreen } from './ui/settings.js';
@@ -37,7 +37,13 @@ function readRoute() {
     : location.hash === '#looks' ? { name: 'looks' }
     : location.hash === '#settings' ? { name: 'settings' } : location.hash === '#studio' ? { name: 'studio' } : { name: 'closet' };
 }
-addEventListener('hashchange', () => { closeSheet(); readRoute(); render(); scrollTo(0, 0); });
+addEventListener('hashchange', e => {
+  if (!canDismissDraft(true)) {
+    if (e.oldURL) history.pushState(history.state, '', e.oldURL);
+    return;
+  }
+  closeSheet(); readRoute(); render(); scrollTo(0, 0);
+});
 readRoute();
 
 /* ---------- Drawing ---------- */
@@ -126,9 +132,9 @@ function showOffline() {
 }
 
 /* ---------- Events ---------- */
-actions.reload = () => location.reload();
-actions['sheet-back'] = () => sheetBack();
-actions['close-sheet'] = () => closeSheet();
+actions.reload = () => { if (canDismissDraft(true)) { closeSheet(); location.reload(); } };
+actions['sheet-back'] = () => { if (canDismissDraft(false)) sheetBack(); };
+actions['close-sheet'] = () => { if (canDismissDraft(true)) closeSheet(); };
 actions['add-garment'] = () => openAddMenu();
 actions['add-garment-form'] = () => { closeSheet(); openGarmentForm(); };
 // The header's Save (shown while typing on a phone) presses the footer's button.
@@ -147,7 +153,11 @@ document.addEventListener('click', e => {
 document.addEventListener('input', e => { const el = e.target.closest('[data-input]'); if (el) inputs[el.dataset.input]?.(el, e); });
 document.addEventListener('change', e => { const el = e.target.closest('[data-change]'); if (el) changes[el.dataset.change]?.(el, e); });
 const dlg = document.getElementById('dlg');
-dlg.addEventListener('click', e => { if (e.target === dlg) closeSheet(); });
+dlg.addEventListener('click', e => { if (e.target === dlg && canDismissDraft(true)) closeSheet(); });
+dlg.addEventListener('cancel', e => { if (!canDismissDraft(true)) e.preventDefault(); });
+addEventListener('beforeunload', e => {
+  if (hasUnsavedDraft()) { e.preventDefault(); e.returnValue = ''; }
+});
 dlg.addEventListener('close', () => { if (dlg.open) return; A.sheet = null; A.form = null; A.sheetStack = []; });
 /** On a phone, tapping away from a box closes the keyboard, which brings the save button back. */
 document.addEventListener('pointerdown', ev => {
