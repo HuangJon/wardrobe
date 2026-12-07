@@ -1,6 +1,6 @@
 /** Adding or changing one measurement. The way it was measured is required, and remembered per dimension. */
 import { A, actions, inputs, changes } from './state.js';
-import { esc, openSheet, openChild, sheetHead, finishSheet, toast, failed, send, today } from './dom.js';
+import { esc, openSheet, openChild, registerSheet, sheetHead, finishSheet, toast, failed, send, today } from './dom.js';
 import { DIMENSIONS, METHODS, EVIDENCE, CONFIGS, methodsFor, dimsFor, keyDimsFor, readings, measurementProblems } from '../core/measure.js';
 import { toMm } from '../core/units.js';
 import { unit, lastMethod, rememberMethod } from './prefs.js';
@@ -46,7 +46,7 @@ function updateFoot() {
   if (body) body.inert = Boolean(A.form.saving);
   btn.textContent = A.form.saving ? 'Saving…' : label();
   btn.disabled = Boolean(A.form.saving) || p.length > 0;
-  why.textContent = p.join(' ');
+  why.textContent = p.join(' ') || A.form.saveError || '';
 }
 
 function draw() {
@@ -70,10 +70,11 @@ function draw() {
       <label class="f"><span>Note <span class="optional">(optional)</span></span><input id="mfNote" maxlength="${LIMITS.source}" value="${esc(f.note)}" data-input="mf" data-field="note"></label>
       ${A.sheet.id ? '<button type="button" class="btn danger" data-action="mf-delete">Delete this measurement</button>' : ''}
     </div>
-    <div class="sheet-foot"><p class="why tiny" id="mfWhy" aria-live="polite">${esc(p.join(' '))}</p><button type="button" class="btn primary" id="mfSave" data-action="mf-save" ${f.saving || p.length ? 'disabled' : ''}>${esc(f.saving ? 'Saving…' : label())}</button></div>
+    <div class="sheet-foot"><p class="why tiny" id="mfWhy" aria-live="polite">${esc(p.join(' ') || f.saveError || '')}</p><button type="button" class="btn primary" id="mfSave" data-action="mf-save" ${f.saving || p.length ? 'disabled' : ''}>${esc(f.saving ? 'Saving…' : label())}</button></div>
   </div>`);
 }
 
+registerSheet('measure', draw);
 inputs.mf = el => { A.form[el.dataset.field] = el.value; updateFoot(); };
 changes['mf-dim'] = el => { A.form.dimension = el.value; A.form.method = startMethod(el.value); draw(); };
 changes['mf-method'] = el => { A.form.method = el.value; updateFoot(); };
@@ -88,6 +89,7 @@ actions['mf-save'] = async () => {
     method: f.method, evidence: f.evidence, source: f.source.trim() || null, measured_on: f.measured_on || null, note: f.note.trim() || null, config: f.config || null,
   };
   f.saving = true;
+  f.saveError = '';
   updateFoot();
   try {
     if (s.id) await A.repo.apply({ update: [{ table: 'measurements', id: s.id, revision: f.startRevision, fields }] });
@@ -96,7 +98,8 @@ actions['mf-save'] = async () => {
     if (A.form === f) { f.saving = false; finishSheet(); }
     toast(s.id ? 'Measurement saved' : 'Measurement added');
   } catch (e) {
-    failed(e?.code === 'conflict' ? 'This measurement changed elsewhere. Your draft is still here; copy your edits before reopening the latest version.' : 'That didn’t save. Your draft is still here; check your connection and retry.');
+    f.saveError = e?.code === 'conflict' ? 'This measurement changed elsewhere. Your draft is still here; copy your edits before reopening the latest version.' : 'That didn’t save. Your draft is still here; check your connection and retry.';
+    failed(f.saveError);
   } finally {
     f.saving = false;
     if (A.form === f) updateFoot();
