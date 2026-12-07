@@ -113,6 +113,16 @@ await eventually(() => page.locator('.head-save').isEnabled(), 'Header Save beco
 if ((await page.locator('#mfSave').innerText()) !== 'Add my pit to pit 22.5″') await fail(`The button says what it does, got "${await page.locator('#mfSave').innerText()}"`);
 await shot('measure-form');
 await page.locator('#mfValue').blur();
+// A measurement write can fail too: retain the exact reading, method and unit.
+await page.evaluate(() => {
+  const A = window.__FORM_TEST_STATE__;
+  const original = A.backend.apply;
+  A.backend.apply = async () => { A.backend.apply = original; throw new Error('Simulated measurement failure'); };
+});
+await save();
+await eventually(async () => /didn’t save/.test(await page.locator('#mfWhy').innerText()), 'Measurement failure remains visible');
+if (await page.locator('#mfValue').inputValue() !== '22.5' || await page.locator('#mfMethod').inputValue() !== 'flat') await fail('Measurement draft survives failure');
+await eventually(() => page.locator('#mfSave').isEnabled(), 'Measurement retry is available');
 await save();
 await dialog.waitFor({ state: 'detached' });
 await eventually(async () => (await table.innerText()).includes('22.5″'), 'The new measurement shows');
@@ -1265,6 +1275,20 @@ await eventually(async () => await dialog.locator('.sheet-foot .btn.primary').is
 await save();
 await eventually(async () => /2 photos added/.test(await page.locator('#toast').innerText()), 'Batch finishes', 20);
 if (await thumbs.count() !== beforeBatch + 1) await fail('Identical new files in one batch produce one photo');
+/* ---------- Desktop layouts, both themes ---------- */
+const desktop = await browser.newPage({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
+desktop.on('pageerror', e => errors.push('desktop: ' + e.message));
+await desktop.route(/fonts\.(googleapis|gstatic)\.com/, r => r.abort());
+for (const [route, heading, name] of [['closet', 'Closet', 'closet'], ['g-TR-01', 'Wide pleated trousers', 'item'], ['looks', 'Looks', 'looks'], ['studio', 'Studio', 'studio'], ['settings', 'Settings', 'settings']]) {
+  await desktop.goto(`${url}#${route}`);
+  await desktop.locator('main h1').first().waitFor();
+  await eventually(async () => desktop.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'Desktop ' + name + ' does not overflow');
+  if (shots) for (const scheme of ['light', 'dark']) {
+    await desktop.emulateMedia({ colorScheme: scheme, reducedMotion: 'reduce' });
+    await desktop.screenshot({ path: `${shots}/desktop-${name}-${scheme}.png`, fullPage: true });
+  }
+}
+await desktop.close();
 await browser.close();
 if (errors.length) await fail(`Page errors:\n${errors.join('\n')}`);
 console.log('Smoke test passed');
