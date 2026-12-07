@@ -177,11 +177,14 @@ actions['np-save'] = async () => {
   const ofMe = new Set();
   for (const it of items) {
     try {
-      if (it.dup) {
-        const w = linkWrites(it.dup.id, it.shows, it.view || null);
-        const toLook = f.lookId && !A.repo.data.asset_links.some(l => l.asset_id === it.dup.id && l.outfit_id === f.lookId && !l.deleted) ? [{ id: uuid(), asset_id: it.dup.id, outfit_id: f.lookId }] : [];
+      // Recheck after earlier files in this batch have finished uploading.
+      // Explicitly filling a reference retains that reference's identity.
+      const dup = !(it.fill || assetId) && sameFile(A.repo.data.assets.filter(a => a.ingestion_state === 'ready'), it.prep.sha);
+      if (dup) {
+        const w = linkWrites(dup.id, it.shows, it.view || null);
+        const toLook = f.lookId && !A.repo.data.asset_links.some(l => l.asset_id === dup.id && l.outfit_id === f.lookId && !l.deleted) ? [{ id: uuid(), asset_id: dup.id, outfit_id: f.lookId }] : [];
         if (w.insert.length || w.update.length || toLook.length) await A.repo.apply({ insert: { garment_assets: w.insert, asset_links: toLook }, update: w.update });
-        if (OF_ME.includes(it.dup.type)) it.shows.forEach(id => ofMe.add(id));
+        if (OF_ME.includes(dup.type)) it.shows.forEach(id => ofMe.add(id));
         done += 1;
         continue;
       }

@@ -1,6 +1,6 @@
 /** Adding a new piece (it gets the next free ID in its category) or editing one. IDs never change. */
 import { A, actions, inputs, changes } from './state.js';
-import { esc, openSheet, openChild, sheetHead, finishSheet, toast, send } from './dom.js';
+import { esc, openSheet, openChild, registerSheet, sheetHead, finishSheet, toast, failed } from './dom.js';
 import { PREFIXES, GROUPS } from '../core/ids.js';
 import { parseMoney, fmtMoney, totalCost } from '../core/units.js';
 
@@ -22,6 +22,8 @@ export function openGarmentForm({ id = null, category = null } = {}) {
   const form = g
     ? { ...Object.fromEntries(TEXT.map(k => [k, g[k] || ''])), category: g.category, status: g.status, qty: String(g.qty || 1), price: g.price_cents != null ? String(g.price_cents / 100) : '', ...centsForm(g), year: g.year ? String(g.year) : '', tags: (g.tags || []).join(', ') }
     : { ...Object.fromEntries(TEXT.map(k => [k, ''])), category: category || 'TE', status: 'owned', qty: '1', price: '', shipping: '', duties: '', other: '', year: String(new Date().getFullYear()), verification: 'Confirmed', tags: '' };
+  form.startRevision = g?.revision ?? null;
+  form.initialDraft = JSON.stringify(form);
   openChild({ kind: 'garment', id: g?.id || null }, draw, form);
 }
 
@@ -46,7 +48,9 @@ function updateFoot() {
   const btn = document.getElementById('gfSave'), why = document.getElementById('gfWhy');
   if (!btn) return;
   const p = problems();
-  btn.textContent = label(); btn.disabled = p.length > 0; why.textContent = p.join(' ');
+  const body = btn.closest('.sheet')?.querySelector('.sheet-body');
+  if (body) body.inert = Boolean(A.form.saving);
+  btn.textContent = A.form.saving ? 'Saving…' : label(); btn.disabled = Boolean(A.form.saving) || p.length > 0; why.textContent = p.join(' ') || A.form.saveError || '';
 }
 
 function draw() {
@@ -55,7 +59,7 @@ function draw() {
   const text = (field, lab, opts = '') => `<label class="f"><span>${lab}</span><input id="gf-${field}" value="${esc(f[field])}" data-input="gf" data-field="${field}" ${opts}></label>`;
   const p = problems();
   openSheet(`<div class="sheet">${sheetHead(editing ? `Edit ${g.catalogue_id}` : 'New piece')}
-    <div class="sheet-body">
+    <div class="sheet-body" ${f.saving ? 'inert' : ''}>
       ${editing ? `<p class="small muted">${esc(g.catalogue_id)} · ${esc(PREFIXES[g.category])}. IDs never change, so the category stays.</p>`
         : `<label class="f"><span>Category</span><select id="gfCat" data-change="gf-cat">${GROUPS.map(gr => `<optgroup label="${gr.label}">${gr.prefixes.map(px => `<option value="${px}" ${px === f.category ? 'selected' : ''}>${esc(PREFIXES[px])} (${px})</option>`).join('')}</optgroup>`).join('')}</select>
           <span class="tiny muted" id="gfNextId">It will be ${esc(A.repo.nextCatalogueId(f.category))}.</span></label>`}
@@ -79,10 +83,11 @@ function draw() {
         <datalist id="verifyChoices"><option value="Confirmed"><option value="To confirm"></datalist>
         <span class="tiny muted">Anything other than “Confirmed” shows it as “To confirm”.</span></label>
     </div>
-    <div class="sheet-foot"><p class="why tiny" id="gfWhy" aria-live="polite">${esc(p.join(' '))}</p><button type="button" class="btn primary" id="gfSave" data-action="gf-save" ${p.length ? 'disabled' : ''}>${esc(label())}</button></div>
+    <div class="sheet-foot"><p class="why tiny" id="gfWhy" aria-live="polite">${esc(p.join(' ') || f.saveError || '')}</p><button type="button" class="btn primary" id="gfSave" data-action="gf-save" ${f.saving || p.length ? 'disabled' : ''}>${esc(f.saving ? 'Saving…' : label())}</button></div>
   </div>`);
 }
 
+registerSheet('garment', draw);
 inputs.gf = el => { A.form[el.dataset.field] = el.value; updateFoot(); const t = document.getElementById('gfTotal'); if (t) t.textContent = totalLine(A.form); };
 /** Vibe tags: typed with commas, or tapped from the ones already in use. */
 function tagField(f) {
@@ -93,23 +98,32 @@ function tagField(f) {
 actions['gf-tag'] = el => { A.form.tags = [...cleanTags(A.form.tags), el.dataset.tag].join(', '); draw(); };
 changes['gf-cat'] = el => { A.form.category = el.value; document.getElementById('gfNextId').textContent = `It will be ${A.repo.nextCatalogueId(el.value)}.`; updateFoot(); };
 changes['gf-status'] = el => { A.form.status = el.value; };
-actions['gf-save'] = () => {
-  if (problems().length) return;
+actions['gf-save'] = async () => {
+  if (A.form.saving || problems().length) return;
   const f = A.form, s = A.sheet;
   const fields = {
     ...Object.fromEntries(TEXT.map(k => [k, f[k].trim() || null])), tags: cleanTags(f.tags),
     status: f.status, qty: Number(f.qty), price_cents: f.price ? parseMoney(f.price) : null, year: f.year ? Number(f.year) : null,
     shipping_cents: f.shipping ? parseMoney(f.shipping) : null, duties_cents: f.duties ? parseMoney(f.duties) : null, other_costs_cents: f.other ? parseMoney(f.other) : null,
   };
-  if (s.id) {
-    send(A.repo.updateGarment(s.id, fields));
-    finishSheet();
-    toast('Saved');
-    return;
+  f.saving = true;
+  f.saveError = '';
+  updateFoot();
+  try {
+    if (s.id) {
+      await A.repo.apply({ update: [{ table: 'garments', id: s.id, revision: f.startRevision, fields }] });
+      if (A.form === f) { f.saving = false; finishSheet(); }
+      toast('Saved');
+    } else {
+      const g = await A.repo.addGarment({ ...fields, category: f.category });
+      if (A.form === f) { f.saving = false; finishSheet(); location.hash = `#g-${g.catalogue_id}`; }
+      toast(`Added ${g.catalogue_id}`);
+    }
+  } catch (e) {
+    f.saveError = e?.code === 'conflict' ? 'This piece changed elsewhere. Your draft is still here; copy your edits before reopening the latest version.' : 'That didn’t save. Your draft is still here; check your connection and retry.';
+    failed(f.saveError);
+  } finally {
+    f.saving = false;
+    if (A.form === f) updateFoot();
   }
-  const id = A.repo.nextCatalogueId(f.category);
-  send(A.repo.addGarment({ ...fields, category: f.category }));
-  finishSheet();
-  location.hash = `#g-${id}`;
-  toast(`Added ${id}`);
 };

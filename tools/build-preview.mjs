@@ -4,7 +4,7 @@ import { build } from 'esbuild';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-const [, , repo = '.', out = 'preview.html'] = process.argv;
+const [, , repo = '.', out = 'preview.html', mode] = process.argv;
 const html = readFileSync(join(repo, 'index.html'), 'utf8');
 const body = html.slice(html.indexOf('<body>') + 6, html.indexOf('<script type="module"'));
 const fonts = /<link rel="stylesheet" href="https:\/\/fonts[^>]+>/.exec(html)[0];
@@ -17,7 +17,10 @@ css += `\n:root[data-theme="dark"] {${darkBody}}\n`;
 // The viewer already pads the top of the page for the phone's status bar.
 css = css.replace('padding-block:env(safe-area-inset-top,0px) calc(', 'padding-block:0 calc(');
 const result = await build({
-  entryPoints: [join(repo, 'js/main.js')], bundle: true, format: 'iife', write: false, target: 'safari15', legalComments: 'none',
+  ...(mode === '--test' ? {
+    stdin: { contents: "import './js/main.js'; import { A } from './js/ui/state.js'; globalThis.__FORM_TEST_STATE__ = A;", resolveDir: repo, loader: 'js' },
+  } : { entryPoints: [join(repo, 'js/main.js')] }),
+  bundle: true, format: 'iife', write: false, target: 'safari15', legalComments: 'none',
   define: { 'globalThis.__FORM_PREVIEW__': 'true' },
 });
 const js = result.outputFiles[0].text.replace(/<\/script/gi, '<\\/script');

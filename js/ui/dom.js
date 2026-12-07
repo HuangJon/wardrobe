@@ -106,6 +106,26 @@ export function refreshOpenSheet() {
   if (!d.open || !A.sheet || !LIVE.includes(A.sheet.kind) || !drawers[A.sheet.kind]) return;
   redrawKeeping(d, drawers[A.sheet.kind]);
 }
+// Only forms that opt in with an initial snapshot are protected.
+function protectedForms(all) {
+  return [...new Set([A.form, ...(all ? (A.sheetStack || []).map(s => s.form) : [])])]
+    .filter(f => typeof f?.initialDraft === 'string');
+}
+function draftDirty(f) {
+  const { initialDraft, saving, saveError, ...values } = f;
+  return JSON.stringify(values) !== initialDraft;
+}
+export function hasUnsavedDraft() {
+  return protectedForms(true).some(f => f.saving || draftDirty(f));
+}
+export function canDismissDraft(all = false) {
+  const forms = protectedForms(all);
+  if (forms.some(f => f.saving)) {
+    toast('Still saving. Keep this form open until it finishes.');
+    return false;
+  }
+  return !forms.some(draftDirty) || window.confirm('Discard your unsaved changes?');
+}
 export function closeSheet() {
   const d = sheet();
   A.form = null;

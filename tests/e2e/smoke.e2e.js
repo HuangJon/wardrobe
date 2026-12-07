@@ -9,7 +9,7 @@ import { pathToFileURL } from 'node:url';
 import { resolve, join } from 'node:path';
 import { makeZip } from '../../js/core/zip.js';
 
-execFileSync('node', ['tools/build-preview.mjs', '.', 'preview.html']);
+execFileSync('node', ['tools/build-preview.mjs', '.', 'preview.html', '--test']);
 writeFileSync('preview-test.html', `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">\n${readFileSync('preview.html', 'utf8')}`);
 const shots = process.env.SHOTS;
 const browser = await chromium.launch(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : {});
@@ -72,6 +72,17 @@ await page.locator('[data-action=closet-tab][data-key=past]').click();
 await eventually(async () => (await cards.count()) === 1, 'One past piece');
 await page.locator('[data-action=closet-tab][data-key=owned]').click();
 
+/* ---------- Returning to Closet preserves browsing position ---------- */
+await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+const closetY = await page.evaluate(() => window.scrollY);
+if (closetY <= 0) await fail('Closet has a scrollable list for the navigation test');
+await cards.last().click();
+await eventually(() => Promise.resolve(/^#g-/.test(new URL(page.url()).hash)), 'Opening a piece navigates to its detail');
+await page.goBack();
+await page.getByRole('heading', { name: 'Closet' }).waitFor();
+await eventually(async () => Math.abs((await page.evaluate(() => window.scrollY)) - closetY) < 3, 'Back restores Closet scroll position');
+await page.evaluate(() => window.scrollTo(0, 0));
+
 /* ---------- Item: measurements, units, comparison ---------- */
 await page.locator('[data-testid=card]', { hasText: 'TR-01' }).click();
 await page.getByRole('heading', { name: 'Wide pleated trousers' }).waitFor();
@@ -95,11 +106,23 @@ if (await page.locator('#mfDim').inputValue() !== 'chest_flat') await fail('A ne
 await page.locator('#mfValue').fill('22.5');
 await page.locator('#mfMethod').selectOption('');
 if (!(await page.locator('#mfSave').isDisabled())) await fail('Saving needs the method');
+await eventually(() => page.locator('.head-save').isDisabled(), 'Header Save is disabled when the method is missing');
 if (!(await page.locator('#mfWhy').innerText()).includes('how it was measured')) await fail('The reason shows beside the button');
 await page.locator('#mfMethod').selectOption('flat');
+await eventually(() => page.locator('.head-save').isEnabled(), 'Header Save becomes enabled after entering the method');
 if ((await page.locator('#mfSave').innerText()) !== 'Add my pit to pit 22.5″') await fail(`The button says what it does, got "${await page.locator('#mfSave').innerText()}"`);
 await shot('measure-form');
 await page.locator('#mfValue').blur();
+// A measurement write can fail too: retain the exact reading, method and unit.
+await page.evaluate(() => {
+  const A = window.__FORM_TEST_STATE__;
+  const original = A.backend.apply;
+  A.backend.apply = async () => { A.backend.apply = original; throw new Error('Simulated measurement failure'); };
+});
+await save();
+await eventually(async () => /didn’t save/.test(await page.locator('#mfWhy').innerText()), 'Measurement failure remains visible');
+if (await page.locator('#mfValue').inputValue() !== '22.5' || await page.locator('#mfMethod').inputValue() !== 'flat') await fail('Measurement draft survives failure');
+await eventually(() => page.locator('#mfSave').isEnabled(), 'Measurement retry is available');
 await save();
 await dialog.waitFor({ state: 'detached' });
 await eventually(async () => (await table.innerText()).includes('22.5″'), 'The new measurement shows');
@@ -126,6 +149,60 @@ await dialog.waitFor({ state: 'detached' });
 await eventually(async () => (await page.locator('section', { hasText: 'Alterations' }).innerText()).includes('Proposed'), 'The alteration shows as Proposed');
 
 /* ---------- Editing a piece; text is always shown as text ---------- */
+await page.locator('[data-action=edit-garment]').click();
+await dialog.waitFor();
+// Dirty drafts must survive a cancelled dismissal.
+await page.locator('#gf-name').fill('Unsaved test name');
+page.once('dialog', d => d.dismiss());
+await page.keyboard.press('Escape');
+if (!(await dialog.isVisible()) || await page.locator('#gf-name').inputValue() !== 'Unsaved test name') await fail('Cancelling Escape retains the garment draft');
+page.once('dialog', d => d.dismiss());
+await dialog.locator('[data-action=sheet-back]').click();
+if (!(await dialog.isVisible()) || await page.locator('#gf-name').inputValue() !== 'Unsaved test name') await fail('Cancelling Back retains the garment draft');
+page.once('dialog', d => d.accept());
+await page.keyboard.press('Escape');
+await dialog.waitFor({ state: 'detached' });
+await page.locator('[data-action=edit-garment]').click();
+await dialog.waitFor();
+// Simulate a rejected backend write while the real repository and editor run.
+await page.locator('#gf-name').fill('Retry test name');
+await page.evaluate(() => {
+  const A = window.__FORM_TEST_STATE__;
+  const original = A.backend.apply;
+  A.backend.apply = async () => {
+    A.backend.apply = original;
+    await new Promise(resolve => { window.__rejectSave = resolve; });
+    throw new Error('Simulated write failure');
+  };
+});
+await page.locator('#gf-name').blur();
+await save();
+await eventually(() => page.locator('#gfSave').isDisabled(), 'Pending save disables submission');
+await page.keyboard.press('Escape');
+if (!(await dialog.isVisible())) await fail('Pending save cannot be dismissed');
+await page.evaluate(() => window.__rejectSave());
+await eventually(async () => /didn’t save/.test(await page.locator('#gfWhy').innerText()), 'Failed save reports a persistent error');
+if (await page.locator('#gf-name').inputValue() !== 'Retry test name') await fail('Failed save retains draft');
+if (await page.locator('#gfSave').isDisabled()) await fail('Failed save allows retry');
+await save();
+await dialog.waitFor({ state: 'detached' });
+await page.getByRole('heading', { name: 'Retry test name' }).waitFor();
+await page.locator('[data-action=edit-garment]').click();
+await page.locator('#gf-name').fill('Stale draft');
+await page.evaluate(async () => {
+  const A = window.__FORM_TEST_STATE__;
+  const g = A.repo.data.garments.find(g => g.catalogue_id === 'TE-03');
+  await A.backend.apply({ update: [{ table: 'garments', id: g.id, revision: g.revision, fields: { name: 'Concurrent edit' } }] });
+  await A.repo.load();
+});
+await page.locator('#gf-name').blur();
+await save();
+await eventually(async () => /changed elsewhere/.test(await page.locator('#gfWhy').innerText()), 'Stale edit is refused');
+if (await page.locator('#gf-name').inputValue() !== 'Stale draft') await fail('Conflict retains draft');
+if (!(await page.locator('h1.detail-title').innerText()).includes('Concurrent edit')) await fail('Concurrent edit was not overwritten');
+page.once('dialog', d => d.accept());
+await page.keyboard.press('Escape');
+await dialog.waitFor({ state: 'detached' });
 await page.locator('[data-action=edit-garment]').click();
 await dialog.waitFor();
 await page.locator('#gf-name').fill('<img src=x onerror="window.__xss=1">Tee');
@@ -620,6 +697,13 @@ await noSideways('Look');
   await save();
   await dialog.locator('[data-testid=look-close]').waitFor();
   await dialog.locator('[data-action=look-save]').click();
+  // The optimistic write also adds a child-variation section to the original page.
+  // Wait for the new look's route AND rendered identity, not that shared section.
+  await eventually(async () => {
+    const hash = new URL(page.url()).hash;
+    if (!/^#look-LOOK-\d{3,5}$/.test(hash) || hash === `#look-${lookId}`) return false;
+    return (await page.locator('header .label').first().innerText()).split(' · ')[0] === hash.slice(6);
+  }, 'Saving a variation opens the newly created look');
   await page.locator('[data-testid=look-variations]').waitFor();
   if (!new RegExp(`A variation of ${lookId}`).test(await page.locator('[data-testid=look-variations]').innerText())) await fail('The new look says it is a variation');
   if (!/different bottoms/.test(await page.locator('[data-testid=look-variations]').innerText())) await fail('It says what differs');
@@ -1177,6 +1261,34 @@ await rfc2.setFiles(zipPath);
 await fresh.locator('[data-testid=restore-summary]').waitFor({ timeout: 20000 });
 if ((await freshDialog.locator('.sheet-foot .btn.primary').innerText()).trim() !== 'Nothing to add') await fail('Restoring twice adds nothing');
 
+/* ---------- Identical new files in one batch ---------- */
+await page.goto(`${url}#g-TR-02`);
+await page.getByRole('heading', { name: 'Extra-wide gabardine trousers' }).waitFor();
+const beforeBatch = await thumbs.count();
+const duplicateBytes = Buffer.concat([readFileSync(TEE), Buffer.from('batch-duplicate-regression')]);
+await choose(page.locator('[data-testid=add-photos] [data-action=pick-photos]'), [
+  { name: 'batch-a.png', mimeType: 'image/png', buffer: duplicateBytes },
+  { name: 'batch-b.png', mimeType: 'image/png', buffer: duplicateBytes },
+]);
+await dialog.waitFor();
+await eventually(async () => await dialog.locator('.sheet-foot .btn.primary').isEnabled(), 'Both files are prepared', 20);
+await save();
+await eventually(async () => /2 photos added/.test(await page.locator('#toast').innerText()), 'Batch finishes', 20);
+if (await thumbs.count() !== beforeBatch + 1) await fail('Identical new files in one batch produce one photo');
+/* ---------- Desktop layouts, both themes ---------- */
+const desktop = await browser.newPage({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
+desktop.on('pageerror', e => errors.push('desktop: ' + e.message));
+await desktop.route(/fonts\.(googleapis|gstatic)\.com/, r => r.abort());
+for (const [route, heading, name] of [['closet', 'Closet', 'closet'], ['g-TR-01', 'Wide pleated trousers', 'item'], ['looks', 'Looks', 'looks'], ['studio', 'Studio', 'studio'], ['settings', 'Settings', 'settings']]) {
+  await desktop.goto(`${url}#${route}`);
+  await desktop.locator('main h1').first().waitFor();
+  await eventually(async () => desktop.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'Desktop ' + name + ' does not overflow');
+  if (shots) for (const scheme of ['light', 'dark']) {
+    await desktop.emulateMedia({ colorScheme: scheme, reducedMotion: 'reduce' });
+    await desktop.screenshot({ path: `${shots}/desktop-${name}-${scheme}.png`, fullPage: true });
+  }
+}
+await desktop.close();
 await browser.close();
 if (errors.length) await fail(`Page errors:\n${errors.join('\n')}`);
 console.log('Smoke test passed');
