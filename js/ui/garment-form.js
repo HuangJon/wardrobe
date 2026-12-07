@@ -1,6 +1,6 @@
 /** Adding a new piece (it gets the next free ID in its category) or editing one. IDs never change. */
 import { A, actions, inputs, changes } from './state.js';
-import { esc, openSheet, openChild, sheetHead, finishSheet, toast, failed } from './dom.js';
+import { esc, openSheet, openChild, registerSheet, sheetHead, finishSheet, toast, failed } from './dom.js';
 import { PREFIXES, GROUPS } from '../core/ids.js';
 import { parseMoney, fmtMoney, totalCost } from '../core/units.js';
 
@@ -50,7 +50,7 @@ function updateFoot() {
   const p = problems();
   const body = btn.closest('.sheet')?.querySelector('.sheet-body');
   if (body) body.inert = Boolean(A.form.saving);
-  btn.textContent = A.form.saving ? 'Saving…' : label(); btn.disabled = Boolean(A.form.saving) || p.length > 0; why.textContent = p.join(' ');
+  btn.textContent = A.form.saving ? 'Saving…' : label(); btn.disabled = Boolean(A.form.saving) || p.length > 0; why.textContent = p.join(' ') || A.form.saveError || '';
 }
 
 function draw() {
@@ -83,10 +83,11 @@ function draw() {
         <datalist id="verifyChoices"><option value="Confirmed"><option value="To confirm"></datalist>
         <span class="tiny muted">Anything other than “Confirmed” shows it as “To confirm”.</span></label>
     </div>
-    <div class="sheet-foot"><p class="why tiny" id="gfWhy" aria-live="polite">${esc(p.join(' '))}</p><button type="button" class="btn primary" id="gfSave" data-action="gf-save" ${f.saving || p.length ? 'disabled' : ''}>${esc(f.saving ? 'Saving…' : label())}</button></div>
+    <div class="sheet-foot"><p class="why tiny" id="gfWhy" aria-live="polite">${esc(p.join(' ') || f.saveError || '')}</p><button type="button" class="btn primary" id="gfSave" data-action="gf-save" ${f.saving || p.length ? 'disabled' : ''}>${esc(f.saving ? 'Saving…' : label())}</button></div>
   </div>`);
 }
 
+registerSheet('garment', draw);
 inputs.gf = el => { A.form[el.dataset.field] = el.value; updateFoot(); const t = document.getElementById('gfTotal'); if (t) t.textContent = totalLine(A.form); };
 /** Vibe tags: typed with commas, or tapped from the ones already in use. */
 function tagField(f) {
@@ -106,6 +107,7 @@ actions['gf-save'] = async () => {
     shipping_cents: f.shipping ? parseMoney(f.shipping) : null, duties_cents: f.duties ? parseMoney(f.duties) : null, other_costs_cents: f.other ? parseMoney(f.other) : null,
   };
   f.saving = true;
+  f.saveError = '';
   updateFoot();
   try {
     if (s.id) {
@@ -118,7 +120,8 @@ actions['gf-save'] = async () => {
       toast(`Added ${g.catalogue_id}`);
     }
   } catch (e) {
-    failed(e?.code === 'conflict' ? 'This piece changed elsewhere. Your draft is still here; copy your edits before reopening the latest version.' : 'That didn’t save. Your draft is still here; check your connection and retry.');
+    f.saveError = e?.code === 'conflict' ? 'This piece changed elsewhere. Your draft is still here; copy your edits before reopening the latest version.' : 'That didn’t save. Your draft is still here; check your connection and retry.';
+    failed(f.saveError);
   } finally {
     f.saving = false;
     if (A.form === f) updateFoot();
