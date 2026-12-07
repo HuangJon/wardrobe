@@ -23,6 +23,7 @@ export function openGarmentForm({ id = null, category = null } = {}) {
     ? { ...Object.fromEntries(TEXT.map(k => [k, g[k] || ''])), category: g.category, status: g.status, qty: String(g.qty || 1), price: g.price_cents != null ? String(g.price_cents / 100) : '', ...centsForm(g), year: g.year ? String(g.year) : '', tags: (g.tags || []).join(', ') }
     : { ...Object.fromEntries(TEXT.map(k => [k, ''])), category: category || 'TE', status: 'owned', qty: '1', price: '', shipping: '', duties: '', other: '', year: String(new Date().getFullYear()), verification: 'Confirmed', tags: '' };
   form.startRevision = g?.revision ?? null;
+  form.initialDraft = JSON.stringify(form);
   openChild({ kind: 'garment', id: g?.id || null }, draw, form);
 }
 
@@ -109,11 +110,11 @@ actions['gf-save'] = async () => {
   try {
     if (s.id) {
       await A.repo.apply({ update: [{ table: 'garments', id: s.id, revision: f.startRevision, fields }] });
-      if (A.form === f) finishSheet();
+      if (A.form === f) { f.saving = false; finishSheet(); }
       toast('Saved');
     } else {
       const g = await A.repo.addGarment({ ...fields, category: f.category });
-      if (A.form === f) { finishSheet(); location.hash = `#g-${g.catalogue_id}`; }
+      if (A.form === f) { f.saving = false; finishSheet(); location.hash = `#g-${g.catalogue_id}`; }
       toast(`Added ${g.catalogue_id}`);
     }
   } catch (e) {
