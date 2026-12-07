@@ -1184,6 +1184,20 @@ await rfc2.setFiles(zipPath);
 await fresh.locator('[data-testid=restore-summary]').waitFor({ timeout: 20000 });
 if ((await freshDialog.locator('.sheet-foot .btn.primary').innerText()).trim() !== 'Nothing to add') await fail('Restoring twice adds nothing');
 
+/* ---------- Identical new files in one batch ---------- */
+await page.goto(`${url}#g-TR-02`);
+await page.getByRole('heading', { name: 'Extra-wide gabardine trousers' }).waitFor();
+const beforeBatch = await thumbs.count();
+const duplicateBytes = Buffer.concat([readFileSync(TEE), Buffer.from('batch-duplicate-regression')]);
+await choose(page.locator('[data-testid=add-photos] [data-action=pick-photos]'), [
+  { name: 'batch-a.png', mimeType: 'image/png', buffer: duplicateBytes },
+  { name: 'batch-b.png', mimeType: 'image/png', buffer: duplicateBytes },
+]);
+await dialog.waitFor();
+await eventually(async () => await dialog.locator('.sheet-foot .btn.primary').isEnabled(), 'Both files are prepared', 20);
+await save();
+await eventually(async () => /2 photos added/.test(await page.locator('#toast').innerText()), 'Batch finishes', 20);
+if (await thumbs.count() !== beforeBatch + 1) await fail('Identical new files in one batch produce one photo');
 await browser.close();
 if (errors.length) await fail(`Page errors:\n${errors.join('\n')}`);
 console.log('Smoke test passed');
