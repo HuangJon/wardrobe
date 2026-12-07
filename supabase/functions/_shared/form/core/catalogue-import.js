@@ -4,6 +4,7 @@
  * what would change and why, and nothing is saved until the person agrees. Running the same file
  * again changes nothing. IDs are kept exactly; nothing is renumbered, guessed or silently created.
  */
+import { duplicateCandidates } from './duplicates.js';
 import { csvObjects } from './csv.js';
 import { normalizeId, parseId, REF_PATTERN, uuid } from './ids.js';
 import { parseMoney } from './units.js';
@@ -145,6 +146,8 @@ export function planCatalogueImport(text, existing, { fillOnly = false } = {}) {
     const prefix = parseId(r.id).prefix;
     const have = byId.get(r.id);
     if (!have) {
+      const candidates = duplicateCandidates({ ...r.fields, category: prefix, catalogue_id: r.id }, [...existing.garments, ...writes.insert.garments]);
+      if (candidates.length) r.warnings.push(`Possible duplicate: ${candidates.map(x => x.garment.catalogue_id).join(', ')}. Separate ID will be kept; check before importing.`);
       const id = uuid();
       writes.insert.garments.push({ id, catalogue_id: r.id, category: prefix, ...r.fields });
       if (r.alteration) writes.insert.alterations.push({ id: uuid(), garment_id: id, ...r.alteration });

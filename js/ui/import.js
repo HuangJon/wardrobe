@@ -38,7 +38,7 @@ function results(plan) {
       <div><b>${plan.counts.same}</b><span>already here</span></div><div class="${plan.counts.skipped ? 'warn' : ''}"><b>${plan.counts.skipped}</b><span>skipped</span></div>
     </div>
     ${section('skipped', 'skipped, with the reason', true, list(by('skipped'), i => `<li><b>${esc(i.id)}</b> ${esc(i.problems.join('; '))}</li>`))}
-    ${warned.length ? `<details open><summary><b>${warned.length}</b> to check after importing</summary>${list(warned, i => `<li><b>${esc(i.id)}</b> ${esc(i.warnings.join('; '))}</li>`)}</details>` : ''}
+    ${warned.length ? `<details open><summary><b>${warned.length}</b> to check before importing</summary>${list(warned, i => `<li><b>${esc(i.id)}</b> ${esc(i.warnings.join('; '))}</li>`)}</details>` : ''}
     ${section('new', 'new', false, list(by('new'), i => `<li><b>${esc(i.id)}</b> ${esc(i.name || '')}</li>`))}
     ${section('changed', 'changed', true, list(by('changed'), i => `<li><b>${esc(i.id)}</b> ${i.values ? Object.entries(i.values).map(([c, v]) => `${esc(FIELD_LABEL[c] || c.replace(/_/g, ' '))}: <b>${esc([].concat(v ?? '(empty)').join(', '))}</b>`).join(' · ') : esc((i.changes || []).map(c => FIELD_LABEL[c] || c.replace(/_/g, ' ')).join(', '))}</li>`))}
     <details><summary>How the columns were read</summary>${list(Object.entries(plan.mapped), ([f, h]) => `<li>${esc(h)} → ${esc(FIELD_LABEL[f] || f)}</li>`)}

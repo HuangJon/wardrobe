@@ -1,6 +1,7 @@
 /** Adding a new piece (it gets the next free ID in its category) or editing one. IDs never change. */
 import { A, actions, inputs, changes } from './state.js';
 import { esc, openSheet, openChild, registerSheet, sheetHead, finishSheet, toast, failed } from './dom.js';
+import { duplicateCandidates } from '../core/duplicates.js';
 import { PREFIXES, GROUPS } from '../core/ids.js';
 import { parseMoney, fmtMoney, totalCost } from '../core/units.js';
 
@@ -106,6 +107,10 @@ actions['gf-save'] = async () => {
     status: f.status, qty: Number(f.qty), price_cents: f.price ? parseMoney(f.price) : null, year: f.year ? Number(f.year) : null,
     shipping_cents: f.shipping ? parseMoney(f.shipping) : null, duties_cents: f.duties ? parseMoney(f.duties) : null, other_costs_cents: f.other ? parseMoney(f.other) : null,
   };
+  if (!s.id) {
+    const near = duplicateCandidates({ ...fields, category: f.category }, A.repo.data.garments);
+    if (near.length && !window.confirm(`Possible duplicate:\n${near.slice(0,5).map(x => `${x.garment.catalogue_id} · ${x.garment.name}`).join('\n')}\n\nAdd a separate piece anyway? Cancel to keep editing.`)) return;
+  }
   f.saving = true;
   f.saveError = '';
   updateFoot();
