@@ -9,7 +9,7 @@ import { pathToFileURL } from 'node:url';
 import { resolve, join } from 'node:path';
 import { makeZip } from '../../js/core/zip.js';
 
-execFileSync('node', ['tools/build-preview.mjs', '.', 'preview.html']);
+execFileSync('node', ['tools/build-preview.mjs', '.', 'preview.html', '--test']);
 writeFileSync('preview-test.html', `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">\n${readFileSync('preview.html', 'utf8')}`);
 const shots = process.env.SHOTS;
 const browser = await chromium.launch(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : {});
@@ -136,6 +136,47 @@ if (!(await dialog.isVisible()) || await page.locator('#gf-name').inputValue() !
 page.once('dialog', d => d.dismiss());
 await dialog.locator('[data-action=sheet-back]').click();
 if (!(await dialog.isVisible()) || await page.locator('#gf-name').inputValue() !== 'Unsaved test name') await fail('Cancelling Back retains the garment draft');
+page.once('dialog', d => d.accept());
+await page.keyboard.press('Escape');
+await dialog.waitFor({ state: 'detached' });
+await page.locator('[data-action=edit-garment]').click();
+await dialog.waitFor();
+// Simulate a rejected backend write while the real repository and editor run.
+await page.locator('#gf-name').fill('Retry test name');
+await page.evaluate(() => {
+  const A = window.__FORM_TEST_STATE__;
+  const original = A.backend.apply;
+  A.backend.apply = async () => {
+    A.backend.apply = original;
+    await new Promise(resolve => { window.__rejectSave = resolve; });
+    throw new Error('Simulated write failure');
+  };
+});
+await page.locator('#gf-name').blur();
+await save();
+await eventually(() => page.locator('#gfSave').isDisabled(), 'Pending save disables submission');
+await page.keyboard.press('Escape');
+if (!(await dialog.isVisible())) await fail('Pending save cannot be dismissed');
+await page.evaluate(() => window.__rejectSave());
+await eventually(async () => /didn’t save/.test(await page.locator('#gfWhy').innerText()), 'Failed save reports a persistent error');
+if (await page.locator('#gf-name').inputValue() !== 'Retry test name') await fail('Failed save retains draft');
+if (await page.locator('#gfSave').isDisabled()) await fail('Failed save allows retry');
+await save();
+await dialog.waitFor({ state: 'detached' });
+await page.getByRole('heading', { name: 'Retry test name' }).waitFor();
+await page.locator('[data-action=edit-garment]').click();
+await page.locator('#gf-name').fill('Stale draft');
+await page.evaluate(async () => {
+  const A = window.__FORM_TEST_STATE__;
+  const g = A.repo.data.garments.find(g => g.catalogue_id === 'TE-03');
+  await A.backend.apply({ update: [{ table: 'garments', id: g.id, revision: g.revision, fields: { name: 'Concurrent edit' } }] });
+  await A.repo.load();
+});
+await page.locator('#gf-name').blur();
+await save();
+await eventually(async () => /changed elsewhere/.test(await page.locator('#gfWhy').innerText()), 'Stale edit is refused');
+if (await page.locator('#gf-name').inputValue() !== 'Stale draft') await fail('Conflict retains draft');
+if (!(await page.locator('h1.detail-title').innerText()).includes('Concurrent edit')) await fail('Concurrent edit was not overwritten');
 page.once('dialog', d => d.accept());
 await page.keyboard.press('Escape');
 await dialog.waitFor({ state: 'detached' });
