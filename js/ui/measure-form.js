@@ -41,6 +41,8 @@ function updateFoot() {
   const btn = document.getElementById('mfSave'), why = document.getElementById('mfWhy');
   if (!btn) return;
   const p = problems();
+  const body = btn.closest('.sheet')?.querySelector('.sheet-body');
+  if (body) body.inert = Boolean(A.form.saving);
   btn.textContent = A.form.saving ? 'Saving…' : label();
   btn.disabled = Boolean(A.form.saving) || p.length > 0;
   why.textContent = p.join(' ');
@@ -53,7 +55,7 @@ function draw() {
   const seg = (action, current, options) => `<div class="seg" role="group">${Object.entries(options).map(([k, v]) => `<button type="button" data-action="${action}" data-v="${k}" aria-pressed="${current === k}">${esc(v)}</button>`).join('')}</div>`;
   const p = problems();
   openSheet(`<div class="sheet">${sheetHead(`${g.catalogue_id} measurement`)}
-    <div class="sheet-body">
+    <div class="sheet-body" ${f.saving ? 'inert' : ''}>
       <label class="f"><span>What was measured</span><select id="mfDim" data-change="mf-dim">${dims.map(d => `<option value="${d}" ${d === f.dimension ? 'selected' : ''}>${esc(DIMENSIONS[d])}</option>`).join('')}</select></label>
       <div class="stack tight"><span class="flabel">Where the number came from</span>${seg('mf-evidence', f.evidence, EVIDENCE)}</div>
       <div class="grid-len"><label class="f"><span>Length</span><input id="mfValue" inputmode="decimal" enterkeyhint="next" autocomplete="off" value="${esc(f.value)}" data-input="mf" data-field="value" placeholder="${f.unit === 'in' ? '23.5' : '59.7'}"></label>
