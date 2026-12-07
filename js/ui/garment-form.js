@@ -47,6 +47,8 @@ function updateFoot() {
   const btn = document.getElementById('gfSave'), why = document.getElementById('gfWhy');
   if (!btn) return;
   const p = problems();
+  const body = btn.closest('.sheet')?.querySelector('.sheet-body');
+  if (body) body.inert = Boolean(A.form.saving);
   btn.textContent = A.form.saving ? 'Saving…' : label(); btn.disabled = Boolean(A.form.saving) || p.length > 0; why.textContent = p.join(' ');
 }
 
@@ -56,7 +58,7 @@ function draw() {
   const text = (field, lab, opts = '') => `<label class="f"><span>${lab}</span><input id="gf-${field}" value="${esc(f[field])}" data-input="gf" data-field="${field}" ${opts}></label>`;
   const p = problems();
   openSheet(`<div class="sheet">${sheetHead(editing ? `Edit ${g.catalogue_id}` : 'New piece')}
-    <div class="sheet-body">
+    <div class="sheet-body" ${f.saving ? 'inert' : ''}>
       ${editing ? `<p class="small muted">${esc(g.catalogue_id)} · ${esc(PREFIXES[g.category])}. IDs never change, so the category stays.</p>`
         : `<label class="f"><span>Category</span><select id="gfCat" data-change="gf-cat">${GROUPS.map(gr => `<optgroup label="${gr.label}">${gr.prefixes.map(px => `<option value="${px}" ${px === f.category ? 'selected' : ''}>${esc(PREFIXES[px])} (${px})</option>`).join('')}</optgroup>`).join('')}</select>
           <span class="tiny muted" id="gfNextId">It will be ${esc(A.repo.nextCatalogueId(f.category))}.</span></label>`}
