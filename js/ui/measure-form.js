@@ -23,6 +23,7 @@ export function openMeasureForm({ id = null, garmentId = null, dimension = null,
     form = { dimension: dim, value: '', unit: unit(), method: startMethod(dim), evidence: evidence || 'physical', source: '', measured_on: today(), note: '', config: '' };
   }
   form.startRevision = m?.revision ?? null;
+  form.initialDraft = JSON.stringify(form);
   openChild({ kind: 'measure', id: m?.id || null, garmentId: g.id }, draw, form);
 }
 
@@ -92,7 +93,7 @@ actions['mf-save'] = async () => {
     if (s.id) await A.repo.apply({ update: [{ table: 'measurements', id: s.id, revision: f.startRevision, fields }] });
     else await A.repo.addMeasurement({ garment_id: s.garmentId, ...fields });
     rememberMethod(f.dimension, f.method);
-    if (A.form === f) finishSheet();
+    if (A.form === f) { f.saving = false; finishSheet(); }
     toast(s.id ? 'Measurement saved' : 'Measurement added');
   } catch (e) {
     failed(e?.code === 'conflict' ? 'This measurement changed elsewhere. Your draft is still here; copy your edits before reopening the latest version.' : 'That didn’t save. Your draft is still here; check your connection and retry.');
@@ -102,6 +103,7 @@ actions['mf-save'] = async () => {
   }
 };
 actions['mf-delete'] = () => {
+  if (A.form.saving) return;
   const id = A.sheet.id;
   send(A.repo.removeMeasurement(id));
   finishSheet();
