@@ -37,7 +37,17 @@ function readRoute() {
     : location.hash === '#looks' ? { name: 'looks' }
     : location.hash === '#settings' ? { name: 'settings' } : location.hash === '#studio' ? { name: 'studio' } : { name: 'closet' };
 }
-addEventListener('hashchange', () => { closeSheet(); readRoute(); render(); scrollTo(0, 0); });
+// Remember each list's browsing position while inspecting a detail.
+const listScroll = new Map();
+const listRoutes = new Set(['closet', 'looks', 'studio', 'settings']);
+if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
+addEventListener('hashchange', () => {
+  if (listRoutes.has(A.route.name)) listScroll.set(A.route.name, window.scrollY);
+  closeSheet();
+  readRoute();
+  render();
+  scrollTo(0, listRoutes.has(A.route.name) ? (listScroll.get(A.route.name) || 0) : 0);
+});
 readRoute();
 
 /* ---------- Drawing ---------- */
@@ -147,6 +157,19 @@ document.addEventListener('click', e => {
 document.addEventListener('input', e => { const el = e.target.closest('[data-input]'); if (el) inputs[el.dataset.input]?.(el, e); });
 document.addEventListener('change', e => { const el = e.target.closest('[data-change]'); if (el) changes[el.dataset.change]?.(el, e); });
 const dlg = document.getElementById('dlg');
+// The footer is the source of truth, including changes after validation.
+function syncHeaderSave() {
+  const foot = dlg.querySelector('.sheet-foot .btn.primary');
+  const head = dlg.querySelector('.head-save');
+  if (!foot || !head) return;
+  const label = foot.textContent.length > 12 ? 'Save' : foot.textContent;
+  if (head.disabled !== foot.disabled) head.disabled = foot.disabled;
+  if (head.textContent !== label) head.textContent = label;
+}
+new MutationObserver(syncHeaderSave).observe(dlg, {
+  subtree: true, childList: true, characterData: true,
+  attributes: true, attributeFilter: ['disabled'],
+});
 dlg.addEventListener('click', e => { if (e.target === dlg) closeSheet(); });
 dlg.addEventListener('close', () => { if (dlg.open) return; A.sheet = null; A.form = null; A.sheetStack = []; });
 /** On a phone, tapping away from a box closes the keyboard, which brings the save button back. */
