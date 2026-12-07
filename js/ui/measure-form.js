@@ -1,6 +1,6 @@
 /** Adding or changing one measurement. The way it was measured is required, and remembered per dimension. */
 import { A, actions, inputs, changes } from './state.js';
-import { esc, openSheet, openChild, sheetHead, finishSheet, toast, send, today } from './dom.js';
+import { esc, openSheet, openChild, sheetHead, finishSheet, toast, failed, send, today } from './dom.js';
 import { DIMENSIONS, METHODS, EVIDENCE, CONFIGS, methodsFor, dimsFor, keyDimsFor, readings, measurementProblems } from '../core/measure.js';
 import { toMm } from '../core/units.js';
 import { unit, lastMethod, rememberMethod } from './prefs.js';
@@ -22,6 +22,7 @@ export function openMeasureForm({ id = null, garmentId = null, dimension = null,
     const dim = dimension || keyDimsFor(g.catalogue_id).find(d => !r[d]) || dimsFor(g.catalogue_id)[0] || 'length';
     form = { dimension: dim, value: '', unit: unit(), method: startMethod(dim), evidence: evidence || 'physical', source: '', measured_on: today(), note: '', config: '' };
   }
+  form.startRevision = m?.revision ?? null;
   openChild({ kind: 'measure', id: m?.id || null, garmentId: g.id }, draw, form);
 }
 
@@ -40,8 +41,8 @@ function updateFoot() {
   const btn = document.getElementById('mfSave'), why = document.getElementById('mfWhy');
   if (!btn) return;
   const p = problems();
-  btn.textContent = label();
-  btn.disabled = p.length > 0;
+  btn.textContent = A.form.saving ? 'Saving…' : label();
+  btn.disabled = Boolean(A.form.saving) || p.length > 0;
   why.textContent = p.join(' ');
 }
 
@@ -66,7 +67,7 @@ function draw() {
       <label class="f"><span>Note <span class="optional">(optional)</span></span><input id="mfNote" maxlength="${LIMITS.source}" value="${esc(f.note)}" data-input="mf" data-field="note"></label>
       ${A.sheet.id ? '<button type="button" class="btn danger" data-action="mf-delete">Delete this measurement</button>' : ''}
     </div>
-    <div class="sheet-foot"><p class="why tiny" id="mfWhy" aria-live="polite">${esc(p.join(' '))}</p><button type="button" class="btn primary" id="mfSave" data-action="mf-save" ${p.length ? 'disabled' : ''}>${esc(label())}</button></div>
+    <div class="sheet-foot"><p class="why tiny" id="mfWhy" aria-live="polite">${esc(p.join(' '))}</p><button type="button" class="btn primary" id="mfSave" data-action="mf-save" ${f.saving || p.length ? 'disabled' : ''}>${esc(f.saving ? 'Saving…' : label())}</button></div>
   </div>`);
 }
 
@@ -76,17 +77,27 @@ changes['mf-method'] = el => { A.form.method = el.value; updateFoot(); };
 changes['mf-config'] = el => { A.form.config = el.value; draw(); };
 actions['mf-evidence'] = el => { A.form.evidence = el.dataset.v; draw(); };
 actions['mf-unit'] = el => { A.form.unit = el.dataset.v; draw(); };
-actions['mf-save'] = () => {
-  if (problems().length) return;
+actions['mf-save'] = async () => {
+  if (A.form.saving || problems().length) return;
   const f = A.form, s = A.sheet;
   const fields = {
     dimension: f.dimension, value_mm: toMm(f.value, f.unit), original_value: Number(String(f.value).replace(',', '.')), original_unit: f.unit,
     method: f.method, evidence: f.evidence, source: f.source.trim() || null, measured_on: f.measured_on || null, note: f.note.trim() || null, config: f.config || null,
   };
-  rememberMethod(f.dimension, f.method);
-  send(s.id ? A.repo.updateMeasurement(s.id, fields) : A.repo.addMeasurement({ garment_id: s.garmentId, ...fields }));
-  finishSheet();
-  toast(s.id ? 'Measurement saved' : 'Measurement added');
+  f.saving = true;
+  updateFoot();
+  try {
+    if (s.id) await A.repo.apply({ update: [{ table: 'measurements', id: s.id, revision: f.startRevision, fields }] });
+    else await A.repo.addMeasurement({ garment_id: s.garmentId, ...fields });
+    rememberMethod(f.dimension, f.method);
+    if (A.form === f) finishSheet();
+    toast(s.id ? 'Measurement saved' : 'Measurement added');
+  } catch (e) {
+    failed(e?.code === 'conflict' ? 'This measurement changed elsewhere. Your draft is still here; copy your edits before reopening the latest version.' : 'That didn’t save. Your draft is still here; check your connection and retry.');
+  } finally {
+    f.saving = false;
+    if (A.form === f) updateFoot();
+  }
 };
 actions['mf-delete'] = () => {
   const id = A.sheet.id;
