@@ -620,6 +620,13 @@ await noSideways('Look');
   await save();
   await dialog.locator('[data-testid=look-close]').waitFor();
   await dialog.locator('[data-action=look-save]').click();
+  // The optimistic write also adds a child-variation section to the original page.
+  // Wait for the new look's route AND rendered identity, not that shared section.
+  await eventually(async () => {
+    const hash = new URL(page.url()).hash;
+    if (!/^#look-LOOK-\d{3,5}$/.test(hash) || hash === `#look-${lookId}`) return false;
+    return (await page.locator('header .label').first().innerText()).split(' · ')[0] === hash.slice(6);
+  }, 'Saving a variation opens the newly created look');
   await page.locator('[data-testid=look-variations]').waitFor();
   if (!new RegExp(`A variation of ${lookId}`).test(await page.locator('[data-testid=look-variations]').innerText())) await fail('The new look says it is a variation');
   if (!/different bottoms/.test(await page.locator('[data-testid=look-variations]').innerText())) await fail('It says what differs');
