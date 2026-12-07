@@ -95,7 +95,7 @@ actions['looks-occasion'] = el => { A.looks.occasion = A.looks.occasion === el.d
 changes['looks-sort'] = el => { A.looks.sort = el.value; render(); };
 actions['looks-status'] = el => { A.looks.status = el.dataset.key; render(); };
 actions['looks-tag'] = el => { A.looks.tag = A.looks.tag === el.dataset.key ? '' : el.dataset.key; render(); };
-actions['looks-by-tag'] = el => { const o = d().outfits.find(x => x.look_id === location.hash.slice(6)); A.looks = { status: 'all', tag: el.dataset.tag, shelf: o && isStudyIdea(o) ? 'ideas' : 'mine' }; location.hash = '#looks'; };
+actions['looks-by-tag'] = el => { const o = d().outfits.find(x => x.look_id === location.hash.slice(6)); A.looks = { status: 'all', tag: el.dataset.tag, shelf: o && isStudyIdea(o) ? 'ideas' : 'mine', chosen: true, sort: A.looks?.sort || 'new' }; location.hash = '#looks'; };
 
 const SCORES = [['aesthetic', 'How it looks'], ['physical_fit', 'How it really fits']];
 /** Which photo of the look is showing, per look, while you're on it. */
