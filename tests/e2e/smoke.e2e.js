@@ -95,8 +95,10 @@ if (await page.locator('#mfDim').inputValue() !== 'chest_flat') await fail('A ne
 await page.locator('#mfValue').fill('22.5');
 await page.locator('#mfMethod').selectOption('');
 if (!(await page.locator('#mfSave').isDisabled())) await fail('Saving needs the method');
+await eventually(() => page.locator('.head-save').isDisabled(), 'Header Save is disabled when the method is missing');
 if (!(await page.locator('#mfWhy').innerText()).includes('how it was measured')) await fail('The reason shows beside the button');
 await page.locator('#mfMethod').selectOption('flat');
+await eventually(() => page.locator('.head-save').isEnabled(), 'Header Save becomes enabled after entering the method');
 if ((await page.locator('#mfSave').innerText()) !== 'Add my pit to pit 22.5″') await fail(`The button says what it does, got "${await page.locator('#mfSave').innerText()}"`);
 await shot('measure-form');
 await page.locator('#mfValue').blur();
