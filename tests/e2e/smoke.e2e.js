@@ -128,6 +128,19 @@ await eventually(async () => (await page.locator('section', { hasText: 'Alterati
 /* ---------- Editing a piece; text is always shown as text ---------- */
 await page.locator('[data-action=edit-garment]').click();
 await dialog.waitFor();
+// Dirty drafts must survive a cancelled dismissal.
+await page.locator('#gf-name').fill('Unsaved test name');
+page.once('dialog', d => d.dismiss());
+await page.keyboard.press('Escape');
+if (!(await dialog.isVisible()) || await page.locator('#gf-name').inputValue() !== 'Unsaved test name') await fail('Cancelling Escape retains the garment draft');
+page.once('dialog', d => d.dismiss());
+await dialog.locator('[data-action=sheet-back]').click();
+if (!(await dialog.isVisible()) || await page.locator('#gf-name').inputValue() !== 'Unsaved test name') await fail('Cancelling Back retains the garment draft');
+page.once('dialog', d => d.accept());
+await page.keyboard.press('Escape');
+await dialog.waitFor({ state: 'detached' });
+await page.locator('[data-action=edit-garment]').click();
+await dialog.waitFor();
 await page.locator('#gf-name').fill('<img src=x onerror="window.__xss=1">Tee');
 await page.locator('#gf-name').blur();
 await save();
