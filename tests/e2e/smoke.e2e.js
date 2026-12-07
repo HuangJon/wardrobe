@@ -72,6 +72,17 @@ await page.locator('[data-action=closet-tab][data-key=past]').click();
 await eventually(async () => (await cards.count()) === 1, 'One past piece');
 await page.locator('[data-action=closet-tab][data-key=owned]').click();
 
+/* ---------- Returning to Closet preserves browsing position ---------- */
+await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+const closetY = await page.evaluate(() => window.scrollY);
+if (closetY <= 0) await fail('Closet has a scrollable list for the navigation test');
+await cards.last().click();
+await eventually(() => Promise.resolve(/^#g-/.test(new URL(page.url()).hash)), 'Opening a piece navigates to its detail');
+await page.goBack();
+await page.getByRole('heading', { name: 'Closet' }).waitFor();
+await eventually(async () => Math.abs((await page.evaluate(() => window.scrollY)) - closetY) < 3, 'Back restores Closet scroll position');
+await page.evaluate(() => window.scrollTo(0, 0));
+
 /* ---------- Item: measurements, units, comparison ---------- */
 await page.locator('[data-testid=card]', { hasText: 'TR-01' }).click();
 await page.getByRole('heading', { name: 'Wide pleated trousers' }).waitFor();
@@ -622,6 +633,13 @@ await noSideways('Look');
   await save();
   await dialog.locator('[data-testid=look-close]').waitFor();
   await dialog.locator('[data-action=look-save]').click();
+  // The optimistic write also adds a child-variation section to the original page.
+  // Wait for the new look's route AND rendered identity, not that shared section.
+  await eventually(async () => {
+    const hash = new URL(page.url()).hash;
+    if (!/^#look-LOOK-\d{3,5}$/.test(hash) || hash === `#look-${lookId}`) return false;
+    return (await page.locator('header .label').first().innerText()).split(' · ')[0] === hash.slice(6);
+  }, 'Saving a variation opens the newly created look');
   await page.locator('[data-testid=look-variations]').waitFor();
   if (!new RegExp(`A variation of ${lookId}`).test(await page.locator('[data-testid=look-variations]').innerText())) await fail('The new look says it is a variation');
   if (!/different bottoms/.test(await page.locator('[data-testid=look-variations]').innerText())) await fail('It says what differs');
