@@ -72,6 +72,17 @@ await page.locator('[data-action=closet-tab][data-key=past]').click();
 await eventually(async () => (await cards.count()) === 1, 'One past piece');
 await page.locator('[data-action=closet-tab][data-key=owned]').click();
 
+/* ---------- Returning to Closet preserves browsing position ---------- */
+await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+const closetY = await page.evaluate(() => window.scrollY);
+if (closetY <= 0) await fail('Closet has a scrollable list for the navigation test');
+await cards.last().click();
+await eventually(() => Promise.resolve(/^#g-/.test(new URL(page.url()).hash)), 'Opening a piece navigates to its detail');
+await page.goBack();
+await page.getByRole('heading', { name: 'Closet' }).waitFor();
+await eventually(async () => Math.abs((await page.evaluate(() => window.scrollY)) - closetY) < 3, 'Back restores Closet scroll position');
+await page.evaluate(() => window.scrollTo(0, 0));
+
 /* ---------- Item: measurements, units, comparison ---------- */
 await page.locator('[data-testid=card]', { hasText: 'TR-01' }).click();
 await page.getByRole('heading', { name: 'Wide pleated trousers' }).waitFor();
@@ -95,8 +106,10 @@ if (await page.locator('#mfDim').inputValue() !== 'chest_flat') await fail('A ne
 await page.locator('#mfValue').fill('22.5');
 await page.locator('#mfMethod').selectOption('');
 if (!(await page.locator('#mfSave').isDisabled())) await fail('Saving needs the method');
+await eventually(() => page.locator('.head-save').isDisabled(), 'Header Save is disabled when the method is missing');
 if (!(await page.locator('#mfWhy').innerText()).includes('how it was measured')) await fail('The reason shows beside the button');
 await page.locator('#mfMethod').selectOption('flat');
+await eventually(() => page.locator('.head-save').isEnabled(), 'Header Save becomes enabled after entering the method');
 if ((await page.locator('#mfSave').innerText()) !== 'Add my pit to pit 22.5″') await fail(`The button says what it does, got "${await page.locator('#mfSave').innerText()}"`);
 await shot('measure-form');
 await page.locator('#mfValue').blur();
@@ -1238,6 +1251,20 @@ await rfc2.setFiles(zipPath);
 await fresh.locator('[data-testid=restore-summary]').waitFor({ timeout: 20000 });
 if ((await freshDialog.locator('.sheet-foot .btn.primary').innerText()).trim() !== 'Nothing to add') await fail('Restoring twice adds nothing');
 
+/* ---------- Identical new files in one batch ---------- */
+await page.goto(`${url}#g-TR-02`);
+await page.getByRole('heading', { name: 'Extra-wide gabardine trousers' }).waitFor();
+const beforeBatch = await thumbs.count();
+const duplicateBytes = Buffer.concat([readFileSync(TEE), Buffer.from('batch-duplicate-regression')]);
+await choose(page.locator('[data-testid=add-photos] [data-action=pick-photos]'), [
+  { name: 'batch-a.png', mimeType: 'image/png', buffer: duplicateBytes },
+  { name: 'batch-b.png', mimeType: 'image/png', buffer: duplicateBytes },
+]);
+await dialog.waitFor();
+await eventually(async () => await dialog.locator('.sheet-foot .btn.primary').isEnabled(), 'Both files are prepared', 20);
+await save();
+await eventually(async () => /2 photos added/.test(await page.locator('#toast').innerText()), 'Batch finishes', 20);
+if (await thumbs.count() !== beforeBatch + 1) await fail('Identical new files in one batch produce one photo');
 await browser.close();
 if (errors.length) await fail(`Page errors:\n${errors.join('\n')}`);
 console.log('Smoke test passed');
