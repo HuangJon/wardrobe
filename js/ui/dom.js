@@ -106,14 +106,28 @@ export function refreshOpenSheet() {
   if (!d.open || !A.sheet || !LIVE.includes(A.sheet.kind) || !drawers[A.sheet.kind]) return;
   redrawKeeping(d, drawers[A.sheet.kind]);
 }
-// Only forms that opt in with an initial snapshot are protected.
+// Only forms that opt in with protect() are guarded against being closed by accident.
+const SKIP = new Set(['initialDraft', 'draftKeys', 'saving', 'saveError', 'isDirty']);
+// Saved rows stand in by their id, so fresh data arriving underneath doesn't look like an edit.
+const plain = (k, v) => (v instanceof Set ? [...v].sort() : v instanceof Map ? [...v.keys()] : v && typeof v === 'object' && 'revision' in v && v.id ? v.id : v);
+const snapshot = (f, keys) => JSON.stringify((keys || Object.keys(f).filter(k => !SKIP.has(k)).sort()).map(k => [k, f[k]]), plain);
+/**
+ * Guards a popup's form: Back, Escape, tapping outside, leaving the screen or closing the tab ask
+ * before throwing away what was typed. keys: only these count as edits; isDirty: a custom test.
+ */
+export function protect(form, { keys = null, isDirty = null } = {}) {
+  form.draftKeys = keys;
+  if (isDirty) form.isDirty = isDirty;
+  form.initialDraft = snapshot(form, keys);
+  return form;
+}
 function protectedForms(all) {
   return [...new Set([A.form, ...(all ? (A.sheetStack || []).map(s => s.form) : [])])]
     .filter(f => typeof f?.initialDraft === 'string');
 }
 function draftDirty(f) {
-  const { initialDraft, saving, saveError, ...values } = f;
-  return JSON.stringify(values) !== initialDraft;
+  if (f.isDirty) return Boolean(f.isDirty(f));
+  return snapshot(f, f.draftKeys) !== f.initialDraft;
 }
 export function hasUnsavedDraft() {
   return protectedForms(true).some(f => f.saving || draftDirty(f));
@@ -205,13 +219,33 @@ export function toast(message, undo, label = 'Undo') {
 }
 
 /** Runs a write without waiting. Offline writes stay open until reconnecting, so only failure is reported. */
+export const whyFailed = e => (e?.code === 'conflict' ? 'That changed somewhere else, so your change wasn’t saved. The latest version is showing; try again.'
+  : e?.code === '42501' || e?.code === 'permission-denied' ? 'That change was refused. Check that you’re signed in.'
+  : 'That change didn’t save. Check your connection and try again.');
 export function send(promise) {
-  return promise.catch(e => {
-    const why = e?.code === 'conflict' ? 'That piece changed somewhere else, so your change wasn’t saved. The latest version is showing; try again.'
-      : e?.code === '42501' || e?.code === 'permission-denied' ? 'That change was refused. Check that you’re signed in.'
-      : 'That change didn’t save. Check your connection and try again.';
-    failed(why);
-  });
+  return promise.catch(e => failed(whyFailed(e)));
+}
+/**
+ * Saves with the popup still open: its button says Saving… and ignores more taps, and if the save
+ * fails the popup stays with everything typed and says why. Resolves true when it saved.
+ */
+export async function saveFromSheet(write) {
+  const f = A.form;
+  if (!f || f.saving) return false;
+  const btn = () => sheet().querySelector('.sheet-foot .btn.primary');
+  const b = btn(), label = b?.textContent;
+  f.saving = true; f.saveError = '';
+  if (b) { b.disabled = true; b.textContent = 'Saving…'; }
+  try { await write(); return true; }
+  catch (e) {
+    f.saveError = `${whyFailed(e)} What you typed is still here.`;
+    failed(f.saveError);
+    return false;
+  } finally {
+    f.saving = false;
+    const now = btn();
+    if (A.form === f && now && now.textContent === 'Saving…') { now.disabled = false; now.textContent = label; }
+  }
 }
 
 /** Saves a text file to the phone or computer. The preview can't save files, so it says so. */

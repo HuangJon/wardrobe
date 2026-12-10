@@ -3,7 +3,7 @@
  * gets a permanent reference ID (REF-0012) that studies and briefs can cite.
  */
 import { A, actions, changes, inputs, render } from './state.js';
-import { esc, svg, ICON, openSheet, openChild, sheetHead, finishSheet, closeSheet, toast, send, failed, registerSheet } from './dom.js';
+import { esc, svg, ICON, openSheet, openChild, sheetHead, finishSheet, closeSheet, toast, send, failed, registerSheet, protect } from './dom.js';
 import { preparePhoto, photoImg, showPhotos, rememberPhoto } from './images.js';
 import { PHOTO, PHOTO_TYPES, VIEWS, nextRefId, sameFile, storageUsed, storageLevel, photoKeys, fmtBytes, photoLinkWrites, OF_ME, photoAddedWrites } from '../core/photos.js';
 import { compareIds, uuid } from '../core/ids.js';
@@ -45,7 +45,7 @@ changes['photos-picked'] = async el => {
   if (A.sheet?.kind === 'add-menu' || A.sheet?.kind === 'photo') closeSheet();
   const target = assetId ? A.repo.data.assets.find(a => a.id === assetId) : null;
   // Open on top first, so the popup underneath (a study, say) keeps its own state for Back.
-  openChild({ kind: 'add-photos' }, drawAdd, { busy: true, items: [], garmentId, assetId, lookId, problems: [], byName, kind: 'mine' });
+  openChild({ kind: 'add-photos' }, drawAdd, protect({ busy: true, items: [], garmentId, assetId, lookId, problems: [], byName, kind: 'mine' }, { isDirty: f => f.items.length > 0 }));
   // A photo added to a look starts out showing that look's pieces.
   const lookIds = lookId ? A.repo.data.outfit_items.filter(i => i.outfit_id === lookId && !i.deleted && i.garment_id).map(i => i.garment_id) : [];
   for (const file of files) {
@@ -335,7 +335,7 @@ export function openAddMenu() {
 
 /* ---------- Photo links pasted on one piece ---------- */
 export function openLinkAdd(garmentId) {
-  openChild({ kind: 'link-add' }, drawLinkAdd, { garmentId, text: '', type: 'product', view: '', height: '', size: '' });
+  openChild({ kind: 'link-add' }, drawLinkAdd, protect({ garmentId, text: '', type: 'product', view: '', height: '', size: '' }, { keys: ['text'] }));
 }
 const leftOut = k => `${k.notLink ? `${k.notLink} line${k.notLink === 1 ? ' isn’t a web link' : 's aren’t web links'}. ` : ''}${k.already ? `${k.already} already on this piece. ` : ''}${k.shared ? `${k.shared} already in the app for another piece: linked here, not added twice.` : ''}`;
 function drawLinkAdd() {

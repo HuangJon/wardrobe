@@ -1,6 +1,6 @@
 /** Adding a new piece (it gets the next free ID in its category) or editing one. IDs never change. */
 import { A, actions, inputs, changes } from './state.js';
-import { esc, openSheet, openChild, registerSheet, sheetHead, finishSheet, toast, failed } from './dom.js';
+import { esc, openSheet, openChild, registerSheet, protect, sheetHead, finishSheet, toast, failed } from './dom.js';
 import { duplicateCandidates } from '../core/duplicates.js';
 import { PREFIXES, GROUPS } from '../core/ids.js';
 import { parseMoney, fmtMoney, totalCost } from '../core/units.js';
@@ -24,7 +24,7 @@ export function openGarmentForm({ id = null, category = null } = {}) {
     ? { ...Object.fromEntries(TEXT.map(k => [k, g[k] || ''])), category: g.category, status: g.status, qty: String(g.qty || 1), price: g.price_cents != null ? String(g.price_cents / 100) : '', ...centsForm(g), year: g.year ? String(g.year) : '', tags: (g.tags || []).join(', ') }
     : { ...Object.fromEntries(TEXT.map(k => [k, ''])), category: category || 'TE', status: 'owned', qty: '1', price: '', shipping: '', duties: '', other: '', year: String(new Date().getFullYear()), verification: 'Confirmed', tags: '' };
   form.startRevision = g?.revision ?? null;
-  form.initialDraft = JSON.stringify(form);
+  protect(form, { keys: Object.keys(form) });
   openChild({ kind: 'garment', id: g?.id || null }, draw, form);
 }
 

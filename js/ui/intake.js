@@ -4,7 +4,7 @@
  * you can stop and carry on later.
  */
 import { A, actions, changes, inputs } from './state.js';
-import { esc, openSheet, openChild, sheetHead, closeSheet, failed, toast, today, registerSheet, downloadFile } from './dom.js';
+import { esc, openSheet, openChild, sheetHead, closeSheet, failed, toast, today, registerSheet, downloadFile, protect } from './dom.js';
 import { TASKS, FACTS, SKIP_REASONS, NOT_NEEDED, researchBrief, researchBlocks, missingFor, measureRows, queueFor, groupCounts, newSession, progress, advance, resumeSession, measurementsFrom } from '../core/intake.js';
 import { METHODS, DIMENSIONS, EVIDENCE, methodsFor, readings } from '../core/measure.js';
 import { GROUPS, uuid } from '../core/ids.js';
@@ -255,17 +255,19 @@ function researchPieces(group) {
   const ids = new Set([...queueFor(d(), 'facts', group), ...queueFor(d(), 'measure', group)].map(x => x.g.id));
   return d().garments.filter(g => ids.has(g.id)).sort((a, b) => a.catalogue_id.localeCompare(b.catalogue_id, 'en', { numeric: true }));
 }
+/** A pasted reply counts as unsaved until every block in it has been checked and saved. */
+const researchDirty = f => Boolean(f.reply.trim()) && !(f.blocks?.length && f.blocks.every((b, i) => f.done[i]));
 actions['research-open'] = () => {
   const pieces = researchPieces(A.form.group).slice(0, ASK_MAX);
   const brief = researchBrief(pieces, d(), { firstRef: nextRefId(d().assets), fileName: `form-research-${today()}.md` });
-  openChild({ kind: 'research' }, drawResearch, { brief, count: pieces.length, reply: '', blocks: null, done: {} });
+  openChild({ kind: 'research' }, drawResearch, protect({ brief, count: pieces.length, reply: '', blocks: null, done: {} }, { isDirty: researchDirty }));
 };
 /**
  * The same ask-and-paste-back popup for any message: title, what it covers, and an optional file
  * to save alongside (the audit's spreadsheet).
  */
 export function openResearch({ brief, title, covers, file = null }) {
-  openChild({ kind: 'research' }, drawResearch, { brief, title, covers, file, reply: '', blocks: null, done: {} });
+  openChild({ kind: 'research' }, drawResearch, protect({ brief, title, covers, file, reply: '', blocks: null, done: {} }, { isDirty: researchDirty }));
 }
 const BLOCK_NAMES = { catalogue: ['piece', 'facts'], measurements: ['measurement', 'measurements'], references: ['photo link', 'photo links'] };
 function drawResearch() {

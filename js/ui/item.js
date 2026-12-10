@@ -1,7 +1,7 @@
 /** One piece: its facts, photos, measurements (with how each was taken), comparisons and planned changes. */
 import { wearLine } from './wear.js';
 import { A, actions, changes, inputs, render } from './state.js';
-import { esc, svg, ICON, SHAPE, toast, send, openSheet, openChild, sheetHead, closeSheet, registerSheet, backButton } from './dom.js';
+import { esc, svg, ICON, SHAPE, toast, send, openSheet, openChild, sheetHead, closeSheet, registerSheet, backButton, protect, saveFromSheet } from './dom.js';
 import { groupOf, PREFIXES, compareIds } from '../core/ids.js';
 import { DIMENSIONS, METHODS, CONFIGS, DETAIL_DIMS, dimsFor, keyDimsFor, readings, otherReadings, compare } from '../core/measure.js';
 import { fmtLength, fmtDelta, fmtMoney, totalCost, hasExtras, EXTRA_COSTS } from '../core/units.js';
@@ -362,16 +362,16 @@ registerSheet('bought', drawBought);
 actions['bought-open'] = el => {
   const g = A.repo.data.garments.find(x => x.id === el.dataset.id);
   const v = c => (Number.isInteger(c) ? String(c / 100) : '');
-  openChild({ kind: 'bought' }, drawBought, { id: g.id, price: v(g.price_cents), shipping: v(g.shipping_cents), duties: v(g.duties_cents), other: v(g.other_costs_cents), from: g.bought_from || '' });
+  openChild({ kind: 'bought' }, drawBought, protect({ id: g.id, price: v(g.price_cents), shipping: v(g.shipping_cents), duties: v(g.duties_cents), other: v(g.other_costs_cents), from: g.bought_from || '' }));
 };
 inputs['bo-field'] = el => { A.form[el.dataset.key] = el.value; };
 changes['bo-field'] = () => drawBought();
-actions['bought-save'] = el => {
+actions['bought-save'] = async el => {
   const f = A.form, g = A.repo.data.garments.find(x => x.id === f.id);
   const before = { status: g.status, price_cents: g.price_cents ?? null, shipping_cents: g.shipping_cents ?? null, duties_cents: g.duties_cents ?? null, other_costs_cents: g.other_costs_cents ?? null, bought_from: g.bought_from ?? null, year: g.year ?? null };
   const here = el.dataset.here === '1';
   const { fields } = boughtFields(g, { price_cents: parseMoney(f.price), extras: { shipping_cents: parseMoney(f.shipping), duties_cents: parseMoney(f.duties), other_costs_cents: parseMoney(f.other) }, bought_from: f.from, here, year: new Date().getFullYear() });
-  send(A.repo.updateGarment(g.id, fields));
+  if (!(await saveFromSheet(() => A.repo.updateGarment(g.id, fields)))) return;
   const undo = () => { closeSheet(); send(A.repo.updateGarment(g.id, Object.fromEntries(Object.keys(fields).map(k => [k, before[k]])))); };
   if (here) {
     // Straight to what to do while it's in hand.

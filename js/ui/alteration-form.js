@@ -3,7 +3,7 @@
  * the status says where it is, and marking it done never changes the measurements.
  */
 import { A, actions, inputs, changes } from './state.js';
-import { esc, openSheet, openChild, sheetHead, finishSheet, toast, send } from './dom.js';
+import { esc, openSheet, openChild, sheetHead, finishSheet, toast, send, protect, saveFromSheet } from './dom.js';
 import { DIMENSIONS, METHODS, methodsFor, dimsFor, readings, best } from '../core/measure.js';
 import { toMm, fmtLength, parseMoney } from '../core/units.js';
 import { ALTERATION_STATUSES, LIMITS } from '../config/app.js';
@@ -20,7 +20,7 @@ export function openAlterationForm({ id = null, garmentId = null }) {
   const form = a
     ? { description: a.description, dimension: a.dimension || '', target: toText(a.target_mm), unit: u, method: a.method || '', status: a.status, cost: a.cost_cents != null ? String(a.cost_cents / 100) : '', done_by: a.done_by || '', done_on: a.done_on || '' }
     : { description: '', dimension: '', target: '', unit: u, method: '', status: 'proposed', cost: '', done_by: '', done_on: '' };
-  openChild({ kind: 'alteration', id: a?.id || null, garmentId: g.id }, draw, form);
+  openChild({ kind: 'alteration', id: a?.id || null, garmentId: g.id }, draw, protect(form));
 }
 
 function problems() {
@@ -68,7 +68,7 @@ inputs.af = el => { A.form[el.dataset.field] = el.value; updateFoot(); };
 changes['af-dim'] = el => { A.form.dimension = el.value; A.form.method = ''; if (!el.value) A.form.target = ''; draw(); };
 changes['af-method'] = el => { A.form.method = el.value; updateFoot(); };
 actions['af-status'] = el => { A.form.status = el.dataset.v; draw(); };
-actions['af-save'] = () => {
+actions['af-save'] = async () => {
   if (problems().length) return;
   const f = A.form, s = A.sheet;
   const current = f.dimension ? best(readings(A.repo.data.measurements, s.garmentId)[f.dimension]) : null;
@@ -78,8 +78,9 @@ actions['af-save'] = () => {
     done_by: f.done_by.trim() || null, done_on: f.done_on || null,
   };
   if (!s.id && current && current.method === fields.method) fields.original_mm = current.value_mm;
-  send(s.id ? A.repo.updateAlteration(s.id, fields) : A.repo.addAlteration({ garment_id: s.garmentId, ...fields }));
-  finishSheet();
+  const f0 = A.form;
+  if (!(await saveFromSheet(() => (s.id ? A.repo.updateAlteration(s.id, fields) : A.repo.addAlteration({ garment_id: s.garmentId, ...fields }))))) return;
+  if (A.form === f0) finishSheet();
   toast(s.id ? 'Alteration saved' : 'Alteration planned');
 };
 actions['af-delete'] = () => {

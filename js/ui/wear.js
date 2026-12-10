@@ -1,6 +1,6 @@
 /** Today's outfit: a photo (or not) and the pieces in it. That's the wear log. */
 import { A, actions, changes, inputs, render } from './state.js';
-import { esc, svg, ICON, openSheet, openChild, sheetHead, closeSheet, failed, toast, today, fmtDate, registerSheet } from './dom.js';
+import { esc, svg, ICON, openSheet, openChild, sheetHead, closeSheet, failed, toast, today, fmtDate, registerSheet, protect, saveFromSheet } from './dom.js';
 import { uuid } from '../core/ids.js';
 import { fmtMoney, totalCost } from '../core/units.js';
 import { wearStats, coverage, toTag, recentSets, tagSuggestions, wearWrites, retagWrites, piecesByEvent } from '../core/wear.js';
@@ -27,7 +27,8 @@ changes['outfit-picked'] = async el => {
 function openOutfit({ prep = null, event = null }) {
   const chosen = event ? (piecesByEvent(d()).get(event.id) || []) : [];
   const day = event?.worn_on || (prep?.capturedOn && prep.capturedOn <= today() ? prep.capturedOn : today());
-  openChild({ kind: 'outfit' }, drawOutfit, { prep, event, day, note: event?.note || '', chosen: new Set(chosen), q: '' });
+  openChild({ kind: 'outfit' }, drawOutfit, protect({ prep, event, day, note: event?.note || '', chosen: new Set(chosen), q: '' }, { keys: ['day', 'note', 'chosen'], isDirty: f => Boolean(f.prep) || JSON.stringify([f.day, f.note, [...f.chosen].sort()]) !== f.start }));
+  A.form.start = JSON.stringify([A.form.day, A.form.note, [...A.form.chosen].sort()]);
 }
 registerSheet('outfit', () => drawOutfit());
 
@@ -75,13 +76,14 @@ actions['outfit-save'] = async () => {
   if (f.event) {
     const w = retagWrites(d(), f.event, ids, uuid);
     const noteChanged = (f.note.trim() || null) !== (f.event.note || null);
-    closeSheet();
-    try {
+    const ok = await saveFromSheet(async () => {
       await A.repo.apply({ insert: w.insert, update: w.update.filter(u => u.table !== 'wear_events') });
       const ev = d().wear_events.find(e => e.id === f.event.id);
       const fields = { ...(w.update.find(u => u.table === 'wear_events')?.fields || {}), ...(noteChanged ? { note: f.note.trim().slice(0, 200) || null } : {}) };
       if (Object.keys(fields).length) await A.repo.apply({ update: [{ table: 'wear_events', id: ev.id, revision: ev.revision, fields }] });
-    } catch { failed('That didn’t save. Check your connection and try again.'); return; }
+    });
+    if (!ok) return;
+    if (A.form === f) closeSheet();
     if (f.event.asset_id) await clearPhotoToAdd(ids);
     render();
     toast(ids.length ? `Tagged ${ids.length} piece${ids.length === 1 ? '' : 's'}` : 'Left to tag later');

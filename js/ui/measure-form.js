@@ -1,6 +1,6 @@
 /** Adding or changing one measurement. The way it was measured is required, and remembered per dimension. */
 import { A, actions, inputs, changes } from './state.js';
-import { esc, openSheet, openChild, registerSheet, sheetHead, finishSheet, toast, failed, send, today } from './dom.js';
+import { esc, openSheet, openChild, registerSheet, protect, sheetHead, finishSheet, toast, failed, send, today } from './dom.js';
 import { DIMENSIONS, METHODS, EVIDENCE, CONFIGS, methodsFor, dimsFor, keyDimsFor, readings, measurementProblems } from '../core/measure.js';
 import { toMm } from '../core/units.js';
 import { unit, lastMethod, rememberMethod } from './prefs.js';
@@ -23,7 +23,7 @@ export function openMeasureForm({ id = null, garmentId = null, dimension = null,
     form = { dimension: dim, value: '', unit: unit(), method: startMethod(dim), evidence: evidence || 'physical', source: '', measured_on: today(), note: '', config: '' };
   }
   form.startRevision = m?.revision ?? null;
-  form.initialDraft = JSON.stringify(form);
+  protect(form, { keys: Object.keys(form) });
   openChild({ kind: 'measure', id: m?.id || null, garmentId: g.id }, draw, form);
 }
 

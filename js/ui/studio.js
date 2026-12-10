@@ -5,7 +5,7 @@
  */
 import { A, actions, inputs, changes, render } from './state.js';
 import { studioTools, bringInSection } from './settings.js';
-import { esc, svg, ICON, openSheet, openChild, sheetHead, finishSheet, closeSheet, toast, send, failed, today, registerSheet, backButton } from './dom.js';
+import { esc, svg, ICON, openSheet, openChild, sheetHead, finishSheet, closeSheet, toast, send, failed, today, registerSheet, backButton, protect } from './dom.js';
 import { GROUPS, uuid } from '../core/ids.js';
 import { DIMENSIONS, METHODS } from '../core/measure.js';
 import { overviewPieces, planOverviewSheets, attachments, overviewBrief, ATTACHMENT_LIMIT } from '../core/overview.js';
@@ -213,7 +213,7 @@ export function reopenStudyFiles(code) {
 
 /* ---------- Bringing a reply back ---------- */
 export function openImportReply(studyCode = '', text = '') {
-  openChild({ kind: 'reply' }, drawReply, { text, parsed: null, plan: null, error: '', studyCode, renders: [] });
+  openChild({ kind: 'reply' }, drawReply, protect({ text, parsed: null, plan: null, error: '', studyCode, renders: [] }, { isDirty: f => Boolean(f.text.trim()) && !f.plan?.already }));
   if (text) check();
 }
 async function check() {

@@ -4,7 +4,7 @@
  * thing is, and what it would do. Nothing is saved until you press the button.
  */
 import { A, actions, changes, inputs, render } from './state.js';
-import { esc, svg, ICON, openSheet, openChild, sheetHead, closeSheet, toast, send, failed, registerSheet } from './dom.js';
+import { esc, svg, ICON, openSheet, openChild, sheetHead, closeSheet, toast, send, failed, registerSheet, protect } from './dom.js';
 import { sortParts, pieceRows, matchPieces, planBringIn, likeness } from '../core/bringin.js';
 import { readZip } from '../core/restore.js';
 import { findingsFrom } from '../core/audit.js';
@@ -22,7 +22,7 @@ const MIME = { jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'i
 const gById = id => A.repo.data.garments.find(g => g.id === id);
 
 export function openBringIn({ text = '' } = {}) {
-  openChild({ kind: 'bring-in' }, draw, { stage: 'pick', paste: text, entries: [], sorted: null, rows: [], decisions: {}, error: '', progress: '', result: null });
+  openChild({ kind: 'bring-in' }, draw, protect({ stage: 'pick', paste: text, entries: [], sorted: null, rows: [], decisions: {}, error: '', progress: '', result: null }, { isDirty: f => f.stage !== 'done' && (Boolean(f.paste.trim()) || f.entries.length > 0) }));
   if (text) readPaste();
 }
 actions['bring-in'] = () => openBringIn();
