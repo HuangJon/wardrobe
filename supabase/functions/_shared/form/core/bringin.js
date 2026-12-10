@@ -13,6 +13,8 @@
  *   photos/…          image files named in photos.csv (or named by ID, like "TR-05 front.jpg")
  *   notes.md          anything to read; a findings table (ID,Problem,Suggested fix,How sure) is listed
  */
+import { likeness, nameLikeness, sameThing, UNKNOWN_BRAND, variantConflict } from './duplicates.js';
+export { likeness } from './duplicates.js';
 import { csvObjects } from './csv.js';
 import { normalizeId, parseId, nextId, uuid, PREFIXES, compareIds } from './ids.js';
 import { mapColumns, GARMENT_COLUMNS, planCatalogueImport, typeFrom, viewFrom } from './catalogue-import.js';
@@ -111,29 +113,6 @@ export function sortParts(entries) {
 
 /* ---------- Matching what it says to your pieces ---------- */
 
-// Plain stems, so "beaded" meets "bead" and "rings" meets "ring".
-const stem = w => (w.length > 5 && w.endsWith('ed') ? w.slice(0, -2) : w.length > 3 && w.endsWith('s') && !w.endsWith('ss') ? w.slice(0, -1) : w);
-const words = s => new Set(norm(s).split(' ').filter(w => w.length > 1 && !['the', 'and', 'by', 'of', 'with'].includes(w)).map(stem));
-const overlap = (a, b) => { const A = words(a), B = words(b); if (!A.size || !B.size) return 0; let n = 0; for (const w of A) if (B.has(w)) n += 1; return n / Math.min(A.size, B.size); };
-const brandOf = s => norm(s).replace(/\s+/g, '');
-const sameBrand = (a, b) => { const x = brandOf(a), y = brandOf(b); return Boolean(x && y && (x === y || x.includes(y) || y.includes(x))); };
-const cleanUrl = u => String(u || '').trim().toLowerCase().replace(/^https?:\/\/(www\.)?/, '').replace(/[?#].*$/, '').replace(/\/+$/, '').replace(/\/(en|en-us|en-eu|en-gb)\//, '/');
-const UNKNOWN_BRAND = /unknown|unbranded|seller/i;
-
-/** How alike an incoming row and a piece are: 0 (nothing in common) and up. */
-export function likeness(row, g) {
-  let s = 0;
-  if (row.product_code && g.product_code && norm(row.product_code) === norm(g.product_code)) s += 5;
-  if (row.product_url && g.product_url && cleanUrl(row.product_url) === cleanUrl(g.product_url)) s += 5;
-  const brandKnown = row.brand && !UNKNOWN_BRAND.test(row.brand) && g.brand;
-  if (brandKnown && sameBrand(row.brand, g.brand)) s += 2;
-  if (brandKnown && !sameBrand(row.brand, g.brand)) s -= 3;
-  s += Math.round(nameLikeness(row, g) * 4);
-  return s;
-}
-const nameLikeness = (row, g) => Math.max(overlap(row.name, g.name), overlap(row.name, g.product_name), overlap(row.product_name, g.product_name), overlap(row.product_name, g.name));
-const sameThing = (row, g) => (row.product_code && g.product_code && norm(row.product_code) === norm(g.product_code)) || (row.product_url && g.product_url && cleanUrl(row.product_url) === cleanUrl(g.product_url));
-
 /** Guesses the kind (two-letter prefix) for a new piece from its ID or its words. */
 const KIND_WORDS = [[/watch|ring|necklace|bracelet|chain|earring|pendant/i, 'JW'], [/belt/i, 'BT'], [/cap|hat|beanie|glasses|sunglasses/i, 'HW'], [/bag|tote|backpack|pouch/i, 'BG'],
   [/boot|shoe|sneaker|loafer|derby|sandal/i, 'FW'], [/jean|denim/i, 'DN'], [/cargo/i, 'CG'], [/short/i, 'SO'], [/trouser|pant|slack|hakama/i, 'TR'], [/coat|parka/i, 'CT'], [/blazer|suit/i, 'TL'],
@@ -156,7 +135,7 @@ export function pieceRows(parts) {
       const raw_id = get('catalogue_id');
       if (!raw_id && !get('name') && !get('product_name')) return;
       const imageCol = headers.find(h => /image (url|link)|photo (url|link)|^image$/.test(norm(h)));
-      rows.push({ key: `${part.name}#${i}`, index: i, part: part.name, mapped, raw_id, image: imageCol ? String(r[imageCol] ?? '').trim() : '', id: normalizeId(raw_id), name: get('name'), brand: get('brand'), product_name: get('product_name'), product_code: get('product_code'), product_url: get('product_url'), size: get('size_label') });
+      rows.push({ key: `${part.name}#${i}`, index: i, part: part.name, mapped, raw_id, image: imageCol ? String(r[imageCol] ?? '').trim() : '', id: normalizeId(raw_id), name: get('name'), brand: get('brand'), product_name: get('product_name'), product_code: get('product_code'), product_url: get('product_url'), size: get('size_label'), colour: get('colour') });
     });
   }
   return rows;
@@ -174,11 +153,12 @@ export function matchPieces(rows, garments) {
   const used = new Set();
   return rows.map(row => {
     const have = row.id && live.find(g => g.catalogue_id === row.id);
-    const ranked = live.map(g => ({ g, s: likeness(row, g) })).filter(x => x.s >= 4).sort((a, b) => b.s - a.s || compareIds(a.g.catalogue_id, b.g.catalogue_id));
+    const ranked = live.map(g => ({ g, s: likeness(row, g) })).filter(x => x.s >= 4 && !variantConflict(row, x.g)).sort((a, b) => b.s - a.s || compareIds(a.g.catalogue_id, b.g.catalogue_id));
     const best = ranked.find(x => !used.has(x.g.id))?.g || null;
     const describes = row.name || row.product_name || (row.brand && !UNKNOWN_BRAND.test(row.brand));
     let out;
     // Same ID counts only when nothing says otherwise: a name has to agree too, not just the brand.
+    // A different size or colour on the same ID is a correction, not a different piece.
     const agrees = have && (!describes || sameThing(row, have) || (!(row.name || row.product_name) ? likeness(row, have) >= 0 : nameLikeness(row, have) >= 0.34));
     if (agrees && (!best || best.id === have.id || likeness(row, best) - likeness(row, have) < 3)) out = { decision: 'match', target: have.id, why: 'Same ID' };
     else if (have) out = best && best.id !== have.id

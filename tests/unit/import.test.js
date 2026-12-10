@@ -114,3 +114,14 @@ test('a file without a Status column never warns about status', async () => {
   assert.deepEqual(plan.items[0].warnings, []);
   assert.deepEqual(plan.writes.update[0].fields, { product_name: 'MADE-UP WIDE TROUSERS' }, 'status stays Arriving');
 });
+
+test('new catalogue IDs warn about existing and same-batch duplicates without merging variants', () => {
+ const existing = {...empty, garments:[{id:'g', catalogue_id:'TE-01',category:'TE',name:'Test tee',brand:'Maker',size_label:'M',colour:'Black',product_code:'X1'}]};
+ const plan = planCatalogueImport('ID,Name,Brand,Size,Colour,Product code\nTE-02,Test tee,Maker,M,Black,X1\nTE-03,Test tee,Maker,L,Black,X1\nTE-04,Test tee,Maker,M,White,X1\nTE-05,Test tee,Maker,M,White,X1',existing);
+ assert.equal(plan.counts.new,4);
+ assert.match(plan.items[0].warnings.join(' '), /Possible duplicate: TE-01/);
+ assert.equal(plan.items[1].warnings.length,0);
+ assert.equal(plan.items[2].warnings.length,0);
+ assert.match(plan.items[3].warnings.join(' '), /Possible duplicate: TE-04/);
+ assert.equal(plan.writes.update.length,0);
+});

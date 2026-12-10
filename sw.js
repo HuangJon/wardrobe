@@ -19,6 +19,7 @@ const APP_FILES = [
   './js/core/catalogue-import.js',
   './js/core/completeness.js',
   './js/core/csv.js',
+  './js/core/duplicates.js',
   './js/core/evidence.js',
   './js/core/focused.js',
   './js/core/handoff.js',

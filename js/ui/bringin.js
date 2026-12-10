@@ -86,7 +86,7 @@ function choicesFor(row, d) {
   const near = live.map(g => ({ g, s: likeness(row, g) })).filter(x => x.s >= 2).sort((a, b) => b.s - a.s).slice(0, 5).map(x => x.g);
   const same = row.id && live.find(g => g.catalogue_id === row.id);
   const list = [...new Map([d.target && gById(d.target), same, ...near].filter(Boolean).map(g => [g.id, g])).values()];
-  return [...list.map(g => [`g:${g.id}`, `Your ${g.catalogue_id} ${g.name}`]), ['new', 'A new piece'], ['skip', 'Leave it out']];
+  return [...list.map(g => [`g:${g.id}`, `Your ${g.catalogue_id} ${g.name}${[g.size_label, g.colour].filter(Boolean).length ? ` (${[g.size_label, g.colour].filter(Boolean).join(' · ')})` : ''}`]), ['new', 'A new piece'], ['skip', 'Leave it out']];
 }
 function pieceCard(row, idMap) {
   const d = A.form.decisions[row.key];

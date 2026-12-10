@@ -245,6 +245,22 @@ await page.locator('[data-action=remove-garment]').click();
 await page.getByRole('heading', { name: 'Closet' }).waitFor();
 await page.locator('#toast button', { hasText: 'Undo' }).click();
 await page.getByRole('heading', { name: 'Test cardigan' }).waitFor();
+// The same thing again: it says you may already have it, in the form; the next press adds it on purpose.
+await page.locator('[data-action=add-garment]').click();
+await page.locator('[data-action=add-garment-form]').click();
+await page.locator('#gfCat').selectOption('KN');
+await page.locator('#gf-name').fill('Test cardigan');
+await page.locator('#gf-name').blur();
+await save();
+await dialog.locator('[data-testid=gf-duplicate]').waitFor();
+if (!/KN-03 Test cardigan/.test(await dialog.locator('[data-testid=gf-duplicate]').innerText())) await fail('The warning names the piece you may already have');
+if (!/^Add KN-04 anyway/.test(await page.locator('#gfSave').innerText())) await fail(`The button says it adds a separate piece: ${await page.locator('#gfSave').innerText()}`);
+await shot('add-duplicate-warning');
+await save();
+await page.getByRole('heading', { name: 'Test cardigan' }).waitFor();
+if (!(await page.locator('header .label, .detail-id').first().innerText()).includes('KN-04')) await fail('Added anyway, as KN-04');
+await page.locator('[data-action=remove-garment]').click();
+await page.getByRole('heading', { name: 'Closet' }).waitFor();
 
 /* ---------- Photos: resized on the device, stored once, linked to several pieces ---------- */
 const TROUSERS = 'tests/fixtures/made-up-trousers.jpg', TEE = 'tests/fixtures/made-up-tee.png';
