@@ -87,3 +87,19 @@ test('a backup from a newer version of the app is refused, not half-restored', (
   b.manifest = { ...b.manifest, schema_version: 99 };
   assert.match(planRestore(b, photos, {}, keysFor).errors[0], /newer version/);
 });
+
+test('a variation comes back after the look it varies, and a link to something not restored is let go, not the look', () => {
+  const b = backup();
+  b.records.tables.outfits = [
+    { id: 'o2', look_id: 'LOOK-002', name: 'Made-up variation', status: 'concept', variant_of: 'o1', cover_asset_id: 'a1' },
+    { id: 'o1', look_id: 'LOOK-001', name: 'Made-up look', status: 'real' },
+    { id: 'o3', look_id: 'LOOK-003', name: 'Orphan variation', status: 'concept', variant_of: 'not-here', cover_asset_id: 'not-here' },
+  ];
+  const p = planRestore(b, photos, {}, keysFor);
+  assert.deepEqual(p.insert.outfits.map(o => o.id), ['o1', 'o3', 'o2'], 'bases first');
+  assert.equal(p.insert.outfits.find(o => o.id === 'o2').variant_of, 'o1');
+  assert.equal(p.insert.outfits.find(o => o.id === 'o2').cover_asset_id, 'a1');
+  const orphan = p.insert.outfits.find(o => o.id === 'o3');
+  assert.deepEqual([orphan.variant_of, orphan.cover_asset_id], [null, null]);
+  assert.ok(p.skipped.some(s => s.id === 'o3' && /no longer linked/.test(s.why)));
+});

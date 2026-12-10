@@ -59,6 +59,13 @@ export { ORDER as RESTORE_ORDER };
 const canon = v => JSON.stringify(v, (k, x) => (x && typeof x === 'object' && !Array.isArray(x) ? Object.fromEntries(Object.keys(x).sort().map(key => [key, x[key]])) : x));
 const same = (table, a, b) => TABLES[table].filter(f => !['object_key', 'thumb_key', 'ingestion_state'].includes(f)).every(f => canon(a[f] ?? null) === canon(b[f] ?? null));
 
+/** Looks in an order where a look comes before its variations, so each link points at one already there. */
+function basesFirst(rows) {
+  const byId = new Map(rows.filter(r => r && typeof r.id === 'string').map(r => [r.id, r]));
+  const depth = r => { let n = 0; const seen = new Set(); for (let b = r; b?.variant_of && byId.has(b.variant_of) && !seen.has(b.id); b = byId.get(b.variant_of)) { seen.add(b.id); n += 1; } return n; };
+  return rows.map((r, i) => ({ r, i, d: depth(r) })).sort((a, b) => a.d - b.d || a.i - b.i).map(x => x.r);
+}
+
 /**
  * Plans a restore. backup: { manifest, records } read from the zip; photos: Map(path → { ok, sha }),
  * where ok is false when the bytes failed their checksum. current: this account's data.
@@ -81,7 +88,7 @@ export function planRestore({ manifest, records }, photos, current, keysFor) {
   const insert = {}, uploads = [], retries = [], skipped = [], summary = [];
 
   for (const t of ORDER) {
-    const rows = Array.isArray(tables[t]) ? tables[t] : [];
+    const rows = t === 'outfits' ? basesFirst(Array.isArray(tables[t]) ? tables[t] : []) : Array.isArray(tables[t]) ? tables[t] : [];
     const s = { table: t, inBackup: rows.length, add: 0, already: 0, differs: 0, skipped: 0 };
     for (const raw of rows) {
       if (!raw || typeof raw.id !== 'string') { s.skipped += 1; skipped.push({ table: t, why: 'A row without an ID' }); continue; }
@@ -98,6 +105,12 @@ export function planRestore({ manifest, records }, photos, current, keysFor) {
       const clash = (UNIQUE[t] || []).find(keys => [...here[t].values(), ...(insert[t] || [])].some(r => keys.every(k => r[k] != null && r[k] === raw[k])));
       if (clash) { s.skipped += 1; skipped.push({ table: t, id: raw.id, why: `${clash.map(k => raw[k]).join(' / ')} is already used by another entry here` }); continue; }
       let row = pick(t, raw);
+      if (t === 'outfits') {
+        // A look's cover photo or "variation of" that isn't coming back is let go; the look itself still comes back.
+        const has = (pt, id) => here[pt].has(id) || added[pt].has(id);
+        if (row.variant_of && !has('outfits', row.variant_of)) { row = { ...row, variant_of: null }; skipped.push({ table: t, id: raw.id, why: `${raw.look_id}: the look it was a variation of isn’t restored, so it’s no longer linked` }); }
+        if (row.cover_asset_id && !has('assets', row.cover_asset_id)) row = { ...row, cover_asset_id: null };
+      }
       if (t === 'assets') {
         const entry = byPath.get(raw.id), file = entry && photos.get(entry.path);
         if (raw.ingestion_state === 'ready' && file?.ok) {
