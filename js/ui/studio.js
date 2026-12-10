@@ -4,7 +4,8 @@
  * anything is saved; findings stay unreviewed until you agree with them.
  */
 import { A, actions, inputs, changes, render } from './state.js';
-import { esc, svg, ICON, openSheet, openChild, sheetHead, finishSheet, closeSheet, toast, send, failed, today, registerSheet } from './dom.js';
+import { studioTools, bringInSection } from './settings.js';
+import { esc, svg, ICON, openSheet, openChild, sheetHead, finishSheet, closeSheet, toast, send, failed, today, registerSheet, backButton } from './dom.js';
 import { GROUPS, uuid } from '../core/ids.js';
 import { DIMENSIONS, METHODS } from '../core/measure.js';
 import { overviewPieces, planOverviewSheets, attachments, overviewBrief, ATTACHMENT_LIMIT } from '../core/overview.js';
@@ -27,8 +28,9 @@ export function studioScreen() {
   const owned = overviewPieces(A.repo.data);
   const replied = new Set(A.repo.data.handoffs.filter(h => !h.deleted).map(h => h.study_id));
   const waiting = studies.filter(s => !replied.has(s.id));
-  return `<header class="screen-head"><div><span class="label">Studies with ChatGPT and Claude</span><h1>Studio</h1></div></header>
+  return `<header class="screen-head"><div><span class="label">Work with ChatGPT and Claude</span><h1>Studio</h1></div></header>
     ${waiting.length ? `<section class="panel pad stack" data-testid="waiting"><h2>Waiting for a reply</h2>${waiting.slice(0, 3).map(s => `<div class="row gap8 wait-row"><a class="grow small" href="#st-${esc(s.study_code)}"><b class="block">${esc(s.study_code)}</b><span class="muted">${esc((s.question || '').slice(0, 60))}${(s.question || '').length > 60 ? '…' : ''}</span></a><button type="button" class="btn small" data-action="open-import-reply" data-study="${esc(s.study_code)}">Paste the reply</button></div>`).join('')}</section>` : ''}
+    ${bringInSection()}
     <section class="panel pad stack">
       <h2>Whole-wardrobe overview</h2>
       <p class="small">The cheap first pass. Every piece goes into the written brief with its measurements; photos go on a few labelled sheets. Paste it into ChatGPT, then paste its reply back here.</p>
@@ -41,11 +43,7 @@ export function studioScreen() {
       <p class="small">Build a look, then ask one clear question about it. Open any look and tap “Study this look”, or start a new one here.</p>
       <div class="row wrap gap8"><button type="button" class="btn" data-action="new-focused">Build a look to study</button><a class="btn" href="#looks">Pick a saved look</a></div>
     </section>
-    <section class="panel pad stack">
-      <h2>Bring a reply back</h2>
-      <p class="small">Paste what ChatGPT or Claude sent. You’ll see what it adds before anything is saved, and pasting it twice adds nothing.</p>
-      <button type="button" class="btn" data-action="open-import-reply">Paste a reply</button>
-    </section>
+    ${studioTools()}
     ${studies.length ? `<section class="stack"><h2>Studies</h2><div class="panel list">${studies.map(s => {
       const obs = A.repo.data.observations.filter(o => o.study_id === s.id && !o.deleted && o.review_state === 'unreviewed').length;
       return `<a class="tap" href="#st-${esc(s.study_code)}"><span class="grow"><b class="block">${esc(s.study_code)} · ${s.mode === 'overview' ? 'Whole wardrobe' : 'Focused'}</b>
@@ -332,7 +330,7 @@ export function studyScreen(code) {
   const gByCat = new Map(d.garments.map(g => [g.catalogue_id, g]));
   const idLink = id => (gByCat.has(id) ? `<a href="#g-${esc(id)}">${esc(id)}</a>` : esc(id));
   const STATE = { unreviewed: 'To review', endorsed: 'You agreed', rejected: 'You disagreed' };
-  return `<header class="topbar"><a class="icon-btn" href="#studio" aria-label="Back to Studio">${svg(ICON.back)}</a>
+  return `<header class="topbar">${backButton('#studio', 'Back to Studio')}
       <span class="grow label">${esc(s.study_code)} · ${s.mode === 'overview' ? 'Whole wardrobe' : 'Focused'}</span></header>
     <div class="stack tight"><h1 class="detail-title ${s.mode === 'focused' ? 'question-title' : ''}">${s.mode === 'overview' ? 'Whole-wardrobe overview' : esc(s.question || 'Study')}</h1>
       ${s.mode === 'focused' ? `<div class="row wrap gap6">${(s.snapshot?.pieces || []).map(p => `<a class="pill" href="#g-${esc(p.catalogue_id)}">${esc(p.catalogue_id)}</a>`).join('')}${(s.snapshot?.aspirational || []).map(a => `<span class="pill">${esc(a)}</span>`).join('')}</div>${s.variable ? `<p class="small">Changing: ${esc(s.variable)}</p>` : ''}` : ''}

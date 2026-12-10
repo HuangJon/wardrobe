@@ -78,7 +78,7 @@ function readiness() {
   if (!roles.has('footwear')) out.push({ ok: false, html: 'No shoes in the look', fix: '<button type="button" class="btn small" data-action="fs-edit-look">Add</button>' });
   if (!roles.has('trousers')) out.push({ ok: false, html: 'No bottoms in the look', fix: '<button type="button" class="btn small" data-action="fs-edit-look">Add</button>' });
   const bodies = bodyPhotos().length;
-  out.push(bodies ? { ok: true, html: `${bodies} body photo${bodies === 1 ? '' : 's'}` } : { ok: false, html: 'No body photos: renders won’t look like you', fix: '<a class="btn small" href="#settings">Add in Settings</a>' });
+  out.push(bodies ? { ok: true, html: `${bodies} body photo${bodies === 1 ? '' : 's'}` } : { ok: false, html: 'No body photos: renders won’t look like you', fix: '<a class="btn small" href="#studio">Add in Studio</a>' });
   const arriving = f.pieces.filter(p => gById(p.gid).status === 'arriving').map(p => gById(p.gid).catalogue_id);
   if (arriving.length) out.push({ ok: true, html: `${esc(arriving.join(', '))} still arriving: labelled in the brief` });
   return out;

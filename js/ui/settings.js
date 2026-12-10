@@ -16,6 +16,34 @@ import { openResearch } from './intake.js';
 import { recentActivity, undoWrites } from '../core/activity.js';
 import { SUPABASE_URL } from '../config/supabase.js';
 
+/**
+ * The work done with ChatGPT and Claude, shown in Studio: bringing things in (the one door for
+ * replies, zips and tables), then the audit, the body reference and product photos.
+ */
+export function bringInSection() {
+  const d = A.repo.data;
+  return `<section class="panel pad stack" data-testid="bring-in-section">
+      <h2>Bring things in</h2>
+      <p class="small">Everything ChatGPT or Claude sends back comes in here: a .zip, a .md file, tables, photos named by ID, or a pasted reply. You see where each thing goes before anything is saved, and bringing the same thing in twice adds nothing.</p>
+      <button type="button" class="btn primary" data-action="bring-in" data-testid="settings-bring-in">${svg(ICON.upload)} Bring things in</button>
+      <details class="more-imports"><summary class="small">Or one table at a time</summary>
+      <div class="row wrap gap8"><button type="button" class="btn" data-action="open-import" data-kind="catalogue">${svg(ICON.upload)} Import catalogue</button>
+        <button type="button" class="btn" data-action="open-import" data-kind="measurements" ${d.garments.length ? '' : 'disabled'}>${svg(ICON.ruler)} Import measurements</button>
+        <button type="button" class="btn" data-action="open-import" data-kind="references" ${d.garments.length ? '' : 'disabled'}>${svg(ICON.upload)} Import photo links</button></div>
+      ${d.garments.length ? '' : '<p class="tiny muted">Measurements and photo links attach to pieces, so they need the catalogue first.</p>'}</details>
+    </section>`;
+}
+export function studioTools() {
+  const d = A.repo.data;
+  return `<section class="panel pad stack" aria-labelledby="au">
+      <h2 id="au">Check everything with ChatGPT</h2>
+      <p class="small">Every piece in one table, with a message asking ChatGPT to look for duplicates, values that look wrong, missing facts and sizes, and better photos of the exact item. Its fixes come back here to check, or to Claude.</p>
+      <button type="button" class="btn" data-action="audit-open" ${d.garments.length ? '' : 'disabled'} data-testid="audit-open">Export for an audit</button>
+    </section>
+    ${body()}
+    ${productPhotos()}`;
+}
+
 export function settingsScreen() {
   const u = unit();
   const d = A.repo.data;
@@ -25,24 +53,7 @@ export function settingsScreen() {
       <div class="seg" role="group" aria-label="Units"><button type="button" data-action="unit" data-u="in" aria-pressed="${u === 'in'}">Inches</button><button type="button" data-action="unit" data-u="cm" aria-pressed="${u === 'cm'}">Centimetres</button></div>
       <p class="tiny muted">How lengths show on this device. Everything is stored the same way, so switching changes nothing saved.</p>
     </section>
-    <section class="panel pad stack">
-      <h2>Bring things in</h2>
-      <p class="small">Anything from ChatGPT or Claude (a .zip, tables, photos named by ID, a pasted reply) goes through one door: you see which piece each thing goes to before anything is saved.</p>
-      <button type="button" class="btn primary" data-action="bring-in" data-testid="settings-bring-in">${svg(ICON.upload)} Bring things in</button>
-      <p class="tiny muted">Or one table at a time:</p>
-      <div class="row wrap gap8"><button type="button" class="btn" data-action="open-import" data-kind="catalogue">${svg(ICON.upload)} Import catalogue</button>
-        <button type="button" class="btn" data-action="open-import" data-kind="measurements" ${d.garments.length ? '' : 'disabled'}>${svg(ICON.ruler)} Import measurements</button>
-        <button type="button" class="btn" data-action="open-import" data-kind="references" ${d.garments.length ? '' : 'disabled'}>${svg(ICON.upload)} Import photo links</button></div>
-      ${d.garments.length ? '' : '<p class="tiny muted">Measurements and photo links attach to pieces, so they need the catalogue first.</p>'}
-    </section>
-    <section class="panel pad stack" aria-labelledby="au">
-      <h2 id="au">Check everything with ChatGPT</h2>
-      <p class="small">Every piece in one table, with a message asking ChatGPT to look for duplicates, values that look wrong, missing facts and sizes, and better photos of the exact item. Its fixes come back here to check, or to Claude.</p>
-      <button type="button" class="btn" data-action="audit-open" ${d.garments.length ? '' : 'disabled'} data-testid="audit-open">Export for an audit</button>
-    </section>
-    ${body()}
     ${connector()}
-    ${productPhotos()}
     ${storage()}
     <section class="panel pad stack" aria-labelledby="bk">
       <h2 id="bk">Back up everything</h2>

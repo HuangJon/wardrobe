@@ -165,6 +165,31 @@ export const finishSheet = () => ((A.sheetStack || []).length ? sheetBack() : cl
 
 const BACK = '<path d="M15 5l-7 7 7 7"/>';
 /** Every popup has a back arrow on the left: to the popup underneath, or out to the screen. */
+/**
+ * The in-app trail of screens, newest last, so a screen's ← goes back to where you came from (a
+ * piece opened from a look goes back to the look), and to its section's main page when opened directly.
+ */
+const trail = [];
+export function noteScreen(hash) {
+  const h = hash || '#closet';
+  if (trail.length > 1 && trail[trail.length - 2] === h) trail.pop(); // went back
+  else if (trail[trail.length - 1] !== h) trail.push(h);
+  if (trail.length > 50) trail.splice(0, trail.length - 50);
+}
+/** Where ← leads: the screen before, if it was in the app, else this section's main page. */
+export const backTarget = fallback => (trail.length > 1 ? trail[trail.length - 2] : fallback);
+/** A screen's ←: names where it leads, and steps back through the browser so Forward still works. */
+export function backButton(fallback, fallbackLabel) {
+  const to = backTarget(fallback);
+  const label = to === fallback ? fallbackLabel : `Back to ${placeName(to)}`;
+  return `<a class="icon-btn" href="${esc(to)}" data-action="nav-back" data-fallback="${esc(fallback)}" aria-label="${esc(label)}" data-testid="nav-back">${svg(ICON.back)}</a>`;
+}
+const placeName = h => { const m = /^#(g|look|st)-(.+)$/.exec(h); return m ? m[2] : ({ '#looks': 'the lookbook', '#studio': 'Studio', '#settings': 'Settings' }[h] || 'the closet'); };
+export function goBack(fallback) {
+  if (trail.length > 1) history.back();
+  else location.hash = fallback;
+}
+
 export const sheetHead = (title, right = '') => `<div class="sheet-head"><button type="button" class="btn small back-btn" data-action="sheet-back" aria-label="Back">${svg(BACK)}<span>Back</span></button><h2>${esc(title)}</h2><div class="sheet-right">${right}</div></div>`;
 
 let toastTimer;

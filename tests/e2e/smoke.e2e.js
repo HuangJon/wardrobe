@@ -47,6 +47,13 @@ const dialogText = () => dialog.textContent({ timeout: 200 }).catch(() => '');
 /** Taps a button that opens the photo picker and chooses files in it, as a person would. */
 const choose = async (button, files) => { const [fc] = await Promise.all([page.waitForEvent('filechooser'), button.click()]); await fc.setFiles(files); };
 const save = () => dialog.locator('.sheet-foot .btn.primary').click();
+/** Studio's one-table imports sit folded under Bring things in. */
+const importTable = async kind => { const d = page.locator('details.more-imports'); if (!(await d.evaluate(e => e.open))) await d.locator('summary').click(); await page.locator(`[data-action=open-import][data-kind=${kind}]`).click(); };
+/** The Closet's Filter popup: open it (if it isn't), and close it again. */
+const filters = async () => { if (!(await page.locator('[data-testid=filter-sheet]').count())) { await page.locator('[data-testid=closet-filters]').click(); await page.locator('[data-testid=filter-sheet]').waitFor(); } };
+const filtersDone = async () => { if (await page.locator('[data-testid=filter-sheet]').count()) { await page.locator('[data-testid=filter-done]').click(); await page.locator('[data-testid=filter-sheet]').waitFor({ state: 'detached' }); } };
+/** Sets the Photos filter in the popup and closes it. */
+const photoFilter = async v => { await filters(); await page.locator('[data-testid=photo-filter]').selectOption(v); await filtersDone(); };
 
 /* ---------- Closet ---------- */
 await page.getByRole('heading', { name: 'Closet' }).waitFor();
@@ -58,10 +65,15 @@ await shot('closet');
 
 await page.locator('[data-action=closet-group][data-key=bottoms]').click();
 await eventually(async () => (await cards.count()) === 3, 'Bottoms filter shows the three owned bottoms');
+await filters();
 await page.locator('[data-action=closet-gap][data-key=measurements]').click();
+if (!/Show 1 piece$/.test((await page.locator('[data-testid=filter-done]').innerText()).trim())) await fail('The popup says how many pieces it will show');
+await shot('closet-filters');
+await filtersDone();
 await eventually(async () => (await cards.count()) === 1, 'Only the cargo trousers still need measurements');
+if (!/Needs measurements/.test(await page.locator('[data-testid=filters-on]').innerText())) await fail('The filter that is on shows under the kinds, to take off');
 if (!(await cards.first().innerText()).includes('CG-01')) await fail('CG-01 is the one needing measurements');
-await page.locator('[data-action=closet-gap][data-key=measurements]').click();
+await page.locator('[data-testid=filters-on] [data-key=gap]').click();
 await page.locator('[data-action=closet-group][data-key=all]').click();
 await page.locator('#closetSearch').fill('derby');
 await eventually(async () => (await cards.count()) === 1, 'Search finds the derby');
@@ -212,8 +224,8 @@ await eventually(async () => (await page.locator('h1.detail-title').innerText())
 if (await page.evaluate(() => window.__xss)) await fail('Typed HTML ran as code');
 
 /* ---------- Import: dry run first, and running it twice adds nothing ---------- */
-await page.goto(`${url}#settings`);
-await page.locator('[data-action=open-import][data-kind=catalogue]').click();
+await page.goto(`${url}#studio`);
+await importTable('catalogue');
 await dialog.waitFor();
 await page.locator('[data-action=import-example]').click();
 const counts = async () => page.locator('[data-testid=dry-run]').innerText();
@@ -222,7 +234,7 @@ await shot('import');
 if ((await dialog.locator('.sheet-foot .btn.primary').innerText()) !== 'Add 2 new and update 1') await fail('The import button says exactly what happens');
 await save();
 await dialog.waitFor({ state: 'detached' });
-await page.locator('[data-action=open-import][data-kind=catalogue]').click();
+await importTable('catalogue');
 await page.locator('[data-action=import-example]').click();
 await eventually(async () => /0\s*new/.test(await counts()) && /0\s*changed/.test(await counts()), 'The same file again changes nothing');
 if (!(await dialog.locator('.sheet-foot .btn.primary').isDisabled())) await fail('Nothing to import, so the button is off');
@@ -374,9 +386,12 @@ await page.goto(`${url}#closet`);
 await page.locator('[data-testid=needs-to-add]').waitFor();
 if (!/1 piece with a photo of me to add/.test(await page.locator('[data-testid=needs-to-add]').innerText())) await fail('Needs you counts the pieces with a photo of me to add');
 await page.locator('[data-testid=needs-to-add] button').click();
-await eventually(async () => (await page.locator('[data-testid=to-add-chip]').getAttribute('aria-pressed')) === 'true', 'Show opens the Photos of me to add list');
+await eventually(async () => /Photos of me to add/.test(await page.locator('[data-testid=filters-on]').innerText().catch(() => '')), 'Show opens the Photos of me to add list');
 await eventually(async () => (await page.locator('[data-testid=card] .card-id').allInnerTexts()).join() === 'JK-01', 'Only the marked piece is listed');
+await filters();
 if (!(await page.locator('[data-testid=photo-filter] option[value=not_on_me]').count())) await fail('The photo filter can show pieces with no photo of me yet');
+if ((await page.locator('[data-testid=to-add-chip]').getAttribute('aria-pressed')) !== 'true') await fail('The Photos of me to add chip is on');
+await filtersDone();
 await page.locator('[data-testid=to-add-help]').waitFor();
 await shot('photos-to-add');
 {
@@ -417,7 +432,7 @@ await dialog.locator('[data-action=ph-delete]').click();
 await dialog.waitFor({ state: 'detached' }).catch(() => {});
 // Several at once from Select.
 await page.goto(`${url}#closet`);
-await page.locator('[data-testid=photo-filter]').selectOption('');
+await photoFilter('');
 await page.locator('[data-testid=select-toggle]').click();
 await page.locator('[data-testid=card]').nth(0).click();
 await page.locator('[data-testid=card]').nth(1).click();
@@ -698,11 +713,17 @@ await noSideways('Look');
   await shot('look-piece-panel');
   await page.keyboard.press('Escape');
   await dialog.waitFor({ state: 'detached' }).catch(() => {});
-  // A piece in the list opens the same panel.
+  // A piece in the list opens the same panel; opening the piece, ← comes back to this look.
   await page.locator('[data-testid=look-pieces] [data-action=look-piece]').first().click();
   await dialog.locator('[data-testid=piece-panel]').waitFor();
-  await page.keyboard.press('Escape');
-  await dialog.waitFor({ state: 'detached' }).catch(() => {});
+  await dialog.locator('[data-testid=pp-open]').click();
+  await page.locator('[data-testid=jump-bar]').waitFor();
+  if ((await page.locator('[data-testid=nav-back]').getAttribute('aria-label')) !== `Back to ${lookId}`) await fail(`← names the look it came from: ${await page.locator('[data-testid=nav-back]').getAttribute('aria-label')}`);
+  await page.locator('[data-testid=jump-bar] [data-to=measurements]').click();
+  await eventually(async () => (await page.evaluate(() => scrollY)) > 200, 'The jump row scrolls to Measurements');
+  await shot('piece-jump');
+  await page.locator('[data-testid=nav-back]').click();
+  await eventually(async () => (await page.locator('header .label').first().innerText().catch(() => '')).startsWith(lookId), '← goes back to the look, not the Closet');
   // A variation: same pieces to start (it says so), swap the trousers, saved linked to this look.
   await page.locator('[data-testid=look-variation]').click();
   await dialog.waitFor();
@@ -779,11 +800,13 @@ await shot('closet-after');
 
 /* ---------- Vibes, where it's from, and the Has a photo filter ---------- */
 await page.goto(`${url}#closet`);
+await filters();
 await page.locator('[data-testid=photo-filter]').selectOption('any');
 await eventually(async () => { const ids = await page.locator('[data-testid=card] .card-id').allInnerTexts(); return ids.length > 0 && !ids.includes('CT-02'); }, 'Any photo shows only pieces with photos');
 const photoChoices = await page.locator('[data-testid=photo-filter] option').allInnerTexts();
 for (const kind of ['On me', 'In an outfit', 'Shop product photos', 'On a model', 'My product shots', 'No photo yet', 'Photos to review']) if (!photoChoices.some(o => o.startsWith(kind))) await fail(`The photo filter offers ${kind}`);
 await page.locator('[data-testid=photo-filter]').selectOption('');
+await filtersDone();
 await page.goto(`${url}#g-TE-01`);
 await page.locator('[data-action=edit-garment]').click();
 await page.locator('#gf-tags').fill('Rockstar, fitted');
@@ -799,7 +822,7 @@ await eventually(async () => (await page.locator('[data-testid=card] .card-id').
 await page.locator('#closetSearch').fill('xy-42');
 await eventually(async () => (await page.locator('[data-testid=card]').count()) === 1, 'Search finds the product code');
 await page.locator('#closetSearch').fill('');
-await page.locator('[data-action=closet-tag][data-key=rockstar]').click();
+await page.locator('[data-testid=filters-on] [data-key=tag]').click();
 
 /* ---------- Product photos: a batch named by ID, and fetching from a link ---------- */
 {
@@ -826,13 +849,13 @@ await page.locator('[data-action=closet-tag][data-key=rockstar]').click();
   await page.locator('[data-testid=photos-shop]').waitFor({ timeout: 20000 });
   if (await page.locator('[data-testid=photos-on_me], [data-testid=photos-my_product]').count()) await fail('A shop product photo isn’t listed with my own photos');
   await page.goto(`${url}#closet`);
-  await page.locator('[data-testid=photo-filter]').selectOption('shop');
+  await photoFilter('shop');
   await eventually(async () => (await page.locator('[data-testid=card] .card-id').allInnerTexts()).includes('TE-03'), 'The Shop product photos filter finds TE-03');
-  await page.locator('[data-testid=photo-filter]').selectOption('');
+  await photoFilter('');
   // A link from a Shopify shop: the app fetches it itself.
   await page.route('https://cdn.shopify.com/**', route => route.fulfill({ status: 200, contentType: 'image/png', headers: { 'access-control-allow-origin': '*' }, body: Buffer.concat([readFileSync(TEE), Buffer.from('made-up-shop')]) }));
-  await page.goto(`${url}#settings`);
-  await page.locator('[data-action=open-import][data-kind=references]').click();
+  await page.goto(`${url}#studio`);
+  await importTable('references');
   await page.locator('#importFile').setInputFiles({ name: 'links.csv', mimeType: 'text/csv', buffer: Buffer.from('Reference ID,Garment IDs,Type,Path or URL,View\nREF-0090,DN-01,Product photo,https://cdn.shopify.com/s/files/made-up/jeans.png,Front\nREF-0091,DN-01,Product photo,https://example.com/not-shopify.jpg,Back\n') });
   await dialog.locator('[data-testid=dry-run]').waitFor();
   await save();
@@ -849,8 +872,8 @@ await page.locator('[data-action=closet-tag][data-key=rockstar]').click();
   await shot('closet-links-waiting');
 await page.locator('[data-action=closet-waiting]').click();
   await eventually(async () => (await page.locator('[data-testid=card] .card-id').allInnerTexts()).includes('DN-01'), 'Which pieces? filters to the ones with links waiting');
-  await page.locator('[data-testid=photo-filter]').selectOption('');
-  await page.goto(`${url}#settings`);
+  await photoFilter('');
+  await page.goto(`${url}#studio`);
   await eventually(async () => /1 photo link waiting/.test(await page.locator('[data-testid=fetch-count]').innerText()), 'Settings counts the link it can fetch');
   if (!(await page.locator('main, #app').first().innerText()).includes('1 other link')) await fail('Settings says one link has to be saved by hand');
   await page.locator('[data-action=fetch-all-photos]').click();
@@ -898,10 +921,12 @@ await page.locator('[data-action=closet-waiting]').click();
   await page.keyboard.press('Escape');
   await page.goto(`${url}#g-DN-01`);
   await page.goto(`${url}#closet`);
+  await filters();
   await eventually(async () => /Photos to review/.test(await page.locator('[data-testid=review-chip]').innerText().catch(() => '')), 'The Closet has a Photos to review chip');
   await page.locator('[data-testid=review-chip]').click();
+  await filtersDone();
   await eventually(async () => (await page.locator('[data-testid=card] .card-id').allInnerTexts()).includes('DN-01'), 'The chip shows the pieces with photos to review');
-  await page.locator('[data-testid=review-chip]').click();
+  await page.locator('[data-testid=filters-on] [data-key=photo]').click();
   await page.locator('[data-action=add-garment]').click();
   await dialog.locator('[data-testid=add-menu-review]').click();
   await dialog.locator('[data-testid=fr-tile] img').first().waitFor({ timeout: 20000 });
@@ -931,16 +956,16 @@ await page.goto(`${url}#settings`);
 if (!(await page.locator('[data-testid=activity]').innerText()).includes('Nothing yet')) await fail('The Claude section lists changes (none yet)');
 
 /* ---------- Importing measurements: one reading per row, with how it was measured ---------- */
-await page.goto(`${url}#settings`);
-await page.locator('[data-action=open-import][data-kind=measurements]').click();
+await page.goto(`${url}#studio`);
+await importTable('measurements');
 await dialog.locator('[data-action=import-example]').click();
 await dialog.locator('[data-testid=dry-run]').waitFor();
 if (!/3\s*new/.test(await dialog.locator('[data-testid=dry-run]').innerText())) await fail('The example measurements show 3 new, one of them cinched in the dry run');
 await save();
 await page.goto(`${url}#g-TE-01`);
 await eventually(async () => (await page.locator('.mtable').innerText()).includes('52 cm') || (await page.locator('.mtable').innerText()).includes('20.5″'), 'The imported listed pit to pit shows on TE-01');
-await page.goto(`${url}#settings`);
-await page.locator('[data-action=open-import][data-kind=measurements]').click();
+await page.goto(`${url}#studio`);
+await importTable('measurements');
 await dialog.locator('[data-action=import-example]').click();
 await dialog.locator('[data-testid=dry-run]').waitFor();
 if ((await dialog.locator('.sheet-foot .btn.primary').innerText()).trim() !== 'Nothing new to import') await fail('The same measurements twice add nothing');
@@ -1080,13 +1105,17 @@ await eventually(async () => /Made-up 80% wool/.test(await page.locator('main').
 /* ---------- Sort, brand, change several at once ---------- */
 await page.goto(`${url}#closet`);
 await page.locator('[data-action=closet-tab][data-key=owned]').click();
+await filters();
 await page.locator('[data-testid=brand-filter]').selectOption('linea works');
 await eventually(async () => { const t = await page.locator('[data-testid=card] .card-text').allInnerTexts(); return t.length > 1 && t.every(x => /Linea Works/.test(x)); }, 'The brand filter shows only that brand');
 await page.locator('[data-testid=sort]').selectOption('price');
+await filtersDone();
 await eventually(async () => (await page.locator('[data-testid=card] .card-id').first().innerText()) === 'CG-01', 'Sorted by price, the dearest Linea piece comes first');
 await noSideways('Closet with brand and sort');
+await filters();
 await page.locator('[data-testid=sort]').selectOption('id');
 await page.locator('[data-testid=brand-filter]').selectOption('');
+await filtersDone();
 await page.locator('[data-testid=select-toggle]').click();
 await page.locator('[data-testid=card]', { hasText: 'TE-02' }).click();
 await page.locator('[data-testid=card]', { hasText: 'TE-03' }).click();
@@ -1099,9 +1128,14 @@ await dialog.locator('[data-testid=bulk-add-tag]').blur();
 await eventually(async () => (await dialog.locator('[data-testid=bulk-save]').innerText()).trim() === 'Change 2 pieces', 'The button says how many pieces change');
 await shot('bulk-change');
 await save();
+await page.locator('#toast [data-action=undo]').waitFor();
+await filters();
 await eventually(async () => (await page.locator('[data-action=closet-tag][data-key="smoke vibe"] .count').innerText().catch(() => '')) === '2', 'Both pieces have the new vibe');
+await filtersDone();
 await page.locator('#toast [data-action=undo]').click();
+await filters();
 await eventually(async () => !(await page.locator('[data-action=closet-tag][data-key="smoke vibe"]').count()), 'Undo takes the vibe off both');
+await filtersDone();
 if (await page.locator('[data-testid=select-bar]').count()) await fail('Picking ends after the change');
 
 /* ---------- A size chart in one go ---------- */
@@ -1215,7 +1249,7 @@ await page.locator('[data-testid=wish-panel]').waitFor();
   await page.goto(`${url}#g-TE-02`);
   await eventually(async () => /100% made-up cotton/.test(await page.locator('main').innerText()), 'Your TE-02 got the materials it was missing');
   // Pasting works through the same door.
-  await page.goto(`${url}#settings`);
+  await page.goto(`${url}#studio`);
   await page.locator('[data-testid=settings-bring-in]').click();
   await dialog.locator('[data-testid=bi-paste]').fill('Here you go:\n```csv\nID,Brand,Product name,Size,Colour,Materials,Product code,Product link\nHW-01,,MADE-UP BEANIE,,,,,\n```');
   await dialog.locator('[data-testid=bi-paste]').blur();
@@ -1225,7 +1259,7 @@ await page.locator('[data-testid=wish-panel]').waitFor();
 }
 
 /* ---------- Audit with ChatGPT ---------- */
-await page.goto(`${url}#settings`);
+await page.goto(`${url}#studio`);
 await page.locator('[data-testid=audit-open]').click();
 await dialog.locator('[data-testid=audit-setup]').waitFor();
 await dialog.locator('[data-action=audit-group][data-key=bottoms]').click();
@@ -1247,6 +1281,30 @@ await eventually(async () => /What it found · 2/.test(await dialog.locator('[da
 if ((await dialog.locator('[data-testid=research-blocks] [data-action=research-check]').count()) !== 1) await fail('Only the facts table is offered to import');
 await shot('audit');
 await page.keyboard.press('Escape');
+
+/* ---------- On a computer: the tabs are a sidebar ---------- */
+await page.setViewportSize({ width: 1280, height: 800 });
+await page.goto(`${url}#closet`);
+await page.getByRole('heading', { name: 'Closet' }).waitFor();
+{
+  const nav = await page.locator('nav.tabs').boundingBox(), first = await page.locator('[data-testid=card]').first().boundingBox();
+  if (!(nav.x === 0 && nav.width < 260 && nav.height > 600)) await fail(`On a wide screen the tabs are a sidebar on the left: ${JSON.stringify(nav)}`);
+  if (first.x < nav.width) await fail('The pieces sit beside the sidebar, not under it');
+  if (first.y > 700) await fail('The first pieces show without scrolling');
+  await shot('closet-desktop');
+}
+await page.setViewportSize({ width: 390, height: 844 });
+// Opened directly, a piece's ← goes to the Closet.
+await page.goto(`${url}#g-TE-01`);
+await page.reload();
+await page.locator('[data-testid=jump-bar]').waitFor();
+if ((await page.locator('[data-testid=nav-back]').getAttribute('aria-label')) !== 'Back to the closet') await fail('Opened directly, ← goes to the Closet');
+{
+  await page.goto(`${url}#closet`);
+  await page.getByRole('heading', { name: 'Closet' }).waitFor();
+  const first = await page.locator('[data-testid=card]').first().boundingBox();
+  if (first.y > 844) await fail(`On a phone, the first pieces show without scrolling: ${Math.round(first.y)}`);
+}
 
 /* ---------- Back up, then restore on a fresh device ---------- */
 await page.goto(`${url}#settings`);

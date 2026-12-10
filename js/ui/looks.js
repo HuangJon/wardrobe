@@ -1,6 +1,6 @@
 /** The lookbook: outfits as cards; each look's pieces by layer, how they're worn, scores and wears. */
 import { A, actions, changes, inputs, render } from './state.js';
-import { esc, svg, ICON, SHAPE, openSheet, openChild, sheetHead, closeSheet, failed, toast, today, fmtDate, send, registerSheet } from './dom.js';
+import { esc, svg, ICON, SHAPE, openSheet, openChild, sheetHead, closeSheet, failed, toast, today, fmtDate, send, registerSheet, backButton } from './dom.js';
 import { openPicker } from './picker.js';
 import { openStudyOfLook } from './focused.js';
 import { compareIds, uuid, groupOf } from '../core/ids.js';
@@ -170,7 +170,7 @@ export function lookScreen(lookId) {
     for (const w of wears) for (const x of d().wear_event_garments.filter(y => y.wear_event_id === w.id && !y.deleted)) { const g = d().garments.find(z => z.id === x.garment_id); if (g && isExtra(g) && !inLook.has(g.id)) byDay.set(g.id, g); }
     return [...byDay.values()];
   })();
-  return `<header class="topbar"><a class="icon-btn" href="#looks" aria-label="Back to the lookbook">${svg(ICON.back)}</a>
+  return `<header class="topbar">${backButton('#looks', 'Back to the lookbook')}
       <span class="grow label">${esc(o.look_id)} · ${esc(LOOK_STATUS[o.status])}</span>
       <button type="button" class="btn small" data-action="edit-look" data-id="${o.id}" data-testid="edit-look">Edit</button></header>
     ${photoStage(o)}

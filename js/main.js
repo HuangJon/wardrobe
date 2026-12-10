@@ -1,6 +1,6 @@
 /** Starts the app: picks the backend, follows the link, keeps data fresh and draws the screens. */
 import { A, actions, inputs, changes, setRender } from './ui/state.js';
-import { esc, svg, ICON, closeSheet, sheetBack, canDismissDraft, hasUnsavedDraft, refreshOpenSheet, redrawKeeping } from './ui/dom.js';
+import { esc, svg, ICON, closeSheet, sheetBack, canDismissDraft, hasUnsavedDraft, refreshOpenSheet, redrawKeeping, noteScreen, goBack } from './ui/dom.js';
 import { closetScreen } from './ui/closet.js';
 import { itemScreen } from './ui/item.js';
 import { settingsScreen } from './ui/settings.js';
@@ -49,10 +49,13 @@ addEventListener('hashchange', e => {
   if (listRoutes.has(A.route.name)) listScroll.set(A.route.name, window.scrollY);
   closeSheet();
   readRoute();
+  noteScreen(location.hash);
   render();
   scrollTo(0, listRoutes.has(A.route.name) ? (listScroll.get(A.route.name) || 0) : 0);
 });
 readRoute();
+noteScreen(location.hash);
+actions['nav-back'] = el => goBack(el.dataset.fallback);
 
 /* ---------- Drawing ---------- */
 function drawTabs() {

@@ -40,7 +40,8 @@ async function step(name, fn) {
 }
 const text = () => page.locator('body').innerText();
 const importFile = async (kind, name, csv) => {
-  await page.goto(`${url}#settings`);
+  await page.goto(`${url}#studio`);
+  await page.locator('details.more-imports summary').click();
   await page.locator(`[data-action=open-import][data-kind=${kind}]`).click();
   await page.locator('#importFile').setInputFiles({ name, mimeType: 'text/csv', buffer: Buffer.from(csv) });
   await dialog.locator('[data-testid=dry-run]').waitFor();
@@ -82,7 +83,7 @@ await step('import catalogue', async () => {
 await step('import measurements', async () => { await importFile('measurements', 'my-measurements.csv', MEASURES); await shot('measure-dry-run'); await save(); await dialog.waitFor({ state: 'detached' }); });
 await step('import photo links', async () => { await importFile('references', 'my-links.csv', LINKS); await shot('links-dry-run'); await save(); await dialog.waitFor({ state: 'detached' }); });
 await step('fetch product photos', async () => {
-  await page.goto(`${url}#settings`); await page.locator('[data-action=fetch-all-photos]').waitFor(); await wait(2500); await page.locator('[data-action=fetch-all-photos]').scrollIntoViewIfNeeded(); await shot('settings-fetch');
+  await page.goto(`${url}#studio`); await page.locator('[data-action=fetch-all-photos]').waitFor(); await wait(2500); await page.locator('[data-action=fetch-all-photos]').scrollIntoViewIfNeeded(); await shot('settings-fetch');
   await page.locator('[data-action=fetch-all-photos]').click();
   await dialog.locator('[data-testid=fr-row] img').first().waitFor({ timeout: 20000 }); await wait(1500); await shot('fetch-review'); await save();
   await page.waitForFunction(() => /photos? saved/.test(document.querySelector('#toast')?.innerText || ''), null, { timeout: 30000 });

@@ -1,7 +1,7 @@
 /** One piece: its facts, photos, measurements (with how each was taken), comparisons and planned changes. */
 import { wearLine } from './wear.js';
 import { A, actions, changes, inputs, render } from './state.js';
-import { esc, svg, ICON, SHAPE, toast, send, openSheet, openChild, sheetHead, closeSheet, registerSheet } from './dom.js';
+import { esc, svg, ICON, SHAPE, toast, send, openSheet, openChild, sheetHead, closeSheet, registerSheet, backButton } from './dom.js';
 import { groupOf, PREFIXES, compareIds } from '../core/ids.js';
 import { DIMENSIONS, METHODS, CONFIGS, dimsFor, keyDimsFor, readings, otherReadings, compare } from '../core/measure.js';
 import { fmtLength, fmtDelta, fmtMoney, totalCost, hasExtras, EXTRA_COSTS } from '../core/units.js';
@@ -100,6 +100,20 @@ actions['put-back'] = async el => {
   try { await A.repo.apply({ update: [{ table: 'garments', id: g.id, revision: g.revision, fields: { not_needed: (g.not_needed || []).filter(t => t !== el.dataset.task) } }] }); } catch { toast('That didn’t save. Check your connection and try again.'); return; }
   render();
   toast(`${g.catalogue_id}: back in the lists`);
+};
+
+/** A row at the top to jump to each part of a long piece page. */
+function jumpBar(g) {
+  const hasLooks = A.repo.data.outfit_items.some(i => i.garment_id === g.id && !i.deleted);
+  const parts = [['photos', 'Photos'], ['details', 'Details'], ['measurements', 'Measurements'], ...(hasLooks ? [['looks', 'Looks']] : []), ['alterations', 'Alterations']];
+  return `<nav class="jump-bar chips scroll" aria-label="Jump to" data-testid="jump-bar">${parts.map(([k, l]) => `<button type="button" class="chip small-chip" data-action="jump" data-to="${k}">${l}</button>`).join('')}</nav>`;
+}
+actions.jump = el => {
+  if (el.dataset.to === 'photos') { scrollTo({ top: 0, behavior: 'smooth' }); return; }
+  const t = document.getElementById(`j-${el.dataset.to}`);
+  if (!t) return;
+  const bar = document.querySelector('.topbar');
+  scrollTo({ top: t.getBoundingClientRect().top + scrollY - (bar ? bar.offsetHeight + 8 : 0), behavior: 'smooth' });
 };
 
 /** The looks this piece is in, your own first, then study ideas. Worked out from the looks themselves. */
@@ -225,9 +239,10 @@ export function itemScreen(catalogueId) {
   if (!g) return `<section class="panel empty"><h2>${esc(catalogueId)} isn’t in your closet</h2><a class="btn" href="#closet">Back to the closet</a></section>`;
   const gaps = gapsFor(g, ctx());
   return `<header class="topbar">
-      <a class="icon-btn" href="#closet" aria-label="Back to the closet">${svg(ICON.back)}</a>
+      ${backButton('#closet', 'Back to the closet')}
       <span class="grow label">${esc(g.catalogue_id)} · ${esc(PREFIXES[g.category])}</span>
       <button type="button" class="btn small" data-action="edit-garment" data-id="${g.id}">Edit</button>
+      ${jumpBar(g)}
     </header>
     ${g.deleted && mergedInto(g) ? `<div class="notice note-row" data-testid="merged-notice"><span>${esc(g.catalogue_id)} was merged into ${esc(mergedInto(g))}. Its ID stays retired.</span><a class="btn small primary" href="#g-${esc(mergedInto(g))}">Go to ${esc(mergedInto(g))}</a></div>`
       : g.deleted ? `<div class="notice note-row"><span>This piece was deleted. Its ID stays reserved.</span><button type="button" class="btn small" data-action="restore-garment" data-id="${g.id}">Bring it back</button></div>` : ''}
@@ -246,12 +261,12 @@ export function itemScreen(catalogueId) {
     ${wishPanel(g)}
     ${evidencePanel(g)}
     ${notNeeded(g)}
-    ${facts(g)}
-    ${looksWith(g)}
+    <span class="jump-to" id="j-details"></span>${facts(g)}
+    <span class="jump-to" id="j-looks"></span>${looksWith(g)}
     ${photoLinks(g)}
-    ${measurements(g)}
+    <span class="jump-to" id="j-measurements"></span>${measurements(g)}
     ${comparison(g)}
-    ${alterations(g)}
+    <span class="jump-to" id="j-alterations"></span>${alterations(g)}
     ${g.deleted ? '' : `<button type="button" class="btn" data-action="merge-open" data-id="${g.id}" data-testid="merge-button">Same piece as another entry? Merge</button>`}
     ${g.deleted ? '' : `<button type="button" class="btn danger" data-action="remove-garment" data-id="${g.id}">Delete ${esc(g.catalogue_id)}</button>
     <p class="tiny muted">Use Delete only for entries that were never real. For pieces you’ve sold or given away, change the status instead, so the history stays.</p>`}`;

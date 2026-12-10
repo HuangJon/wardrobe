@@ -333,3 +333,40 @@ button.lp-pic { border:0; padding:0; cursor:pointer }
 .worn-thumb { flex:none; width:40px; height:50px; border-radius:8px; overflow:hidden; border:0; padding:0; background:var(--sunken); position:relative; cursor:zoom-in }
 .worn-thumb img { position:absolute; inset:0; width:100%; height:100%; object-fit:cover }
 .photo-filter.inline select { min-height:36px }
+
+/* The Closet's header: one to-do panel, search with a Filter button */
+.todo .needs { display:grid; gap:0 }
+.todo .needs + .progress, .todo .progress + .wear-banner, .todo .needs + .wear-banner { border-top:1px solid var(--line); padding-top:8px }
+.todo .wear-banner { background:none; border:0; padding:0; box-shadow:none }
+.track.thin { height:4px }
+.progress .next-up { padding-top:6px; border-top:0; min-height:40px }
+.search-row { align-items:stretch }
+.search-row .search { min-width:0 }
+.filter-btn { flex:none; gap:6px; padding:0 14px; min-height:44px }
+.filter-btn svg { width:18px; height:18px }
+.filter-btn.on { border-color:var(--ink) }
+.filter-btn .count { background:var(--ink); color:var(--ground); border-radius:99px; padding:0 6px; font-size:.72rem; line-height:1.5 }
+.chip.on { border-color:var(--ink) }
+.more-imports summary { cursor:pointer; color:var(--muted); min-height:36px; display:flex; align-items:center }
+.more-imports[open] summary { margin-bottom:8px }
+
+/* A piece page's jump row, inside its sticky top bar */
+.topbar:has(.jump-bar) { flex-wrap:wrap; row-gap:6px }
+.jump-bar { flex-basis:100%; order:5; margin:0 -16px; padding:0 16px 2px }
+.jump-bar .chip { min-height:36px }
+.jump-to { display:block; height:0; margin-bottom:-16px }
+
+/* On a computer: the tabs become a sidebar on the left, and pages use the width */
+@media (min-width:1000px) {
+  nav.tabs { top:0; right:auto; width:200px; border-top:0; border-right:1px solid var(--line); padding:24px 12px }
+  .tabs-in { max-width:none; grid-auto-flow:row; grid-auto-columns:auto; gap:4px; align-content:start }
+  .tab { grid-template-columns:24px 1fr; justify-items:start; align-items:center; gap:12px; min-height:44px; padding:8px 12px; border-radius:10px; font-size:.9rem }
+  .tab[aria-current="page"] { background:var(--surface) }
+  .add-tab { order:-1; margin-bottom:12px }
+  .add-tab svg { width:24px; height:24px; padding:4px; border-radius:8px }
+  .add-tab span { position:static; width:auto; height:auto; overflow:visible; clip:auto }
+  body { padding-left:calc(200px + 32px); padding-right:32px; padding-bottom:32px }
+  #app { max-width:1080px }
+  .cards { grid-template-columns:repeat(auto-fill,minmax(200px,1fr)) }
+  .job-pill { left:calc(50% + 100px) }
+}

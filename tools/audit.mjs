@@ -112,6 +112,7 @@ if (await study.count()) { await study.click(); await page.locator('h1').first()
 
 // Settings and imports
 await page.goto(`${url}#settings`); await stop('24-settings');
+await page.goto(`${url}#studio`); await page.locator('details.more-imports summary').click();
 await page.locator('[data-action=open-import][data-kind=catalogue]').click(); await dialog.locator('[data-action=import-example]').click(); await dialog.locator('[data-testid=dry-run]').waitFor(); await stop('25-import-dry-run'); await closeAll();
 await page.locator('[data-action=open-import][data-kind=measurements]').click(); await dialog.locator('[data-action=import-example]').click(); await dialog.locator('[data-testid=dry-run]').waitFor(); await stop('26-measurement-import'); await closeAll();
 await page.goto(`${url}#closet`); const toTag = page.locator('[data-action=open-to-tag]'); if (await toTag.count()) { await toTag.click(); await stop('27-to-tag'); await closeAll(); }
