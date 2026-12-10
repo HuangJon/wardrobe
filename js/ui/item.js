@@ -3,7 +3,7 @@ import { wearLine } from './wear.js';
 import { A, actions, changes, inputs, render } from './state.js';
 import { esc, svg, ICON, SHAPE, toast, send, openSheet, openChild, sheetHead, closeSheet, registerSheet, backButton } from './dom.js';
 import { groupOf, PREFIXES, compareIds } from '../core/ids.js';
-import { DIMENSIONS, METHODS, CONFIGS, dimsFor, keyDimsFor, readings, otherReadings, compare } from '../core/measure.js';
+import { DIMENSIONS, METHODS, CONFIGS, DETAIL_DIMS, dimsFor, keyDimsFor, readings, otherReadings, compare } from '../core/measure.js';
 import { fmtLength, fmtDelta, fmtMoney, totalCost, hasExtras, EXTRA_COSTS } from '../core/units.js';
 import { gapsFor, GAPS } from '../core/completeness.js';
 import { ctx } from './closet.js';
@@ -186,7 +186,8 @@ function measurements(g) {
   const r = readings(A.repo.data.measurements, g.id);
   const keys = keyDimsFor(g.catalogue_id);
   const other = otherReadings(A.repo.data.measurements, g.id);
-  const dims = [...new Set([...dimsFor(g.catalogue_id), ...Object.keys(r), ...Object.keys(other)])];
+  const dims = [...new Set([...dimsFor(g.catalogue_id).filter(d => !DETAIL_DIMS.has(d)), ...dimsFor(g.catalogue_id).filter(d => r[d] || other[d]), ...Object.keys(r), ...Object.keys(other)])];
+  const finer = dimsFor(g.catalogue_id).filter(d => DETAIL_DIMS.has(d) && !r[d] && !other[d]).map(d => DIMENSIONS[d].toLowerCase());
   const otherRow = d => (other[d] ? `<div class="mrow mother" role="row"><span role="cell">${other[d].map(m => `<button type="button" class="linkish tiny" data-action="edit-measure" data-id="${m.id}">${esc(CONFIGS[m.config])}: ${m.evidence === 'listed' ? 'listed' : 'mine'} ${esc(fmtLength(m.value_mm, u))}</button>`).join('')}</span></div>` : '');
   const raw = g.raw_measurements_text ? `<div class="notice">From your catalogue: “${esc(g.raw_measurements_text)}”. Add these below with how each was measured, so they can be compared.</div>` : '';
   return `<section class="stack" aria-labelledby="mh">
@@ -200,6 +201,7 @@ function measurements(g) {
     </div>` : '<p class="small muted">Nothing to measure on this kind of piece. You can still add a measurement.</p>'}
     <div class="row wrap gap8"><button type="button" class="btn" data-action="size-chart" data-id="${g.id}" data-testid="size-chart">${svg(ICON.ruler)} Add from a size chart</button>
       <button type="button" class="btn" data-action="add-measure" data-id="${g.id}">Add one measurement</button></div>
+    ${finer.length ? `<p class="tiny muted" data-testid="finer-dims">Also possible: ${esc(finer.join(', '))}. Use “Add one measurement”.</p>` : ''}
   </section>`;
 }
 

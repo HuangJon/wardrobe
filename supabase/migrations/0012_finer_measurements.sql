@@ -1,0 +1,13 @@
+-- Finer measurements: front length (knits with a longer back), armhole, upper arm, high hip, seat,
+-- back rise and outseam; and a way to measure the outseam (down the side from the top of the waistband).
+alter table public.measurements drop constraint if exists measurements_dimension_check;
+alter table public.measurements add constraint measurements_dimension_check check (dimension in ('shoulder', 'chest_flat', 'length', 'sleeve', 'hem_width', 'waist', 'rise', 'thigh', 'knee', 'leg_opening', 'inseam', 'insole_length', 'outsole_width', 'width', 'height', 'depth', 'strap_drop', 'front_length', 'armhole', 'upper_arm', 'high_hip', 'seat', 'back_rise', 'outseam'));
+alter table public.alterations drop constraint if exists alterations_dimension_check;
+alter table public.alterations add constraint alterations_dimension_check check (dimension in ('shoulder', 'chest_flat', 'length', 'sleeve', 'hem_width', 'waist', 'rise', 'thigh', 'knee', 'leg_opening', 'inseam', 'insole_length', 'outsole_width', 'width', 'height', 'depth', 'strap_drop', 'front_length', 'armhole', 'upper_arm', 'high_hip', 'seat', 'back_rise', 'outseam'));
+
+alter table public.measurements drop constraint if exists measurements_method_check;
+alter table public.measurements add constraint measurements_method_check check (method in ('high_point_shoulder', 'back_collar', 'shoulder_seam', 'centre_back', 'seam_to_seam', 'flat', 'around', 'crotch_seam', 'inside', 'outside', 'side_seam', 'other'));
+alter table public.alterations drop constraint if exists alterations_method_check;
+alter table public.alterations add constraint alterations_method_check check (method in ('high_point_shoulder', 'back_collar', 'shoulder_seam', 'centre_back', 'seam_to_seam', 'flat', 'around', 'crotch_seam', 'inside', 'outside', 'side_seam', 'other'));
+alter table public.outfit_items drop constraint if exists outfit_items_simulated_method_check;
+alter table public.outfit_items add constraint outfit_items_simulated_method_check check (simulated_method in ('high_point_shoulder', 'back_collar', 'shoulder_seam', 'centre_back', 'seam_to_seam', 'flat', 'around', 'crotch_seam', 'inside', 'outside', 'side_seam', 'other'));

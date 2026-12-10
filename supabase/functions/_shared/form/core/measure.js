@@ -11,6 +11,7 @@ export const DIMENSIONS = {
   shoulder: 'Shoulder', chest_flat: 'Pit to pit', length: 'Body length', sleeve: 'Sleeve', hem_width: 'Hem width',
   waist: 'Waist', rise: 'Front rise', thigh: 'Thigh', knee: 'Knee', leg_opening: 'Leg opening', inseam: 'Inseam',
   insole_length: 'Insole length', outsole_width: 'Outsole width', width: 'Width', height: 'Height', depth: 'Depth', strap_drop: 'Strap drop',
+  front_length: 'Front length', armhole: 'Armhole', upper_arm: 'Upper arm', high_hip: 'High hip', seat: 'Seat', back_rise: 'Back rise', outseam: 'Outseam',
 };
 
 export const METHODS = {
@@ -24,27 +25,30 @@ export const METHODS = {
   crotch_seam: 'From the crotch seam',
   inside: 'Inside',
   outside: 'Outside',
+  side_seam: 'Down the side, from the top of the waistband',
   other: 'Other (say how in the note)',
 };
 
 /** Which methods make sense for each dimension, most common first. */
 const METHODS_FOR = {
-  length: ['high_point_shoulder', 'back_collar', 'other'],
+  length: ['high_point_shoulder', 'back_collar', 'other'], front_length: ['high_point_shoulder', 'other'],
   sleeve: ['shoulder_seam', 'centre_back', 'other'],
   shoulder: ['seam_to_seam', 'other'],
-  rise: ['crotch_seam', 'other'], inseam: ['crotch_seam', 'other'],
+  rise: ['crotch_seam', 'other'], back_rise: ['crotch_seam', 'other'], inseam: ['crotch_seam', 'other'], outseam: ['side_seam', 'other'],
   insole_length: ['inside', 'other'], outsole_width: ['outside', 'other'],
 };
 export const methodsFor = dim => METHODS_FOR[dim] || ['flat', 'around', 'other'];
 
 export const DIMS_BY_GROUP = {
-  tops: ['shoulder', 'chest_flat', 'length', 'sleeve', 'hem_width'],
-  outer: ['shoulder', 'chest_flat', 'length', 'sleeve'],
-  bottoms: ['waist', 'rise', 'thigh', 'knee', 'leg_opening', 'inseam'],
+  tops: ['shoulder', 'chest_flat', 'length', 'front_length', 'sleeve', 'armhole', 'upper_arm', 'hem_width'],
+  outer: ['shoulder', 'chest_flat', 'length', 'front_length', 'sleeve', 'armhole', 'upper_arm', 'hem_width'],
+  bottoms: ['waist', 'high_hip', 'seat', 'rise', 'back_rise', 'thigh', 'knee', 'leg_opening', 'inseam', 'outseam'],
   shoes: ['insole_length', 'outsole_width'],
   bags: ['width', 'height', 'depth', 'strap_drop'],
   acc: ['width', 'length'],
 };
+/** Finer measurements: offered when measuring and kept when given, but not shown as empty rows on a piece. */
+export const DETAIL_DIMS = new Set(['front_length', 'armhole', 'upper_arm', 'high_hip', 'seat', 'back_rise', 'outseam']);
 /** The ones a garment needs before it counts as measured (none for bags and accessories). */
 export const KEY_DIMS = {
   tops: ['chest_flat', 'length'],

@@ -62,3 +62,13 @@ test('a “Worn how” column keeps cinched or planned readings apart from the m
   assert.equal(plan.counts.same, 1);
   assert.match(plan.items[2].problems[0], /Worn how “squashed”/);
 });
+
+test('finer measurement names from size charts are understood', () => {
+  assert.equal(dimensionFrom('Front length'), 'front_length');
+  assert.equal(dimensionFrom('Back length'), 'length');
+  assert.equal(dimensionFrom('Bicep'), 'upper_arm');
+  assert.equal(dimensionFrom('Hip'), 'seat');
+  assert.equal(dimensionFrom('Back rise'), 'back_rise');
+  assert.equal(dimensionFrom('Outseam'), 'outseam');
+  assert.equal(methodFrom('side seam'), 'side_seam');
+});

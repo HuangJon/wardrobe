@@ -37,12 +37,14 @@ const DIM_WORDS = {
   leg_opening: ['leg opening', 'hem opening', 'leg hem', 'hem'], inseam: ['inseam', 'inside leg'],
   insole_length: ['insole length', 'insole'], outsole_width: ['outsole width', 'sole width'],
   width: ['width'], height: ['height'], depth: ['depth'], strap_drop: ['strap drop', 'drop'],
+  front_length: ['front length', 'length front', 'front body length'], armhole: ['armhole', 'arm hole', 'armhole depth'], upper_arm: ['upper arm', 'bicep', 'biceps', 'upper arm width', 'sleeve width'],
+  high_hip: ['high hip', 'upper hip'], seat: ['seat', 'hip', 'hips'], back_rise: ['back rise', 'rear rise'], outseam: ['outseam', 'outside leg'],
 };
 const METHOD_WORDS = {
   high_point_shoulder: ['high point shoulder', 'high point of the shoulder', 'hps', 'from hps'], back_collar: ['back collar', 'from the back collar', 'collar'],
   shoulder_seam: ['shoulder seam', 'from the shoulder seam'], centre_back: ['centre back', 'center back', 'cb'], seam_to_seam: ['seam to seam'],
   flat: ['flat', 'laid flat', 'laid flat one side', 'one side'], around: ['around', 'all the way around', 'circumference', 'round'],
-  crotch_seam: ['crotch seam', 'from the crotch seam', 'crotch'], inside: ['inside'], outside: ['outside'], other: ['other', 'unknown', 'not recorded'],
+  crotch_seam: ['crotch seam', 'from the crotch seam', 'crotch'], inside: ['inside'], outside: ['outside'], side_seam: ['side seam', 'down the side', 'from the top of the waistband'], other: ['other', 'unknown', 'not recorded'],
 };
 const lookup = (table, text) => {
   const k = key(text);

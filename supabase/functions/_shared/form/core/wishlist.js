@@ -6,7 +6,8 @@ import { fmtLength } from './units.js';
 
 /** Words for a difference: what "more" means for each measurement. */
 const BIGGER = { shoulder: 'wider', chest_flat: 'wider', hem_width: 'wider', waist: 'wider', thigh: 'wider', knee: 'wider', leg_opening: 'wider', width: 'wider', outsole_width: 'wider', depth: 'deeper',
-  length: 'longer', sleeve: 'longer', rise: 'longer', inseam: 'longer', insole_length: 'longer', height: 'taller', strap_drop: 'longer' };
+  length: 'longer', sleeve: 'longer', rise: 'longer', inseam: 'longer', insole_length: 'longer', height: 'taller', strap_drop: 'longer',
+  front_length: 'longer', armhole: 'deeper', upper_arm: 'wider', high_hip: 'wider', seat: 'wider', back_rise: 'longer', outseam: 'longer' };
 const SMALLER = { wider: 'narrower', longer: 'shorter', taller: 'shorter', deeper: 'shallower' };
 
 /** "2 cm longer", "1″ narrower", "about the same" (within 0.5 cm). */

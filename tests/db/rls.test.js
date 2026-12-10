@@ -143,6 +143,14 @@ test('one owner can’t reuse an ID; two owners can each have their own TE-01', 
   await as(STRANGER, async () => { await apply({ insert: { garments: [{ catalogue_id: 'TE-01', category: 'TE', name: 'Their TE-01' }] } }); });
 });
 
+test('the finer measurements and the side-seam method are accepted, every name the app knows is', async () => {
+  const { DIMENSIONS, METHODS } = await import('../../js/core/measure.js');
+  await as(OWNER, async () => {
+    await apply({ insert: { measurements: Object.keys(DIMENSIONS).map((d, i) => ({ garment_id: G1, dimension: d, value_mm: 100 + i, method: Object.keys(METHODS)[i % Object.keys(METHODS).length], evidence: 'physical' })) } });
+    await apply({ insert: { alterations: [{ garment_id: G1, description: 'Take in the seat', dimension: 'seat', method: 'flat', target_mm: 300 }, { garment_id: G1, description: 'Shorten', dimension: 'outseam', method: 'side_seam', target_mm: 1000 }] } });
+  });
+});
+
 test('the database refuses bad values the app should never send', async () => {
   await as(OWNER, async () => { await refused(apply({ insert: { measurements: [{ garment_id: G1, dimension: 'length', value_mm: 610, method: 'sideways', evidence: 'physical' }] } }), /check constraint/); });
   await as(OWNER, async () => { await refused(apply({ insert: { garments: [{ catalogue_id: 'ZZ-01', category: 'ZZ', name: 'Bad prefix' }] } }), /check constraint/); });

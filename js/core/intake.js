@@ -5,7 +5,7 @@
  */
 import { HANDOFF_FORMAT, replyAsFile } from './bringin.js';
 import { GROUPS, groupOfId, compareIds } from './ids.js';
-import { DIMENSIONS, dimsFor, keyDimsFor, readings } from './measure.js';
+import { DIMENSIONS, DETAIL_DIMS, dimsFor, keyDimsFor, readings } from './measure.js';
 import { evidenceFor } from './evidence.js';
 import { COUNTS_TOWARD } from './completeness.js';
 
@@ -24,15 +24,22 @@ export const FACTS = {
 export const HOW = {
   shoulder: 'Across the back, shoulder seam to shoulder seam.',
   chest_flat: 'Laid flat, straight across, 2.5 cm (1″) below the armpits.',
-  length: 'From the highest point of the shoulder, beside the collar, straight down to the hem.',
+  length: 'At the back: from the highest point of the shoulder, beside the collar, straight down to the hem.',
+  front_length: 'At the front: from the highest point of the shoulder straight down to the hem. Only if the front is a different length.',
+  armhole: 'Laid flat, straight from the top of the shoulder seam to the armpit.',
+  upper_arm: 'Laid flat, across the sleeve 2.5 cm (1″) below the armpit.',
   sleeve: 'From the shoulder seam to the end of the cuff.',
   hem_width: 'Laid flat, straight across the bottom edge.',
   waist: 'Done up and laid flat, straight across the top of the waistband.',
+  high_hip: 'Done up and laid flat, straight across about 10 cm (4″) below the top of the waistband. Note how far down.',
+  seat: 'Laid flat, straight across the widest part of the seat. Note how far below the waistband.',
   rise: 'At the front, from the crotch seam up to the top of the waistband.',
+  back_rise: 'At the back, from the crotch seam up to the top of the waistband.',
   thigh: 'Laid flat, across one leg 2.5 cm (1″) below the crotch.',
   knee: 'Laid flat, across one leg 33 cm (13″) below the crotch. Note it if you used another point.',
   leg_opening: 'Laid flat, straight across the hem of one leg.',
   inseam: 'From the crotch seam down the inside of the leg to the hem.',
+  outseam: 'Down the outside of the leg, from the top of the waistband to the hem.',
   insole_length: 'Inside the shoe, from the heel to the tip of the toe.',
   outsole_width: 'Across the widest part of the sole.',
   width: 'Across the widest part.', height: 'From the base to the top edge, without the strap.', depth: 'Front to back at the base.',
@@ -61,7 +68,8 @@ export function missingFor(task, g, data) {
 /** The measurements to show for a piece: the ones that matter first (marked), then the rest of its kind. */
 export function measureRows(g) {
   const key = keyDimsFor(g.catalogue_id);
-  return [...key, ...dimsFor(g.catalogue_id).filter(d => !key.includes(d))].map(d => ({ dim: d, label: DIMENSIONS[d], key: key.includes(d), how: HOW[d] || '' }));
+  const rest = dimsFor(g.catalogue_id).filter(d => !key.includes(d));
+  return [...key, ...rest.filter(d => !DETAIL_DIMS.has(d)), ...rest.filter(d => DETAIL_DIMS.has(d))].map(d => ({ dim: d, label: DIMENSIONS[d], key: key.includes(d), how: HOW[d] || '' }));
 }
 
 /** Pieces that still need the job, optionally in one group, in ID order: [{ g, missing }]. */
@@ -167,8 +175,8 @@ ${RESEARCH_HEADERS.catalogue}
 2. Published measurements for my size, one row per measurement:
 ${RESEARCH_HEADERS.measurements}
 - "Listed or mine" is always Listed. "From" names the page or size chart.
-- Method is one of: laid flat, around, high point shoulder, shoulder seam, centre back, seam to seam, crotch seam, inside, outside. If the chart doesn't say, use other and say so in Note.
-- Measurement is one of: shoulder, pit to pit, length, sleeve, hem width, waist, rise, thigh, knee, leg opening, inseam, insole length, width, height, depth.
+- Method is one of: laid flat, around, high point shoulder, shoulder seam, centre back, seam to seam, crotch seam, side seam, inside, outside. If the chart doesn't say, use other and say so in Note.
+- Measurement is one of: shoulder, pit to pit, length (at the back), front length, sleeve, armhole, upper arm, hem width, waist, high hip, seat, rise, back rise, thigh, knee, leg opening, inseam, outseam, insole length, width, height, depth.
 
 3. Direct image links of this exact product (addresses ending in .jpg, .png or .webp):
 ${RESEARCH_HEADERS.references}

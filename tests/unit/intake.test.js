@@ -95,3 +95,12 @@ test('a branded piece without its official name is asked for it; an unbranded on
   assert.ok(missingFor('facts', g('x', 'TE-09', { brand: 'Made-up Co', size_label: 'M', colour: 'Black', materials: 'Cotton', product_code: 'A1', bought_from: 'Shop' }), d).includes('product_name'));
   assert.ok(!missingFor('facts', g('y', 'TE-10', { size_label: 'M' }), d).includes('product_name'));
 });
+
+test('finer measurements are offered last, and knits can record front and back lengths separately', () => {
+  const rows = measureRows(g('x', 'KN-09'));
+  const dims = rows.map(r => r.dim);
+  assert.ok(dims.includes('front_length') && dims.includes('length'));
+  assert.ok(dims.indexOf('hem_width') < dims.indexOf('front_length'));
+  const pants = measureRows(g('x', 'TR-09')).map(r => r.dim);
+  for (const d of ['high_hip', 'seat', 'back_rise', 'outseam']) assert.ok(pants.includes(d), d);
+});
