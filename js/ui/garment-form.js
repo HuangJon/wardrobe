@@ -43,7 +43,23 @@ function label() {
   const f = A.form, name = f.name.trim();
   if (A.sheet.id) return `Save ${A.repo.data.garments.find(g => g.id === A.sheet.id).catalogue_id}`;
   const id = A.repo.nextCatalogueId(f.category);
+  if (warned()) return `Add ${id} anyway, as a separate piece`.slice(0, 44);
   return `Add ${id}${name ? ` ${name}` : ''}`.slice(0, 44);
+}
+/** Pieces this new one may already be (advisory: it can still be added, on purpose). */
+function nearNow() {
+  const f = A.form;
+  if (A.sheet.id) return [];
+  return duplicateCandidates({ ...Object.fromEntries(TEXT.map(k => [k, f[k].trim() || null])), category: f.category }, A.repo.data.garments).slice(0, 5);
+}
+const nearKey = list => list.map(x => x.garment.id).join(',');
+/** The warning is showing for exactly these candidates (typing something that changes them clears it). */
+const warned = () => Boolean(A.form.dupKey) && A.form.dupKey === nearKey(nearNow());
+function dupNote() {
+  if (!warned()) return '';
+  const list = nearNow();
+  return `<div class="notice stack tight" data-testid="gf-duplicate" role="status"><span class="small"><b>You may already have this.</b> It looks like ${list.map(x => `${esc(x.garment.catalogue_id)} ${esc(x.garment.name)}${[x.garment.size_label, x.garment.colour].filter(Boolean).length ? ` (${esc([x.garment.size_label, x.garment.colour].filter(Boolean).join(' · '))})` : ''}`).join(', ')}.</span>
+    <span class="tiny muted">If it's a second one of the same thing, add it anyway: it gets its own ID. Otherwise go back and change the one you have.</span></div>`;
 }
 function updateFoot() {
   const btn = document.getElementById('gfSave'), why = document.getElementById('gfWhy');
@@ -52,6 +68,8 @@ function updateFoot() {
   const body = btn.closest('.sheet')?.querySelector('.sheet-body');
   if (body) body.inert = Boolean(A.form.saving);
   btn.textContent = A.form.saving ? 'Saving…' : label(); btn.disabled = Boolean(A.form.saving) || p.length > 0; why.textContent = p.join(' ') || A.form.saveError || '';
+  const note = document.getElementById('gfDup');
+  if (note) note.innerHTML = dupNote();
 }
 
 function draw() {
@@ -83,6 +101,7 @@ function draw() {
       <label class="f"><span>Checked against the real piece?</span><input id="gf-verification" maxlength="${LIMITS.source}" value="${esc(f.verification)}" data-input="gf" data-field="verification" list="verifyChoices">
         <datalist id="verifyChoices"><option value="Confirmed"><option value="To confirm"></datalist>
         <span class="tiny muted">Anything other than “Confirmed” shows it as “To confirm”.</span></label>
+      <div id="gfDup">${dupNote()}</div>
     </div>
     <div class="sheet-foot"><p class="why tiny" id="gfWhy" aria-live="polite">${esc(p.join(' ') || f.saveError || '')}</p><button type="button" class="btn primary" id="gfSave" data-action="gf-save" ${f.saving || p.length ? 'disabled' : ''}>${esc(f.saving ? 'Saving…' : label())}</button></div>
   </div>`);
@@ -108,8 +127,9 @@ actions['gf-save'] = async () => {
     shipping_cents: f.shipping ? parseMoney(f.shipping) : null, duties_cents: f.duties ? parseMoney(f.duties) : null, other_costs_cents: f.other ? parseMoney(f.other) : null,
   };
   if (!s.id) {
-    const near = duplicateCandidates({ ...fields, category: f.category }, A.repo.data.garments);
-    if (near.length && !window.confirm(`Possible duplicate:\n${near.slice(0,5).map(x => `${x.garment.catalogue_id} · ${x.garment.name}`).join('\n')}\n\nAdd a separate piece anyway? Cancel to keep editing.`)) return;
+    // A likely duplicate: say so in the form first; the next press adds it, on purpose.
+    const near = nearNow();
+    if (near.length && !warned()) { f.dupKey = nearKey(near); updateFoot(); document.getElementById('gfDup')?.scrollIntoView({ block: 'nearest' }); return; }
   }
   f.saving = true;
   f.saveError = '';

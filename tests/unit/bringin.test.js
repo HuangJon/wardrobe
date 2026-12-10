@@ -132,3 +132,9 @@ test('known variants are not automatically matched, even with the same product c
  const rows = pieceRows([{name:'inv',text:'ID,Name,Brand,Product code,Size,Colour\nTE-02,Test tee,Maker,X1,L,Black\nTE-03,Test tee,Maker,X1,M,White\nTE-04,Test tee,Maker,X1,M,Black'}]);
  assert.deepEqual(matchPieces(rows,[g]).map(x=>x.decision), ['new','new','match']);
 });
+
+test('the same ID with a corrected size or colour is still that piece', () => {
+  const g = G('g', 'HW-01', { name: 'Logo cap', brand: 'Maker', colour: 'Teal', size_label: 'One size' });
+  const rows = pieceRows([{ name: 'inv', text: 'ID,Name,Brand,Colour,Size\nHW-01,Logo cap,Maker,Forest green,Adjustable' }]);
+  assert.deepEqual(matchPieces(rows, [g]).map(x => [x.decision, x.target]), [['match', 'g']]);
+});

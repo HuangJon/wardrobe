@@ -158,7 +158,8 @@ export function matchPieces(rows, garments) {
     const describes = row.name || row.product_name || (row.brand && !UNKNOWN_BRAND.test(row.brand));
     let out;
     // Same ID counts only when nothing says otherwise: a name has to agree too, not just the brand.
-    const agrees = have && !variantConflict(row, have) && (!describes || sameThing(row, have) || (!(row.name || row.product_name) ? likeness(row, have) >= 0 : nameLikeness(row, have) >= 0.34));
+    // A different size or colour on the same ID is a correction, not a different piece.
+    const agrees = have && (!describes || sameThing(row, have) || (!(row.name || row.product_name) ? likeness(row, have) >= 0 : nameLikeness(row, have) >= 0.34));
     if (agrees && (!best || best.id === have.id || likeness(row, best) - likeness(row, have) < 3)) out = { decision: 'match', target: have.id, why: 'Same ID' };
     else if (have) out = best && best.id !== have.id
       ? { decision: 'match', target: best.id, why: `Its ${row.raw_id} is your ${best.catalogue_id}: ${row.name || row.product_name} matches ${best.name}`, clash: have.id }
