@@ -50,7 +50,7 @@ const save = () => dialog.locator('.sheet-foot .btn.primary').click();
 /** Studio's one-table imports sit folded under Bring things in. */
 const importTable = async kind => { const d = page.locator('details.more-imports'); if (!(await d.evaluate(e => e.open))) await d.locator('summary').click(); await page.locator(`[data-action=open-import][data-kind=${kind}]`).click(); };
 /** The Closet's Filter popup: open it (if it isn't), and close it again. */
-const filters = async () => { if (!(await page.locator('[data-testid=filter-sheet]').count())) { await page.locator('[data-testid=closet-filters]').click(); await page.locator('[data-testid=filter-sheet]').waitFor(); } };
+const filters = async () => { if (!(await page.locator('[data-testid=filter-sheet]').count())) { await page.locator('[data-testid=closet-filters]').click({ timeout: 10000 }).catch(async e => { await page.screenshot({ path: 'smoke-failure.png', fullPage: true }); throw e; }); await page.locator('[data-testid=filter-sheet]').waitFor(); } };
 const filtersDone = async () => { if (await page.locator('[data-testid=filter-sheet]').count()) { await page.locator('[data-testid=filter-done]').click(); await page.locator('[data-testid=filter-sheet]').waitFor({ state: 'detached' }); } };
 /** Sets the Photos filter in the popup and closes it. */
 const photoFilter = async v => { await filters(); await page.locator('[data-testid=photo-filter]').selectOption(v); await filtersDone(); };
@@ -460,9 +460,18 @@ await dialog.locator('[data-testid=ph-view]').click();
 await page.locator('#lightbox:not([hidden])').waitFor();
 await page.keyboard.press('Escape');
 await page.locator('#lightbox').waitFor({ state: 'hidden' });
+// × takes it off one piece only; Delete says everything it would take it off.
+if (!/used on 1 piece/.test(await dialog.locator('[data-testid=ph-uses]').innerText())) await fail('The photo says what deleting it takes it off');
+await dialog.locator('[data-action=ph-unlink]').first().click();
+await eventually(async () => /Removed JK-01 from this photo/.test(await page.locator('#toast').innerText()), 'Taking it off one piece says so');
+if (!(await dialog.isVisible()) || /piece/.test(await dialog.locator('[data-testid=ph-uses]').innerText())) await fail('The photo stays, on no piece');
+await page.locator('#toast button', { hasText: 'Undo' }).click();
+await eventually(async () => /used on 1 piece/.test(await dialog.locator('[data-testid=ph-uses]').innerText()), 'Undo puts it back on the piece');
+await shot('photo-delete');
 // Tidy up so the studies below count the same photos as before.
 await dialog.locator('[data-action=ph-delete]').click();
 await dialog.waitFor({ state: 'detached' }).catch(() => {});
+await eventually(async () => /Deleted REF-\d+ from 1 piece/.test(await page.locator('#toast').innerText()), 'Deleting says what it took the photo off');
 // Several at once from Select.
 await page.goto(`${url}#closet`);
 await photoFilter('');
@@ -592,7 +601,7 @@ for (const want of ['FW-01 · Leather derby', 'NEW: black leather loafer', 'CONC
 const focusedReply = JSON.stringify({ schema_version: 1, handoff_id: fcode.replace('ST', 'HO'), author: 'chatgpt', study_id: fcode,
   observations: [{ text: 'Variant A balances the wide leg.', evidence_type: 'concept_visualisation', garment_ids: ['TR-01'] }],
   outfit_drafts: [{ client_id: 'v-a', name: 'Quiet tonal A', items: [{ id: 'TE-02' }, { id: 'TR-01' }] }],
-  variants: [{ client_id: 'v-a', label: 'A', limitations: 'Hem placement approximate' }],
+  variants: [{ client_id: 'v-a', label: 'A', limitations: 'Hem placement approximate' }, { client_id: 'v-b', label: 'B' }],
   proposals: [{ target: 'TE-02', operation: 'set_alteration_target', value: { dimension: 'length', length_mm: 610, method: 'high_point_shoulder' }, evidence: 'Looked balanced' }],
   pending_assets: [{ filename: 'made-up-tee.png', type: 'render', variant: 'v-a' }] });
 await dialog.locator('[data-action=open-import-reply]').click();
@@ -601,12 +610,38 @@ await page.locator('[data-action=reply-check]').click();
 await page.locator('[data-testid=reply-renders]').waitFor();
 await choose(dialog.locator('[data-action=pick-renders]'), TEE);
 await eventually(async () => (await dialog.locator('[data-testid=reply-renders] img').count()) === 1, 'The render is attached to variant A', 15);
+if (await dialog.locator('#rv-0').inputValue() !== 'v-a') await fail('A render named in the reply goes to its variant');
+// A render whose name the reply doesn't mention isn't guessed: it waits with the study.
+await choose(dialog.locator('[data-action=pick-renders]'), TROUSERS);
+await eventually(async () => (await dialog.locator('[data-testid=reply-renders] img').count()) === 2, 'A second render is attached', 15);
+if (await dialog.locator('#rv-1').inputValue() !== '') await fail('An unnamed render isn’t given to a variant by guess');
 await save();
-await page.locator('[data-testid=variant]').waitFor();
-await eventually(async () => (await page.locator('[data-testid=variant] .thumb').count()) === 1, 'The render shows on variant A', 15);
-await page.locator('[data-testid=variant] select[data-k=aesthetic]').selectOption('8');
+await page.locator('[data-testid=variant]').first().waitFor();
+await eventually(async () => (await page.locator('[data-testid=variant]').first().locator('.thumb').count()) === 1, 'The render shows on variant A', 15);
+await page.locator('[data-testid=loose-renders]').waitFor({ timeout: 15000 });
+await page.locator('[data-testid=loose-renders] select').selectOption({ label: 'Variant B' });
+await eventually(async () => !(await page.locator('[data-testid=loose-renders]').count()) && (await page.locator('[data-testid=variant]').nth(1).locator('.thumb').count()) === 1, 'Choosing its variant moves it there', 15);
+// Shortlist, ranks with ties, and side by side.
+await page.locator('[data-testid=variant]').nth(1).locator('[data-testid=variant-shortlist]').click();
+await eventually(async () => (await page.locator('[data-testid=variant]').nth(1).locator('[data-testid=variant-shortlist]').getAttribute('aria-pressed')) === 'true', 'Shortlisting marks it');
+await page.locator('[data-testid=variant]').nth(0).locator('select[data-change=variant-rank]').selectOption('1');
+await page.locator('[data-testid=variant]').nth(1).locator('select[data-change=variant-rank]').selectOption('1');
+await page.locator('[data-testid=variant-compare]').click();
+await dialog.locator('[data-testid=compare-grid]').waitFor();
+const cols = await dialog.locator('[data-testid=compare-col]').allInnerTexts();
+if (cols.length !== 2 || !/Variant B[\s\S]*Tied 1st/.test(cols[0]) || !/Variant A[\s\S]*Tied 1st/.test(cols[1])) await fail(`Compare puts the shortlisted first and shows ties, got ${JSON.stringify(cols)}`);
+await shot('variant-compare');
+await dialog.locator('[data-action=compare-only][data-v="1"]').click();
+await eventually(async () => (await dialog.locator('[data-testid=compare-col]').count()) === 1, 'Shortlist only');
+await dialog.locator('.compare-pic').first().click();
+await page.locator('#lightbox:not([hidden])').waitFor();
+await page.keyboard.press('Escape');
+await page.locator('#lightbox').waitFor({ state: 'hidden' });
+await page.keyboard.press('Escape');
+await dialog.waitFor({ state: 'detached' });
+await page.locator('[data-testid=variant] select[data-k=aesthetic]').first().selectOption('8');
 await eventually(async () => page.evaluate(() => true), '');
-if (await page.locator('[data-testid=variant] select[data-k=physical_fit]').inputValue() !== '') await fail('Real fit stays unrated until tried on');
+if (await page.locator('[data-testid=variant] select[data-k=physical_fit]').first().inputValue() !== '') await fail('Real fit stays unrated until tried on');
 if (!(await page.locator('.finding', { hasText: 'Set a target' }).innerText()).includes('I did this')) await fail('The suggested change waits as a to-do');
 if (!(await page.locator('.finding', { hasText: 'Set a target' }).innerText()).includes('Set a target: body length 61 cm / 24″, from the high point of the shoulder')) await fail('The suggestion reads in plain words');
 await noSideways('Focused study');

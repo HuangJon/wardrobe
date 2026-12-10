@@ -14,7 +14,9 @@ import { makeZip } from '../core/zip.js';
 import { APP_VERSION } from '../config/app.js';
 import { drawSheet, LAYOUT } from './sheets.js';
 import { sha256, preparePhoto, photoImg, showPhotos } from './images.js';
-import { storeNewPhoto } from './photos.js';
+import { storeNewPhoto, openPhoto } from './photos.js';
+import { openLightbox } from './lightbox.js';
+import { compareOrder } from '../core/study-compare.js';
 
 const DEFAULT_QUESTION = 'Look across my whole wardrobe. Which combinations work best with what I already own? Which pieces are under-used or hard to pair? Are there real gaps (not just empty categories)? Suggest 5–8 outfits using only my pieces, best first.';
 const bodyPhotos = () => A.repo.data.assets.filter(a => a.type === 'body' && !a.deleted && a.ingestion_state === 'ready').sort((a, b) => String(a.ref_id).localeCompare(String(b.ref_id)));
@@ -270,7 +272,7 @@ function rendersBlock(p) {
   return `<div class="panel pad stack tight" data-testid="reply-renders"><b>Renders</b>
     ${p.pending.length ? `<span class="tiny muted">The reply mentions: ${esc(p.pending.map(x => x.filename).join(', '))}. Save them from ChatGPT, then attach them here.</span>` : ''}
     ${f.renders.map((r, i) => `<div class="row"><img class="new-photo-pic" src="${r.prep.previewUrl}" alt="${esc(r.prep.name)}"><div class="stack tight grow"><span class="small">${esc(r.prep.name)}</span>
-      <select id="rv-${i}" data-change="render-variant" data-i="${i}" aria-label="Which variant">${choices.map(c => `<option value="${esc(c.client)}" ${c.client === r.variant ? 'selected' : ''}>Variant ${esc(c.label)}</option>`).join('')}</select></div></div>`).join('')}
+      <select id="rv-${i}" data-change="render-variant" data-i="${i}" aria-label="Which variant">${choices.length > 1 ? `<option value="" ${!r.variant ? 'selected' : ''}>Not sure: keep it with the study</option>` : ''}${choices.map(c => `<option value="${esc(c.client)}" ${c.client === r.variant ? 'selected' : ''}>Variant ${esc(c.label)}</option>`).join('')}</select></div></div>`).join('')}
     ${choices.length ? '<button type="button" class="btn" data-action="pick-renders">Attach renders</button>' : '<span class="tiny nudge">Renders need a variant in the reply.</span>'}
     <span class="tiny muted">Renders are kept as ideas: never proof of fit, never counted as worn.</span></div>`;
 }
@@ -284,7 +286,8 @@ changes['renders-picked'] = async el => {
       try {
         const prep = await preparePhoto(file);
         const named = p.pending.find(x => x.filename.toLowerCase() === file.name.toLowerCase());
-        A.form.renders.push({ prep, variant: named?.variant && choices.some(c => c.client === named.variant) ? named.variant : choices[0]?.client });
+        // Named in the reply → that variant; only one variant → that one; otherwise you choose (or leave it with the study).
+        A.form.renders.push({ prep, variant: named?.variant && choices.some(c => c.client === named.variant) ? named.variant : choices.length === 1 ? choices[0].client : '' });
       } catch (e) { toast(`${file.name}: ${e.reason || 'couldn’t be read'}`); }
     }
     drawReply();
@@ -310,7 +313,8 @@ actions['reply-import'] = async () => {
   for (const [i, r] of renders.entries()) {
     toast(`Saving render ${i + 1} of ${renders.length}…`);
     const v = choices.find(c => c.client === r.variant);
-    try { await storeNewPhoto(r.prep, { type: 'render', source: p.summary.author === 'claude' ? 'Claude' : 'ChatGPT', other: v ? [{ variant_id: v.id }] : [] }); } catch { broke += 1; }
+    const studyId = A.repo.data.studies.find(x => x.study_code === p.summary.study)?.id;
+    try { await storeNewPhoto(r.prep, { type: 'render', source: p.summary.author === 'claude' ? 'Claude' : 'ChatGPT', other: v ? [{ variant_id: v.id }] : studyId ? [{ study_id: studyId }] : [] }); } catch { broke += 1; }
   }
   render();
   if (broke) failed(`${broke} render${broke === 1 ? '' : 's'} didn’t upload. Add ${broke === 1 ? 'it' : 'them'} again from the variant.`);
@@ -394,21 +398,72 @@ function variantsBlock(s) {
   const d = A.repo.data;
   const vs = d.study_variants.filter(v => v.study_id === s.id && !v.deleted).sort((a, b) => String(a.label).localeCompare(String(b.label)));
   if (!vs.length) return '';
-  return `<section class="stack" aria-labelledby="vh"><h2 id="vh">Variants</h2>${vs.map(v => {
-    const renders = d.asset_links.filter(l => l.variant_id === v.id && !l.deleted).map(l => d.assets.find(a => a.id === l.asset_id)).filter(a => a && !a.deleted && a.ingestion_state === 'ready');
+  const loose = d.asset_links.filter(l => l.study_id === s.id && !l.deleted).map(l => ({ l, a: d.assets.find(a => a.id === l.asset_id) })).filter(x => x.a && !x.a.deleted && x.a.type === 'render');
+  const withRenders = vs.filter(v => rendersOf(v).length).length;
+  return `<section class="stack" aria-labelledby="vh"><div class="row between wrap gap8"><h2 id="vh">Variants</h2>
+      ${withRenders >= 2 ? `<button type="button" class="btn small" data-action="variant-compare" data-id="${s.id}" data-testid="variant-compare">Compare side by side</button>` : ''}</div>
+    ${loose.length ? `<div class="panel pad stack tight" data-testid="loose-renders"><b class="small">Renders not given to a variant yet</b><span class="tiny muted">Their file names didn’t say which variant, so they weren’t guessed.</span>
+      ${loose.map(({ l, a }) => `<div class="row gap8"><button type="button" class="thumb" data-action="open-photo" data-id="${a.id}">${photoImg(a.thumb_key, `${a.ref_id} render`)}<span class="thumb-cap">${esc(a.ref_id)}</span></button>
+        <select data-change="loose-render" data-id="${l.id}" aria-label="Which variant ${esc(a.ref_id)} shows"><option value="">Which variant?</option>${vs.map(v => `<option value="${v.id}">Variant ${esc(v.label)}</option>`).join('')}</select></div>`).join('')}</div>` : ''}
+    ${vs.map(v => {
+    const renders = rendersOf(v);
     const ev = d.evaluations.find(e => e.variant_id === v.id && !e.deleted) || {};
-    return `<div class="panel pad stack" data-testid="variant"><div class="row between"><b>Variant ${esc(v.label)}</b>
-        <label class="row gap6 small">Rank <select id="rank-${v.id}" data-change="variant-rank" data-id="${v.id}" aria-label="Rank of variant ${esc(v.label)}"><option value="">–</option>${vs.map((_, i) => `<option value="${i + 1}" ${v.user_rank === i + 1 ? 'selected' : ''}>${i + 1}</option>`).join('')}</select></label></div>
+    return `<div class="panel pad stack" data-testid="variant"><div class="row between wrap gap8"><b>Variant ${esc(v.label)}</b>
+        <span class="row gap8"><button type="button" class="chip${v.shortlisted ? ' on' : ''}" data-action="variant-shortlist" data-id="${v.id}" aria-pressed="${Boolean(v.shortlisted)}" data-testid="variant-shortlist">${v.shortlisted ? 'Shortlisted' : 'Shortlist'}</button>
+        <label class="row gap6 small">Rank <select id="rank-${v.id}" data-change="variant-rank" data-id="${v.id}" aria-label="Rank of variant ${esc(v.label)}"><option value="">–</option>${vs.map((_, i) => `<option value="${i + 1}" ${v.user_rank === i + 1 ? 'selected' : ''}>${i + 1}</option>`).join('')}</select></label></span></div>
       ${renders.length ? `<div class="thumbs">${renders.map(a => `<button type="button" class="thumb" data-action="open-photo" data-id="${a.id}">${photoImg(a.thumb_key, `${a.ref_id} render`)}<span class="thumb-cap">${esc(a.ref_id)}</span></button>`).join('')}</div>` : '<span class="tiny muted">No render attached.</span>'}
       <button type="button" class="btn small" data-action="variant-renders" data-id="${v.id}">Add renders</button>
       ${v.limitations ? `<p class="tiny muted">It says: ${esc(v.limitations)}</p>` : ''}
       <div class="scores">${SCORES.map(([k, label]) => `<label class="f"><span>${label}</span><select id="sc-${k}-${v.id}" data-change="variant-score" data-id="${v.id}" data-k="${k}"><option value="">–</option>${Array.from({ length: 10 }, (_, i) => `<option value="${i + 1}" ${ev[k] === i + 1 ? 'selected' : ''}>${i + 1}</option>`).join('')}</select></label>`).join('')}</div>
-      <span class="tiny muted">Three separate judgements. “How it really fits” only after trying it on; a render never counts.</span>
+      <span class="tiny muted">Three separate judgements. “How it really fits” only after trying it on; a render never counts. Rank and shortlist are yours too: ties and no rank are fine.</span>
       <label class="f"><span>Your comment</span><textarea id="cm-${v.id}" rows="2" maxlength="2000" data-change="variant-comment" data-id="${v.id}">${esc(v.user_comment || '')}</textarea></label>
     </div>`;
   }).join('')}</section>`;
 }
 const variant = id => A.repo.data.study_variants.find(v => v.id === id);
+function rendersOf(v) {
+  const d = A.repo.data;
+  return d.asset_links.filter(l => l.variant_id === v.id && !l.deleted).map(l => d.assets.find(a => a.id === l.asset_id)).filter(a => a && !a.deleted && a.ingestion_state === 'ready');
+}
+actions['variant-shortlist'] = el => { const v = variant(el.dataset.id); send(A.repo.apply({ update: [{ table: 'study_variants', id: v.id, revision: v.revision, fields: { shortlisted: !v.shortlisted } }] }).then(() => { render(); if (A.sheet?.kind === 'variant-compare') drawCompare(); })); };
+changes['loose-render'] = el => {
+  const l = A.repo.data.asset_links.find(x => x.id === el.dataset.id);
+  if (!el.value || !l) return;
+  send(A.repo.apply({ insert: { asset_links: [{ id: uuid(), asset_id: l.asset_id, variant_id: el.value }] }, update: [{ table: 'asset_links', id: l.id, revision: l.revision, fields: { deleted: true } }] }).then(render));
+};
+/* Side by side: every variant's render at the same size, shortlisted first, then by your rank. */
+actions['variant-compare'] = el => openChild({ kind: 'variant-compare' }, drawCompare, { study: el.dataset.id, shortlistOnly: false });
+registerSheet('variant-compare', () => drawCompare());
+function drawCompare() {
+  const f = A.form, d = A.repo.data, s = d.studies.find(x => x.id === f.study);
+  if (!s) { closeSheet(); return; }
+  const all = d.study_variants.filter(v => v.study_id === s.id && !v.deleted);
+  const list = compareOrder(all, { shortlistOnly: f.shortlistOnly && all.some(v => v.shortlisted) });
+  const shortN = all.filter(v => v.shortlisted).length;
+  openSheet(`<div class="sheet">${sheetHead(`Compare · ${s.study_code}`)}
+    <div class="sheet-body stack">
+      <div class="row wrap gap8"><button type="button" class="chip${!f.shortlistOnly ? ' on' : ''}" data-action="compare-only" data-v="0" aria-pressed="${!f.shortlistOnly}">All ${all.length}</button>
+        <button type="button" class="chip${f.shortlistOnly ? ' on' : ''}" data-action="compare-only" data-v="1" aria-pressed="${Boolean(f.shortlistOnly)}" ${shortN ? '' : 'disabled'}>Shortlist ${shortN}</button></div>
+      <div class="compare-grid" data-testid="compare-grid">${list.map(({ v, place }, i) => {
+        const r = rendersOf(v), ev = d.evaluations.find(e => e.variant_id === v.id && !e.deleted) || {};
+        return `<div class="compare-col" data-testid="compare-col">
+          ${r[0] ? `<button type="button" class="compare-pic" data-action="compare-view" data-i="${i}" aria-label="Variant ${esc(v.label)} full size">${photoImg(r[0].thumb_key, `Variant ${v.label}`)}</button>` : '<span class="compare-pic empty tiny muted">No render</span>'}
+          <div class="row between gap6"><b>Variant ${esc(v.label)}</b><span class="tiny muted">${esc(place)}</span></div>
+          <span class="tiny muted">${[['aesthetic', 'Looks'], ['render_fidelity', 'True render'], ['physical_fit', 'Real fit']].map(([k, label]) => `${label} ${ev[k] || '–'}`).join(' · ')}</span>
+          <button type="button" class="chip${v.shortlisted ? ' on' : ''}" data-action="variant-shortlist" data-id="${v.id}" aria-pressed="${Boolean(v.shortlisted)}">${v.shortlisted ? 'Shortlisted' : 'Shortlist'}</button></div>`;
+      }).join('')}</div>
+      <p class="tiny muted">Renders are shown at the same size so their proportions compare fairly. Tap one to see it full size; swipe between them.</p>
+    </div></div>`);
+  showPhotos(document.getElementById('dlg'));
+}
+actions['compare-only'] = el => { A.form.shortlistOnly = el.dataset.v === '1'; drawCompare(); };
+actions['compare-view'] = el => {
+  const d = A.repo.data, all = d.study_variants.filter(v => v.study_id === A.form.study && !v.deleted);
+  const shown = compareOrder(all, { shortlistOnly: A.form.shortlistOnly && all.some(v => v.shortlisted) }).map(x => x.v);
+  const pics = shown.map(v => rendersOf(v)[0]).filter(Boolean);
+  const at = rendersOf(shown[Number(el.dataset.i)])[0];
+  openLightbox(pics, Math.max(0, pics.indexOf(at)), { title: 'Compare' });
+};
 changes['variant-rank'] = el => { const v = variant(el.dataset.id); send(A.repo.apply({ update: [{ table: 'study_variants', id: v.id, revision: v.revision, fields: { user_rank: el.value ? Number(el.value) : null } }] })); };
 changes['variant-comment'] = el => { const v = variant(el.dataset.id); send(A.repo.apply({ update: [{ table: 'study_variants', id: v.id, revision: v.revision, fields: { user_comment: el.value.trim() || null } }] })); };
 changes['variant-score'] = el => {

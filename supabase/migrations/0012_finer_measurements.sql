@@ -11,3 +11,6 @@ alter table public.alterations drop constraint if exists alterations_method_chec
 alter table public.alterations add constraint alterations_method_check check (method in ('high_point_shoulder', 'back_collar', 'shoulder_seam', 'centre_back', 'seam_to_seam', 'flat', 'around', 'crotch_seam', 'inside', 'outside', 'side_seam', 'other'));
 alter table public.outfit_items drop constraint if exists outfit_items_simulated_method_check;
 alter table public.outfit_items add constraint outfit_items_simulated_method_check check (simulated_method in ('high_point_shoulder', 'back_collar', 'shoulder_seam', 'centre_back', 'seam_to_seam', 'flat', 'around', 'crotch_seam', 'inside', 'outside', 'side_seam', 'other'));
+
+-- Studies: a shortlist of the variants worth keeping, separate from their rank (ties and no rank are fine).
+alter table public.study_variants add column shortlisted boolean not null default false;

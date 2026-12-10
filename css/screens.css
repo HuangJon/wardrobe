@@ -382,3 +382,10 @@ button.lp-pic { border:0; padding:0; cursor:pointer }
 .swap-cands .btn { grid-column:1 / -1; justify-self:start }
 .swap-row > .grow, .swap-cand > span:last-child { min-width:0; overflow-wrap:anywhere }
 .swap-cand { min-width:0 }
+
+/* Study variants side by side, at one size */
+.compare-grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(150px, 1fr)); gap:12px }
+.compare-col { display:flex; flex-direction:column; gap:6px; min-width:0 }
+.compare-pic { display:block; width:100%; aspect-ratio:3 / 4; border:0; padding:0; border-radius:12px; overflow:hidden; background:var(--sunken); cursor:zoom-in }
+.compare-pic img { width:100%; height:100%; object-fit:contain }
+.compare-pic.empty { display:grid; place-items:center; cursor:default }

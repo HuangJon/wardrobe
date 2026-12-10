@@ -24,7 +24,7 @@ const APP_FILES = [
   './js/core/focused.js',
   './js/core/handoff.js',
   './js/core/ids.js',
-  './js/core/looks.js', './js/core/look-match.js',
+  './js/core/looks.js', './js/core/look-match.js', './js/core/study-compare.js',
   './js/core/measure.js',
   './js/core/measurement-import.js',
   './js/core/overview.js',
