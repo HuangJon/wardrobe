@@ -179,7 +179,8 @@ new MutationObserver(syncHeaderSave).observe(dlg, {
 });
 
 dlg.addEventListener('click', e => { if (e.target === dlg && canDismissDraft(true)) closeSheet(); });
-dlg.addEventListener('cancel', e => { if (!canDismissDraft(true)) e.preventDefault(); });
+// Escape: close straight away (not when the browser gets round to it), so nothing still thinks a draft is open.
+dlg.addEventListener('cancel', e => { e.preventDefault(); if (canDismissDraft(true)) closeSheet(); });
 addEventListener('beforeunload', e => {
   if (hasUnsavedDraft()) { e.preventDefault(); e.returnValue = ''; }
 });
