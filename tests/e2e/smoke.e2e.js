@@ -156,9 +156,42 @@ await page.locator('#afTarget').fill('24');
 if (!(await page.locator('#afSave').isDisabled())) await fail('A target needs its method');
 await page.locator('#afMethod').selectOption('high_point_shoulder');
 await page.locator('#afTarget').blur();
+// A typed plan survives Escape, tapping outside and leaving the screen when you choose to keep it.
+page.once('dialog', d => d.dismiss());
+await page.keyboard.press('Escape');
+if (!(await dialog.isVisible()) || await page.locator('#afDesc').inputValue() !== 'Hem to 24″') await fail('Cancelling Escape keeps the alteration draft');
+page.once('dialog', d => d.dismiss());
+await page.evaluate(() => document.getElementById('dlg').click()); // a tap on the dimmed backdrop
+if (!(await dialog.isVisible()) || await page.locator('#afDesc').inputValue() !== 'Hem to 24″') await fail('Cancelling a tap outside keeps the alteration draft');
+const pieceHash = new URL(page.url()).hash;
+page.once('dialog', d => d.dismiss());
+await page.evaluate(() => { location.hash = '#looks'; });
+await eventually(async () => new URL(page.url()).hash === pieceHash, 'Cancelling leaving the screen stays on the piece');
+if (!(await dialog.isVisible()) || await page.locator('#afDesc').inputValue() !== 'Hem to 24″') await fail('Cancelling leaving the screen keeps the alteration draft');
+// A failed save keeps the popup and what was typed; a second tap while saving does nothing.
+await page.evaluate(() => {
+  const A = window.__FORM_TEST_STATE__;
+  const original = A.backend.apply;
+  window.__applyCalls = 0;
+  A.backend.apply = async () => {
+    window.__applyCalls += 1;
+    A.backend.apply = original;
+    await new Promise(resolve => { window.__rejectSave = resolve; });
+    throw new Error('Simulated write failure');
+  };
+});
+await save();
+await eventually(() => page.locator('#afSave').isDisabled(), 'Saving the alteration disables the button');
+await page.locator('#afSave').click({ force: true }).catch(() => {});
+await page.evaluate(() => window.__rejectSave());
+await eventually(async () => /still here/.test(await page.locator('#toast').innerText()), 'A failed alteration save says the draft is kept');
+if (!(await dialog.isVisible()) || await page.locator('#afDesc').inputValue() !== 'Hem to 24″') await fail('A failed save keeps the alteration draft');
+if (await page.evaluate(() => window.__applyCalls) !== 1) await fail('A second tap while saving doesn’t save twice');
+await eventually(async () => !(await page.locator('#afSave').isDisabled()), 'After a failed save you can try again');
 await save();
 await dialog.waitFor({ state: 'detached' });
 await eventually(async () => (await page.locator('section', { hasText: 'Alterations' }).innerText()).includes('Proposed'), 'The alteration shows as Proposed');
+if ((await page.locator('section', { hasText: 'Alterations' }).innerText()).split('Hem to 24″').length !== 2) await fail('Retrying after a failure saves the alteration once');
 
 /* ---------- Editing a piece; text is always shown as text ---------- */
 await page.locator('[data-action=edit-garment]').click();
@@ -724,6 +757,45 @@ await noSideways('Look');
   await shot('piece-jump');
   await page.locator('[data-testid=nav-back]').click();
   await eventually(async () => (await page.locator('header .label').first().innerText().catch(() => '')).startsWith(lookId), '← goes back to the look, not the Closet');
+  // Swap pieces: everything stays unless swapped; the result is a new linked look, the original untouched.
+  const lookPieceCount = await page.locator('main .look-piece').count();
+  await page.locator('[data-testid=look-swap]').click();
+  await dialog.waitFor();
+  if (await dialog.locator('[data-testid=swap-row]').count() !== lookPieceCount) await fail('Swap lists every piece of the look');
+  if (!(await dialog.locator('[data-testid=swap-save]').isDisabled())) await fail('Nothing swapped, nothing to save');
+  await dialog.locator('[data-action=swap-open][aria-label="Swap TE-01"]').click();
+  await dialog.locator('[data-testid=swap-cands]').waitFor();
+  if (!/^TE-/.test((await dialog.locator('[data-testid=swap-cands] .swap-cand').first().innerText()).trim())) await fail('Swap offers the same kind first');
+  if (await dialog.locator('[data-testid=swap-cands] .swap-cand', { hasText: 'TR-01' }).count()) await fail('A piece already in the look isn’t offered');
+  await shot('look-swap');
+  await dialog.locator('[data-testid=swap-cands] .swap-cand', { hasText: 'TE-02' }).click();
+  if (!/TE-01 → TE-02/.test(await dialog.locator('[data-testid=swap-summary]').innerText())) await fail('The swap says what changes');
+  page.once('dialog', d => d.dismiss());
+  await page.keyboard.press('Escape');
+  if (!(await dialog.locator('[data-testid=swap-summary]').isVisible())) await fail('Cancelling Escape keeps the swap');
+  await dialog.locator('[data-action=swap-undo]').click();
+  if (await dialog.locator('[data-testid=swap-summary]').count()) await fail('Put back undoes the swap');
+  // TE-02 with TR-01 is already a look: it says so and saves nothing new.
+  await dialog.locator('[data-action=swap-open][aria-label="Swap TE-01"]').click();
+  await dialog.locator('[data-testid=swap-cands] .swap-cand', { hasText: 'TE-02' }).click();
+  await dialog.locator('[data-testid=swap-same]').waitFor();
+  if (!(await dialog.locator('[data-testid=swap-save]').isDisabled())) await fail('A swap that makes an existing look can’t be saved again');
+  await dialog.locator('[data-action=swap-undo]').click();
+  await dialog.locator('[data-action=swap-open][aria-label="Swap TE-01"]').click();
+  await dialog.locator('[data-testid=swap-cands] .swap-cand', { hasText: 'TE-03' }).click();
+  await shot('look-swap-ready');
+  await dialog.locator('[data-testid=swap-save]').click();
+  await eventually(async () => {
+    const hash = new URL(page.url()).hash;
+    return /^#look-LOOK-\d{3,5}$/.test(hash) && hash !== `#look-${lookId}` && (await page.locator('header .label').first().innerText()).split(' · ')[0] === hash.slice(6);
+  }, 'Saving a swap opens the new look');
+  await page.locator('[data-testid=look-variations]').waitFor();
+  if (!new RegExp(`A variation of ${lookId}`).test(await page.locator('[data-testid=look-variations]').innerText())) await fail('The swapped look is linked to the original');
+  if (await page.locator('[data-testid=look-wears]').count()) await fail('A swap logs no wear');
+  if (!(await page.locator('[data-testid=look-pieces]').innerText()).includes('TE-03') || !(await page.locator('[data-testid=look-pieces]').innerText()).includes('TR-01')) await fail('The new look has the swapped and the kept pieces');
+  await page.goto(`${url}#look-${lookId}`);
+  await page.locator('[data-testid=look-pieces]').waitFor();
+  if (!(await page.locator('[data-testid=look-pieces]').innerText()).includes('TE-01') || (await page.locator('[data-testid=look-pieces]').innerText()).includes('TE-03')) await fail('The original look is unchanged');
   // A variation: same pieces to start (it says so), swap the trousers, saved linked to this look.
   await page.locator('[data-testid=look-variation]').click();
   await dialog.waitFor();
@@ -918,7 +990,9 @@ await page.locator('[data-action=closet-waiting]').click();
   await dialog.locator('[data-testid=link-text]').blur();
   await eventually(async () => (await dialog.locator('[data-testid=link-save]').innerText()).trim() === 'Link 1 photo already in the app', 'The same image is recognised at another size');
   if (!/already in the app for another piece/.test(await dialogText())) await fail('It says why it isn’t added again');
+  page.once('dialog', d => d.accept()); // pasted links not saved: it asks first
   await page.keyboard.press('Escape');
+  await dialog.waitFor({ state: 'detached' });
   await page.goto(`${url}#g-DN-01`);
   await page.goto(`${url}#closet`);
   await filters();
@@ -1255,7 +1329,9 @@ await page.locator('[data-testid=wish-panel]').waitFor();
   await dialog.locator('[data-testid=bi-paste]').blur();
   await dialog.locator('#biRead').click();
   await eventually(async () => (await dialog.locator('[data-testid=bi-save]').innerText().catch(() => '')).trim() === 'Bring in: fill in 1 piece', 'A pasted reply is read the same way');
+  page.once('dialog', d => d.accept()); // read but not brought in: it asks before throwing it away
   await page.keyboard.press('Escape');
+  await dialog.waitFor({ state: 'detached' });
 }
 
 /* ---------- Audit with ChatGPT ---------- */
@@ -1280,7 +1356,9 @@ await dialog.locator('[data-action=research-read]').click();
 await eventually(async () => /What it found · 2/.test(await dialog.locator('[data-testid=findings]').innerText().catch(() => '')), 'The findings are listed to read');
 if ((await dialog.locator('[data-testid=research-blocks] [data-action=research-check]').count()) !== 1) await fail('Only the facts table is offered to import');
 await shot('audit');
+page.once('dialog', d => d.accept()); // a reply not yet brought in: it asks first
 await page.keyboard.press('Escape');
+await dialog.waitFor({ state: 'detached' });
 
 /* ---------- On a computer: the tabs are a sidebar ---------- */
 await page.setViewportSize({ width: 1280, height: 800 });

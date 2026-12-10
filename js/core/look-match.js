@@ -5,6 +5,7 @@
  * variation: a new look, linked to the close one.
  */
 import { lookPieces, isStudyIdea } from './looks.js';
+import { GROUPS } from './ids.js';
 
 /** Catalogue kinds that are extras, not part of what makes a look. */
 export const EXTRA_KINDS = ['JW', 'HW', 'BG', 'BT'];
@@ -78,3 +79,38 @@ export function tagsOn(assetId, data) {
 }
 /** A point on a photo, from a tap: whole numbers 0–1000, kept inside the photo. */
 export const tagPoint = (fx, fy) => [Math.round(Math.min(1, Math.max(0, fx)) * 1000), Math.round(Math.min(1, Math.max(0, fy)) * 1000)];
+
+/* ---------- Swapping pieces in a look ---------- */
+const prefixOf = g => String(g?.catalogue_id || '').slice(0, 2).toUpperCase();
+const SWAP_STATUS = { owned: 0, arriving: 1, to_sell: 2, wishlist: 3 };
+/**
+ * Pieces that could take this one's place: the same kind first (another pair of trousers for
+ * trousers), then the rest of its group (any bottoms), most worn first. Pieces already in the look
+ * are left out; wishlist pieces only when asked for.
+ */
+export function swapCandidates(data, g, { inLook = [], wishlist = false } = {}) {
+  const groupKey = id => GROUPS.find(x => x.prefixes.includes(String(id).slice(0, 2)))?.key || 'acc';
+  const group = groupKey(g.catalogue_id), kind = prefixOf(g), skip = new Set([g.id, ...inLook]);
+  const worn = new Map();
+  for (const x of data.wear_event_garments || []) if (!x.deleted) worn.set(x.garment_id, (worn.get(x.garment_id) || 0) + 1);
+  return (data.garments || [])
+    .filter(x => !x.deleted && !skip.has(x.id) && x.status in SWAP_STATUS && (wishlist || x.status !== 'wishlist') && groupKey(x.catalogue_id) === group)
+    .sort((a, b) => (prefixOf(b) === kind) - (prefixOf(a) === kind) || SWAP_STATUS[a.status] - SWAP_STATUS[b.status]
+      || (worn.get(b.id) || 0) - (worn.get(a.id) || 0) || a.catalogue_id.localeCompare(b.catalogue_id, 'en', { numeric: true }));
+}
+/**
+ * A look with some pieces swapped. pieces: the look's pieces (lookPieces); swaps: { itemId: garmentId }.
+ * Returns the new look's pieces (kept ones with their styling) and the changes as { from, to }.
+ * Pieces not swapped never change.
+ */
+export function swapPlan(pieces, swaps, data) {
+  const byId = new Map((data.garments || []).map(g => [g.id, g]));
+  const changes = [];
+  const out = pieces.map(p => {
+    const to = swaps[p.item.id] && byId.get(swaps[p.item.id]);
+    if (!to) return p.g ? { garment: p.g, role: p.item.role, styling: p.item.styling || '' } : { aspirational: p.item.aspirational, role: p.item.role, styling: p.item.styling || '' };
+    changes.push({ from: p.g, to, itemId: p.item.id });
+    return { garment: to, role: p.item.role, styling: '' };
+  });
+  return { pieces: out, changes };
+}

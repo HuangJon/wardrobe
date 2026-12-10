@@ -1,6 +1,6 @@
 /** The lookbook: outfits as cards; each look's pieces by layer, how they're worn, scores and wears. */
 import { A, actions, changes, inputs, render } from './state.js';
-import { esc, svg, ICON, SHAPE, openSheet, openChild, sheetHead, closeSheet, failed, toast, today, fmtDate, send, registerSheet, backButton } from './dom.js';
+import { esc, svg, ICON, SHAPE, openSheet, openChild, sheetHead, closeSheet, failed, toast, today, fmtDate, send, registerSheet, backButton, protect, saveFromSheet } from './dom.js';
 import { openPicker } from './picker.js';
 import { openStudyOfLook } from './focused.js';
 import { compareIds, uuid, groupOf } from '../core/ids.js';
@@ -12,7 +12,7 @@ import { wearWrites } from '../core/wear.js';
 import { cleanTags, allTags, sameTags } from '../core/tags.js';
 import { unit } from './prefs.js';
 import { photoImg, showPhotos } from './images.js';
-import { matchLooks, lookPhotos, looksWith, isExtra, coreOf, tagsOn, tagPoint } from '../core/look-match.js';
+import { matchLooks, lookPhotos, looksWith, isExtra, coreOf, tagsOn, tagPoint, swapCandidates, swapPlan } from '../core/look-match.js';
 import { openLightbox } from './lightbox.js';
 import { pickPhotos, openPhoto } from './photos.js';
 import { chosenRow } from './picker.js';
@@ -181,6 +181,7 @@ export function lookScreen(lookId) {
     ${isStudyIdea(o) ? `<div class="notice note-row" data-testid="idea-banner"><span>An idea ${esc(fromStudy(o))}. It isn’t in My looks until you choose it.</span><button type="button" class="btn small" data-action="look-adopt" data-id="${o.id}">I’ll try this</button></div>` : ''}
     <div class="row wrap gap8">
       ${r.wearable ? `<button type="button" class="btn primary" data-action="look-worn" data-id="${o.id}" ${wornToday ? 'disabled' : ''}>${wornToday ? 'Logged as worn today' : 'I’m wearing this today'}</button>` : `<p class="small nudge">Can’t wear it as is yet: ${esc(r.blockers.join(', '))}.</p>`}
+      <button type="button" class="btn" data-action="look-swap" data-id="${o.id}" data-testid="look-swap">Swap pieces</button>
       <button type="button" class="btn" data-action="look-variation" data-id="${o.id}" data-testid="look-variation">Make a variation</button>
       <button type="button" class="btn" data-action="study-from-outfit" data-id="${o.id}">Study this look</button>
     </div>
@@ -280,6 +281,80 @@ actions['look-variation'] = el => {
   openLookForm(null, { pieces: lookPieces(o, d()).filter(x => x.g).map(x => x.g), name: `${o.name}, variation`, variantOf: o.id });
 };
 
+/* ---------- Swap pieces: keep what you like, try others in the rest ---------- */
+actions['look-swap'] = el => {
+  const o = live().find(x => x.id === el.dataset.id);
+  openChild({ kind: 'look-swap' }, drawSwap, protect({ look: o.id, open: '', swaps: {}, wishlist: false }, { isDirty: f => Object.keys(f.swaps).length > 0 }));
+};
+registerSheet('look-swap', () => drawSwap());
+function swapState() {
+  const f = A.form, o = d().outfits.find(x => x.id === f.look);
+  if (!o) return null;
+  const pieces = lookPieces(o, d());
+  const plan = swapPlan(pieces, f.swaps, d());
+  const ids = plan.pieces.map(p => p.garment?.id).filter(Boolean);
+  const same = plan.changes.length ? matchLooks(d(), ids, { exclude: o.id }).same[0] || null : null;
+  return { o, pieces, plan, same, inLook: [...new Set([...pieces.map(p => p.g?.id), ...ids].filter(Boolean))] };
+}
+const thumb = g => { const m = mainPhoto(g.id, d().garment_assets, d().assets); return `<span class="lp-pic tone-${esc(groupOf(g.category))}">${m ? photoImg(m.thumb_key, '') : svg(SHAPE[groupOf(g.category)])}</span>`; };
+function drawSwap() {
+  const f = A.form, st = swapState();
+  if (!st) { closeSheet(); return; }
+  const { o, pieces, plan, same, inLook } = st;
+  const row = p => {
+    const id = p.item.id, to = f.swaps[id] && d().garments.find(x => x.id === f.swaps[id]);
+    if (!p.g) return `<div class="swap-row" data-testid="swap-row"><span class="lp-pic tone-acc"></span><span class="grow small"><b>${esc(p.item.aspirational)}</b> <span class="tiny muted">stays</span></span></div>`;
+    const name = `<span class="grow small"><b>${esc(p.g.name)}</b> <span class="tiny muted">${esc(p.g.catalogue_id)}</span></span>`;
+    if (to) return `<div class="swap-row changed" data-testid="swap-row">${thumb(to)}<span class="grow small"><b>${esc(to.name)}</b> <span class="tiny muted">${esc(to.catalogue_id)}</span><span class="tiny block">instead of ${esc(p.g.catalogue_id)} ${esc(p.g.name)}</span></span>
+      <button type="button" class="btn small" data-action="swap-undo" data-item="${id}">Put back</button></div>`;
+    if (f.open !== id) return `<div class="swap-row" data-testid="swap-row">${thumb(p.g)}${name}
+      <button type="button" class="btn small" data-action="swap-open" data-item="${id}" aria-label="Swap ${esc(p.g.catalogue_id)}">Swap</button></div>`;
+    const list = swapCandidates(d(), p.g, { inLook, wishlist: f.wishlist }).slice(0, 8);
+    return `<div class="swap-row open" data-testid="swap-row">${thumb(p.g)}${name}
+        <button type="button" class="btn small" data-action="swap-keep" data-item="${id}">Keep it</button></div>
+      <div class="swap-cands" data-testid="swap-cands" role="group" aria-label="Instead of ${esc(p.g.catalogue_id)}">
+        ${list.length ? list.map(g => `<button type="button" class="swap-cand" data-action="swap-pick" data-item="${id}" data-g="${g.id}">${thumb(g)}<span class="tiny"><b>${esc(g.catalogue_id)}</b> ${esc(g.name)}${g.status === 'arriving' ? ' · arriving' : g.status === 'wishlist' ? ' · wishlist' : ''}</span></button>`).join('') : '<p class="tiny muted">Nothing else of this kind yet.</p>'}
+        <button type="button" class="btn small" data-action="swap-more" data-item="${id}">Other pieces…</button>
+      </div>`;
+  };
+  const n = plan.changes.length;
+  const why = !n ? 'Tap Swap on a piece to try another in its place.' : same ? `That’s already ${same.look_id} ${same.name}.` : '';
+  openSheet(`<div class="sheet">${sheetHead(`Swap pieces · ${o.look_id}`)}
+    <div class="sheet-body stack">
+      <p class="small muted">Everything stays unless you tap Swap. ${esc(o.look_id)} doesn’t change: the result is saved as a new look, linked to it. Nothing is logged as worn.</p>
+      <div class="stack tight" data-testid="swap-rows">${pieces.map(row).join('')}</div>
+      <label class="check"><input type="checkbox" id="swapWish" data-change="swap-wishlist" ${f.wishlist ? 'checked' : ''}><span>Include wishlist pieces</span></label>
+      ${n ? `<div class="panel pad stack tight" data-testid="swap-summary"><b class="small">${n} change${n === 1 ? '' : 's'}</b>${plan.changes.map(c => `<span class="small">${esc(c.from.catalogue_id)} → ${esc(c.to.catalogue_id)} ${esc(c.to.name)}</span>`).join('')}</div>` : ''}
+      ${same ? `<div class="notice" data-testid="swap-same">Same clothes and shoes as <a href="#look-${esc(same.look_id)}">${esc(same.look_id)} ${esc(same.name)}</a>, so there’s nothing new to save.</div>` : ''}
+    </div>
+    <div class="sheet-foot"><p class="why tiny" aria-live="polite">${esc(why)}</p><button type="button" class="btn primary" data-action="swap-save" data-testid="swap-save" ${!n || same ? 'disabled' : ''}>Save as a new look</button></div></div>`);
+  showPhotos(document.getElementById('dlg'));
+}
+actions['swap-open'] = el => { A.form.open = el.dataset.item; drawSwap(); };
+actions['swap-keep'] = () => { A.form.open = ''; drawSwap(); };
+actions['swap-pick'] = el => { A.form.swaps = { ...A.form.swaps, [el.dataset.item]: el.dataset.g }; A.form.open = ''; drawSwap(); };
+actions['swap-undo'] = el => { const s = { ...A.form.swaps }; delete s[el.dataset.item]; A.form.swaps = s; drawSwap(); };
+changes['swap-wishlist'] = el => { A.form.wishlist = el.checked; drawSwap(); };
+actions['swap-more'] = el => {
+  const item = el.dataset.item, st = swapState(), p = st.pieces.find(x => x.item.id === item);
+  openPicker({ title: `Instead of ${p.g.catalogue_id}`, multi: false, exclude: st.inLook, wishlist: A.form.wishlist, group: groupOf(p.g.category),
+    done: ids => { if (ids[0]) { A.form.swaps = { ...A.form.swaps, [item]: ids[0] }; A.form.open = ''; } drawSwap(); } });
+};
+actions['swap-save'] = async () => {
+  const st = swapState();
+  if (!st || !st.plan.changes.length || st.same) return;
+  const { o, plan } = st, id = uuid(), look_id = nextLookId(d().outfits);
+  const name = (plan.changes.length === 1 ? `${o.name}, with ${plan.changes[0].to.name}` : `${o.name}, variation`).slice(0, 80);
+  const w = newLookWrites({ id, look_id, name, occasion: o.occasion || '', status: 'concept', pieces: plan.pieces.map(p => (p.garment ? { garment: p.garment, role: p.role } : { aspirational: p.aspirational, role: p.role })), uid: uuid });
+  if (w.error) { failed(w.error); return; }
+  Object.assign(w.insert.outfits[0], { variant_of: o.id, season: o.season || null, tags: o.tags || [] });
+  w.insert.outfit_items.forEach((r, i) => { r.styling = plan.pieces[i].styling.trim().slice(0, 60) || null; });
+  if (!(await saveFromSheet(() => A.repo.apply(w)))) return;
+  closeSheet();
+  location.hash = `#look-${look_id}`;
+  toast(`Added ${look_id}, a variation of ${o.look_id}`);
+};
+
 /** The studies made from this look, newest first, with whether a reply came back. */
 function studiesOf(o) {
   const list = d().studies.filter(s => !s.deleted && s.snapshot?.outfit_id === o.id).sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)));
@@ -322,7 +397,7 @@ actions['edit-look'] = el => openLookForm(d().outfits.find(o => o.id === el.data
 export function openLookForm(o, { pieces = [], then = null, name = '', variantOf = null } = {}) {
   const items = o ? lookPieces(o, d()).map(x => ({ itemId: x.item.id, garment: x.g, aspirational: x.item.aspirational, role: x.item.role, styling: x.item.styling || '' }))
     : pieces.map(g => ({ garment: g, role: roleFor(g.catalogue_id), styling: '' }));
-  openChild({ kind: 'look-form' }, drawLookForm, { o, name: o?.name || name, occasion: o?.occasion || '', season: o?.season || '', notes: o?.notes || '', status: o?.status || 'concept', items, then, tags: (o?.tags || []).join(', '), variantOf: o ? o.variant_of || null : variantOf });
+  openChild({ kind: 'look-form' }, drawLookForm, protect({ o, name: o?.name || name, occasion: o?.occasion || '', season: o?.season || '', notes: o?.notes || '', status: o?.status || 'concept', items, then, tags: (o?.tags || []).join(', '), variantOf: o ? o.variant_of || null : variantOf }, { keys: ['name', 'occasion', 'season', 'notes', 'status', 'items', 'tags', 'variantOf'] }));
 }
 registerSheet('look-form', () => drawLookForm());
 
@@ -439,7 +514,7 @@ async function saveLook() {
 async function save(flag) {
   const isNew = !A.form.o, study = flag || A.form.then === 'study';
   let o;
-  try { o = await saveLook(); } catch { failed('The look couldn’t be saved. Check your connection and try again.'); return; }
+  if (!(await saveFromSheet(async () => { o = await saveLook(); }))) return;
   if (!o) return;
   closeSheet();
   if (location.hash !== `#look-${o.look_id}`) location.hash = `#look-${o.look_id}`; else render();

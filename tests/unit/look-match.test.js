@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { isExtra, coreOf, matchLooks, looksWith, lookPhotos, tagsOn, tagPoint } from '../../js/core/look-match.js';
+import { isExtra, coreOf, matchLooks, looksWith, lookPhotos, tagsOn, tagPoint, swapCandidates, swapPlan } from '../../js/core/look-match.js';
 
 const g = (id, category, extra = {}) => ({ id, catalogue_id: `${category}-0${id.slice(-1)}`, category, status: 'owned', deleted: false, ...extra });
 const garments = [g('t1', 'TE'), g('t2', 'TE'), g('p1', 'TR'), g('p2', 'TR'), g('s1', 'FW'), g('s2', 'FW'), g('r1', 'JW'), g('h1', 'HW'), g('b1', 'BG'), g('w1', 'BT'), g('k1', 'KN')];
@@ -55,4 +55,26 @@ test('tags: where pieces sit on a photo, kept inside it', () => {
   assert.deepEqual(tagsOn('a1', d).map(t => [t.garment_id, t.x, t.y]), [['t1', 500, 300]], 'untagged and removed links have no dot');
   assert.deepEqual(tagPoint(0.5, 1.2), [500, 1000]);
   assert.deepEqual(tagPoint(-0.1, 0.3333), [0, 333]);
+});
+
+test('swapping offers the same kind first, then the rest of its group, never what is already in the look', () => {
+  const more = { ...data, garments: [...garments, g('j1', 'DN'), g('p3', 'TR', { status: 'wishlist' }), g('p4', 'TR', { status: 'sold' })], wear_event_garments: [{ garment_id: 'j1', deleted: false }] };
+  const p1 = garments.find(x => x.id === 'p1');
+  assert.deepEqual(swapCandidates(more, p1, { inLook: ['t1', 'p1', 's1'] }).map(x => x.id), ['p2', 'j1'], 'other trousers first, then jeans; sold and wishlist left out');
+  assert.deepEqual(swapCandidates(more, p1, { inLook: ['t1', 'p1', 's1'], wishlist: true }).map(x => x.id), ['p2', 'p3', 'j1'], 'wishlist only when asked, after owned');
+  assert.ok(!swapCandidates(more, p1, { inLook: ['p2'] }).some(x => x.id === 'p2'), 'a piece already in the look is not offered');
+});
+
+test('a swap changes only the unlocked pieces and keeps the rest exactly, styling included', () => {
+  const pieces = [
+    { item: { id: 'i1', role: 'base', styling: 'tucked' }, g: garments.find(x => x.id === 't1') },
+    { item: { id: 'i2', role: 'bottom', styling: 'cuffed' }, g: garments.find(x => x.id === 'p1') },
+    { item: { id: 'i3', role: 'shoes', aspirational: 'NEW: loafers' }, g: null },
+  ];
+  const plan = swapPlan(pieces, { i2: 'p2' }, data);
+  assert.deepEqual(plan.pieces.map(p => p.garment?.id || p.aspirational), ['t1', 'p2', 'NEW: loafers']);
+  assert.equal(plan.pieces[0].styling, 'tucked', 'a kept piece keeps its styling');
+  assert.equal(plan.pieces[1].styling, '', 'a swapped piece starts plain');
+  assert.deepEqual(plan.changes.map(c => [c.from.id, c.to.id]), [['p1', 'p2']]);
+  assert.deepEqual(swapPlan(pieces, {}, data).changes, [], 'nothing swapped, nothing changes');
 });

@@ -370,3 +370,15 @@ button.lp-pic { border:0; padding:0; cursor:pointer }
   .cards { grid-template-columns:repeat(auto-fill,minmax(200px,1fr)) }
   .job-pill { left:calc(50% + 100px) }
 }
+
+/* Swap pieces in a look */
+.swap-row { display:flex; gap:12px; align-items:center; padding:8px; border-radius:12px; border:1px solid var(--line) }
+.swap-row .lp-pic { width:44px; height:55px }
+.swap-row.changed { border-color:var(--accent); background:var(--sunken) }
+.swap-row.open { border-color:var(--ink) }
+.swap-cands { display:grid; grid-template-columns:repeat(auto-fill, minmax(140px, 1fr)); gap:8px; margin:-2px 0 6px }
+.swap-cand { display:flex; gap:8px; align-items:center; text-align:left; padding:6px; min-height:44px; border-radius:10px; border:1px solid var(--line); background:var(--surface); color:inherit; cursor:pointer }
+.swap-cand .lp-pic { width:36px; height:45px }
+.swap-cands .btn { grid-column:1 / -1; justify-self:start }
+.swap-row > .grow, .swap-cand > span:last-child { min-width:0; overflow-wrap:anywhere }
+.swap-cand { min-width:0 }
