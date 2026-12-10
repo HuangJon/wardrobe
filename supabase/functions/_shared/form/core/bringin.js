@@ -226,7 +226,7 @@ export function photoRows(parts) {
       const fromNotes = /(\d{3})\s*cm/i.exec(notes);
       const kindText = String(r[c.kind] ?? '');
       out.push({
-        pieces, where, isLink: /^https?:\/\//i.test(where), kind: /on me|mine|fit|worn by me/i.test(kindText) ? 'fit' : (typeFrom(kindText) || 'product'), view: viewFrom(r[c.view]),
+        pieces, where, isLink: /^https?:\/\//i.test(where), kind: /outfit/i.test(kindText) ? 'outfit' : /on me|mine|fit|worn by me/i.test(kindText) ? 'fit' : (typeFrom(kindText) || 'product'), view: viewFrom(r[c.view]),
         model_height_mm: height >= 100 && height <= 250 ? Math.round(height * 10) : fromNotes ? Number(fromNotes[1]) * 10 : null,
         size_shown: String(r[c.size] ?? '').trim().slice(0, 30) || null, notes: notes.slice(0, 2000) || null,
       });

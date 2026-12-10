@@ -73,8 +73,9 @@ const ALT_WORDS = [[/^(done|completed?|altered|hemmed)$/i, 'done'], [/^(schedule
 const alterationStatusFrom = text => ALT_WORDS.find(([re]) => re.test(String(text ?? '').trim()))?.[1] || 'proposed';
 
 const TYPE_WORDS = [
-  [/render|generat/i, 'render'], [/inspir/i, 'inspiration'], [/model/i, 'model'], [/flat/i, 'flat_lay'], [/fit|worn|on me/i, 'fit'],
-  [/retailer|store/i, 'retailer'], [/product|official/i, 'product'], [/outfit/i, 'outfit'], [/body/i, 'body'],
+  // "Outfit" before "fit": the word contains it.
+  [/render|generat/i, 'render'], [/inspir/i, 'inspiration'], [/model/i, 'model'], [/flat/i, 'flat_lay'], [/outfit/i, 'outfit'], [/fit|worn|on me/i, 'fit'],
+  [/retailer|store/i, 'retailer'], [/product|official/i, 'product'], [/body/i, 'body'],
 ];
 export const typeFrom = text => TYPE_WORDS.find(([re]) => re.test(String(text ?? '')))?.[1] || null;
 const VIEWS = ['front', 'side', 'three_quarter', 'back', 'detail', 'label', 'fit'];

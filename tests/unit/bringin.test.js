@@ -117,3 +117,12 @@ test('a shared ID and brand alone isnâ€™t enough; accents and word endings donâ€
   const m = matchPieces(rows, garments).map(x => x.target);
   assert.deepEqual(m, ['f', 'h', 'b']);
 });
+
+test('a photo listed as an outfit stays an outfit photo, not "on me"', async () => {
+  const { photoRows } = await import('../../js/core/bringin.js');
+  const { typeFrom } = await import('../../js/core/catalogue-import.js');
+  const rows = photoRows([{ name: 'photos.csv', text: 'Pieces,Kind,View,File or link\nTE-01+TR-01,Outfit,front,photos/a.jpg\nTE-01,On me,,photos/b.jpg\nTE-01,Fit photo,,photos/c.jpg' }]);
+  assert.deepEqual(rows.map(r => r.kind), ['outfit', 'fit', 'fit']);
+  assert.equal(typeFrom('Outfit photo'), 'outfit');
+  assert.equal(typeFrom('Fit check'), 'fit');
+});
