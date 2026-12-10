@@ -132,3 +132,21 @@ test('links pasted for one piece become waiting photos, skipping non-links and r
   assert.equal(photoLinkWrites('https://shop.example/a.jpg', { garmentId: 'g1', data, newId: () => 'x' }).writes, null, 'nothing new, nothing written');
   assert.equal(photoLinkWrites('https://x.example/p.jpg', { garmentId: 'g2', type: 'product', model_height_mm: 1800, data, newId: () => 'x' }).writes.insert.assets[0].model_height_mm, undefined, 'only model photos carry a height');
 });
+
+test('a photo knows everything that uses it, so deleting it can say so', async () => {
+  const { photoUses, usesWords } = await import('../../js/core/photos.js');
+  const data = {
+    garments: [{ id: 'g1', catalogue_id: 'TE-01' }, { id: 'g2', catalogue_id: 'TR-01' }, { id: 'g3', catalogue_id: 'TR-02', deleted: true }],
+    garment_assets: [{ asset_id: 'a1', garment_id: 'g1' }, { asset_id: 'a1', garment_id: 'g2' }, { asset_id: 'a1', garment_id: 'g3' }, { asset_id: 'a1', garment_id: 'g1', deleted: true }],
+    outfits: [{ id: 'o1', look_id: 'LOOK-001', cover_asset_id: 'a1' }, { id: 'o2', look_id: 'LOOK-002' }, { id: 'o3', look_id: 'LOOK-003' }],
+    asset_links: [{ asset_id: 'a1', outfit_id: 'o2' }, { asset_id: 'a1', outfit_id: 'o3', deleted: true }],
+    wear_events: [{ id: 'w1', asset_id: 'a1' }],
+    study_references: [{ study_id: 's1', asset_id: 'a1' }, { study_id: 's1', asset_id: 'a1' }],
+    assets: [{ id: 'a1', canvas: false }, { id: 'a2' }],
+  };
+  const u = photoUses('a1', data);
+  assert.deepEqual(u.pieces.map(g => g.catalogue_id), ['TE-01', 'TR-01'], 'removed links and deleted pieces don’t count');
+  assert.deepEqual(u.looks.map(o => o.look_id), ['LOOK-001', 'LOOK-002']);
+  assert.equal(usesWords(u), '2 pieces, LOOK-001, LOOK-002, 1 worn day, 1 study');
+  assert.equal(usesWords(photoUses('a2', data)), '');
+});

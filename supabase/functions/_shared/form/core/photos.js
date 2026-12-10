@@ -182,3 +182,26 @@ export function photoAddedWrites(garments, ids) {
   return garments.filter(g => want.has(g.id) && g.photo_to_add && !g.deleted)
     .map(g => ({ table: 'garments', id: g.id, revision: g.revision, fields: { photo_to_add: false } }));
 }
+
+/**
+ * Everything that uses a photo, so deleting it can say what it takes away: the pieces it shows,
+ * the looks it is on (as their cover or added to them), the days it records, the studies that sent
+ * it, and whether it is the body used for renders.
+ */
+export function photoUses(assetId, data) {
+  const live = rows => (rows || []).filter(r => !r.deleted);
+  const pieceIds = new Set(live(data.garment_assets).filter(l => l.asset_id === assetId).map(l => l.garment_id));
+  const pieces = live(data.garments).filter(g => pieceIds.has(g.id));
+  const lookIds = new Set(live(data.asset_links).filter(l => l.asset_id === assetId && l.outfit_id).map(l => l.outfit_id));
+  const looks = live(data.outfits).filter(o => lookIds.has(o.id) || o.cover_asset_id === assetId);
+  const days = live(data.wear_events).filter(e => e.asset_id === assetId);
+  const studies = new Set(live(data.study_references).filter(r => r.asset_id === assetId).map(r => r.study_id)).size;
+  const canvas = Boolean((data.assets || []).find(a => a.id === assetId)?.canvas);
+  return { pieces, looks, days, studies, canvas };
+}
+/** "3 pieces, LOOK-002's photos, 1 worn day": what deleting a photo would take it off, or '' when nothing. */
+export function usesWords(u) {
+  const n = (k, one, many) => (k ? `${k} ${k === 1 ? one : many}` : '');
+  return [n(u.pieces.length, 'piece', 'pieces'), u.looks.length ? `${u.looks.map(o => o.look_id).join(', ')}` : '', n(u.days.length, 'worn day', 'worn days'),
+    n(u.studies, 'study', 'studies'), u.canvas ? 'the body used for renders' : ''].filter(Boolean).join(', ');
+}

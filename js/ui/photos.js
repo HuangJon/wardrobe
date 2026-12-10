@@ -5,7 +5,7 @@
 import { A, actions, changes, inputs, render } from './state.js';
 import { esc, svg, ICON, openSheet, openChild, sheetHead, finishSheet, closeSheet, toast, send, failed, registerSheet, protect } from './dom.js';
 import { preparePhoto, photoImg, showPhotos, rememberPhoto } from './images.js';
-import { PHOTO, PHOTO_TYPES, VIEWS, nextRefId, sameFile, storageUsed, storageLevel, photoKeys, fmtBytes, photoLinkWrites, OF_ME, photoAddedWrites } from '../core/photos.js';
+import { PHOTO, PHOTO_TYPES, VIEWS, nextRefId, sameFile, storageUsed, storageLevel, photoKeys, fmtBytes, photoLinkWrites, OF_ME, photoAddedWrites, photoUses, usesWords } from '../core/photos.js';
 import { compareIds, uuid } from '../core/ids.js';
 import { lastPhotoType, rememberPhotoType } from './prefs.js';
 import { parsePhotoName } from '../core/photo-names.js';
@@ -251,8 +251,10 @@ function drawPhoto() {
       <div class="stack tight"><span class="flabel">Shows</span>
         ${shows.length ? chosenRow(shows.map(x => x.g), g => `data-action="ph-unlink" data-id="${shows.find(x => x.g.id === g.id).l.id}"`) : '<span class="tiny muted">No piece</span>'}
         <button type="button" class="btn" data-action="ph-choose" data-testid="ph-choose">${svg(ICON.search)}${shows.length ? 'Change pieces' : 'Choose the pieces in it'}</button>
-        <span class="tiny muted">One photo, stored once, can show several pieces.</span></div>
-      <button type="button" class="btn danger" data-action="ph-delete">Delete ${esc(a.ref_id || 'this photo')}</button>
+        <span class="tiny muted">One photo, stored once, can show several pieces. × takes it off that piece only; the photo stays.</span></div>
+      ${(() => { const used = usesWords(photoUses(a.id, A.repo.data)); return `<div class="stack tight" data-testid="ph-delete-box">
+        <button type="button" class="btn danger" data-action="ph-delete" data-testid="ph-delete">Delete ${esc(a.ref_id || 'this photo')} everywhere</button>
+        <span class="tiny muted" data-testid="ph-uses">${used ? `It’s used on ${esc(used)}. Deleting takes it off all of them (you can undo).` : 'Nothing else uses it.'}</span></div>`; })()}
     </div></div>`);
   showPhotos(document.getElementById('dlg'));
 }
@@ -269,7 +271,15 @@ changes['ph-match'] = el => setPhoto({ match: el.value || null });
 changes['ph-canvas'] = el => {
   const a = current();
   const others = A.repo.data.assets.filter(x => x.canvas && x.id !== a.id && !x.deleted).map(x => ({ table: 'assets', id: x.id, revision: x.revision, fields: { canvas: false } }));
+  const was = A.repo.data.assets.filter(x => x.canvas && !x.deleted).map(x => x.id);
   send(redrawPhoto(A.repo.apply({ update: [...others, { table: 'assets', id: a.id, revision: a.revision, fields: { canvas: el.checked } }] })));
+  // The body used for renders is an accepted reference: changing it says so and can be undone.
+  const before = was.filter(id => id !== a.id).map(id => A.repo.data.assets.find(x => x.id === id)?.ref_id).filter(Boolean);
+  toast(el.checked ? (before.length ? `${a.ref_id} is now the body for renders, instead of ${before.join(', ')}` : `${a.ref_id} is now the body for renders`) : `${a.ref_id} is no longer the body for renders`, () => {
+    const back = A.repo.data.assets.filter(x => !x.deleted && (x.canvas || was.includes(x.id))).filter(x => Boolean(x.canvas) !== was.includes(x.id))
+      .map(x => ({ table: 'assets', id: x.id, revision: x.revision, fields: { canvas: was.includes(x.id) } }));
+    if (back.length) send(redrawPhoto(A.repo.apply({ update: back })));
+  });
 };
 changes['ph-type'] = el => { const a = current(); send(redrawPhoto(A.repo.apply({ update: [{ table: 'assets', id: a.id, revision: a.revision, fields: { type: el.value } }] }))); };
 actions['ph-choose'] = () => {
@@ -307,9 +317,10 @@ actions['ph-unlink'] = el => {
 };
 actions['ph-delete'] = () => {
   const a = current();
+  const used = usesWords(photoUses(a.id, A.repo.data));
   send(A.repo.apply({ update: [{ table: 'assets', id: a.id, revision: a.revision, fields: { deleted: true } }] }));
   finishSheet();
-  toast(`Deleted ${a.ref_id || 'the photo'}`, () => {
+  toast(`Deleted ${a.ref_id || 'the photo'}${used ? ` from ${used}` : ''}`, () => {
     const now = A.repo.data.assets.find(x => x.id === a.id);
     send(A.repo.apply({ update: [{ table: 'assets', id: now.id, revision: now.revision, fields: { deleted: false } }] }));
   });
