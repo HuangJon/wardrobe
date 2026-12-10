@@ -113,6 +113,10 @@ test('adding: a piece, measurements (with how), photo links and a look; each und
   assert.equal((await as(OWNER, "select config from public.measurements where value_mm = 740")).rows[0].config, 'cinched');
   const l = said(await run('add_photo_links', { rows: [{ pieces: ['TR-01'], url: 'https://cdn.shopify.com/s/files/made-up/a.jpg', view: 'front' }, { pieces: ['TR-01'], url: 'https://cdn.shopify.com/s/files/made-up/a.jpg' }] }));
   assert.match(l, /Added 1 link.*skipped 1/s); assert.match(l, /REF-0002/);
+  // The same image at another size, for another piece: linked to the stored reference, not added again.
+  const again = said(await run('add_photo_links', { rows: [{ pieces: ['FW-01'], url: 'https://cdn.shopify.com/s/files/made-up/a_1024x1024.jpg?v=3' }] }));
+  assert.match(again, /already in as REF-0002; linked to FW-01/);
+  assert.match(said(await run('get_piece', { id: 'FW-01' })), /REF-0002/);
   await run('add_photo_links', { rows: [{ pieces: ['TR-01'], url: 'https://shop.example/model.jpg', kind: 'model', model_height_cm: 186, size_shown: 'IT48', match: 'other_size' }] });
   const ev = said(await run('get_piece', { id: 'TR-01' }));
   assert.match(ev, /"kind": "model"/); assert.match(ev, /"height_cm": 186/); assert.match(ev, /"links_waiting": 2/);

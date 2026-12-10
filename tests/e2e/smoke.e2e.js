@@ -872,6 +872,15 @@ await page.locator('[data-action=closet-waiting]').click();
   if ((await dialog.locator('[data-testid=fr-tile]').count()) !== 1) await fail('The review shows just the pasted link');
   await page.keyboard.press('Escape');
   await eventually(async () => /Photos to review\s*1/.test(await page.locator('[data-testid=review-section]').innerText().catch(() => '')), 'A photo left untouched stays waiting on the piece');
+  // The same image pasted on another piece, at another size: linked, not added twice.
+  await page.goto(`${url}#g-TR-02`);
+  await page.locator('[data-testid=link-add-open]').click();
+  await dialog.locator('[data-testid=link-text]').fill('https://cdn.shopify.com/s/files/made-up/jeans-back_1024x1024.png?v=2');
+  await dialog.locator('[data-testid=link-text]').blur();
+  await eventually(async () => (await dialog.locator('[data-testid=link-save]').innerText()).trim() === 'Link 1 photo already in the app', 'The same image is recognised at another size');
+  if (!/already in the app for another piece/.test(await dialogText())) await fail('It says why it isn’t added again');
+  await page.keyboard.press('Escape');
+  await page.goto(`${url}#g-DN-01`);
   await page.goto(`${url}#closet`);
   await eventually(async () => /Photos to review/.test(await page.locator('[data-testid=review-chip]').innerText().catch(() => '')), 'The Closet has a Photos to review chip');
   await page.locator('[data-testid=review-chip]').click();

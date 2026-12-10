@@ -14,7 +14,7 @@ import { toMm, parseMoney, totalCost, hasExtras } from './core/units.js';
 const money = c => (Number.isInteger(c) ? (c / 100).toFixed(2) : null);
 import { cleanTags, sameTags } from './core/tags.js';
 import { matchesQuery } from './core/search.js';
-import { PHOTO_TYPES, VIEWS, nextRefId, mainPhoto } from './core/photos.js';
+import { PHOTO_TYPES, VIEWS, nextRefId, mainPhoto, sameLink } from './core/photos.js';
 import { dimensionFrom, methodFrom, planMeasurementImport } from './core/measurement-import.js';
 import { planCatalogueImport, planReferenceImport } from './core/catalogue-import.js';
 import { lookPieces, newLookWrites, LOOK_STATUS, ROLE_NAMES, roleFor } from './core/looks.js';
@@ -343,7 +343,15 @@ export const TOOLS = [
         if (!/^https:\/\//i.test(r.url)) { skipped.push(`${r.url}: links must start with https://`); continue; }
         const gs = r.pieces.map(id => findPiece(data, id));
         if (gs.some(g => !g)) { skipped.push(`${r.url}: ${r.pieces.filter((id, i) => !gs[i]).join(', ')} not in the closet`); continue; }
-        if (pool.some(a => !a.deleted && a.source_url === r.url)) { skipped.push(`${r.url}: already added`); continue; }
+        // The same image (at this or another size) is already in: link it to these pieces instead of adding it twice.
+        const had = sameLink(pool, r.url);
+        if (had) {
+          const linkedTo = new Set([...data.garment_assets, ...links].filter(l => l.asset_id === had.id && !l.deleted).map(l => l.garment_id));
+          const more = gs.filter(g => !linkedTo.has(g.id));
+          for (const g of more) links.push({ id: uuid(), garment_id: g.id, asset_id: had.id, view: r.view || null, confirmed: false });
+          skipped.push(`${r.url}: already in as ${had.ref_id}${more.length ? `; linked to ${more.map(g => g.catalogue_id).join(', ')}` : ''}`);
+          continue;
+        }
         const id = uuid(), ref_id = nextRefId(pool);
         const a = { id, ref_id, type: r.kind || 'product', ingestion_state: 'placeholder', source_url: r.url, source: r.source || (r.kind === 'model' ? 'Model photo' : 'Product photo'), notes: r.note || null,
           ...(r.kind === 'model' ? { model_height_mm: r.model_height_cm ? Math.round(r.model_height_cm * 10) : null, size_shown: r.size_shown || null, match: r.match || null } : {}) };
@@ -351,10 +359,11 @@ export const TOOLS = [
         for (const g of gs) links.push({ id: uuid(), garment_id: g.id, asset_id: id, view: r.view || null, confirmed: false });
         done.push(`${ref_id} → ${gs.map(g => g.catalogue_id).join(' + ')}`);
       }
-      if (assets.length) {
+      if (assets.length || links.length) {
+        const shared = links.length - links.filter(l => assets.some(a => a.id === l.asset_id)).length;
         await store.apply({ insert: {
           assets, garment_assets: links,
-          activity: [activity('add_photo_links', `Added ${assets.length} product photo link${assets.length === 1 ? '' : 's'} (${done.slice(0, 6).join('; ')}${done.length > 6 ? '…' : ''})`, { delete: [...links.map(l => ({ table: 'garment_assets', id: l.id })), ...assets.map(a => ({ table: 'assets', id: a.id }))] })],
+          activity: [activity('add_photo_links', `${assets.length ? `Added ${assets.length} product photo link${assets.length === 1 ? '' : 's'} (${done.slice(0, 6).join('; ')}${done.length > 6 ? '…' : ''})` : ''}${assets.length && shared ? '; ' : ''}${shared ? `linked ${shared} photo${shared === 1 ? '' : 's'} already in the app` : ''}`, { delete: [...links.map(l => ({ table: 'garment_assets', id: l.id })), ...assets.map(a => ({ table: 'assets', id: a.id }))] })],
         } });
       }
       return json(`Added ${assets.length} link${assets.length === 1 ? '' : 's'}${assets.length ? '. They wait under Photos to review in the app until the owner picks the ones to keep' : ''}; skipped ${skipped.length}.`, { added: done, skipped });

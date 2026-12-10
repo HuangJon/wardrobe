@@ -100,6 +100,23 @@ test('a photo of me in a piece takes its "photo to add" mark off, and only that'
   assert.deepEqual(photoAddedWrites(gs, []), []);
 });
 
+test('the same shop image at another size is one photo: linked, not added twice', async () => {
+  const { linkKey, sameLink, photoLinkWrites } = await import('../../js/core/photos.js');
+  const k = linkKey('https://cdn.shop.example/s/files/1/a/front_compact_cropped.jpg?v=17');
+  assert.equal(k, linkKey('https://cdn.shop.example/s/files/1/a/front.jpg'));
+  assert.equal(linkKey('https://www.shop.example/img/b.jpg?width=1920&id=4'), linkKey('https://shop.example/img/b_700x.jpg?id=4'));
+  assert.notEqual(linkKey('https://shop.example/img/b.jpg?id=4'), linkKey('https://shop.example/img/b.jpg?id=5'), 'a different picture stays different');
+  assert.notEqual(linkKey('https://shop.example/img/front.jpg'), linkKey('https://shop.example/img/back.jpg'));
+  const data = { assets: [{ id: 'a1', ref_id: 'REF-0003', source_url: 'https://shop.example/img/b.jpg?width=600', deleted: false }], garment_assets: [{ id: 'l1', garment_id: 'g1', asset_id: 'a1', deleted: false }] };
+  assert.equal(sameLink(data.assets, 'https://shop.example/img/b_1024x1024.jpg')?.ref_id, 'REF-0003');
+  let n = 0;
+  const onOther = photoLinkWrites('https://shop.example/img/b.jpg?width=1920', { garmentId: 'g2', data, newId: () => `n${n++}` });
+  assert.deepEqual(onOther.ids, [], 'nothing new stored');
+  assert.deepEqual(onOther.skipped.shared, 1);
+  assert.deepEqual(onOther.writes.insert.garment_assets.map(l => [l.garment_id, l.asset_id]), [['g2', 'a1']], 'the stored photo is linked to the other piece');
+  assert.equal(photoLinkWrites('https://shop.example/img/b_700x.jpg', { garmentId: 'g1', data, newId: () => 'x' }).skipped.already, 1, 'already on this piece');
+});
+
 test('links pasted for one piece become waiting photos, skipping non-links and repeats', async () => {
   const { photoLinkWrites } = await import('../../js/core/photos.js');
   const data = {
@@ -108,7 +125,7 @@ test('links pasted for one piece become waiting photos, skipping non-links and r
   };
   let n = 0;
   const r = photoLinkWrites('https://shop.example/a.jpg\nhello\nhttps://shop.example/b.jpg https://shop.example/b.jpg\nhttps://www.other.example/c.png', { garmentId: 'g1', type: 'model', view: 'front', model_height_mm: 1800, size_shown: '2', data, newId: () => `n${n++}` });
-  assert.deepEqual(r.skipped, { notLink: 1, already: 1 });
+  assert.deepEqual(r.skipped, { notLink: 1, already: 1, shared: 0 });
   assert.deepEqual(r.writes.insert.assets.map(a => [a.ref_id, a.source, a.type, a.model_height_mm, a.size_shown, a.ingestion_state]), [
     ['REF-0008', 'shop.example', 'model', 1800, '2', 'placeholder'], ['REF-0009', 'other.example', 'model', 1800, '2', 'placeholder']]);
   assert.deepEqual(r.writes.insert.garment_assets.map(l => [l.garment_id, l.view]), [['g1', 'front'], ['g1', 'front']]);

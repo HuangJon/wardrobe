@@ -49,6 +49,24 @@ export function fmtBytes(n) {
 }
 
 /** An existing photo made from the very same file, if there is one. */
+/**
+ * The same image at another link: shops serve one picture at many sizes ("?width=1920", "_700x",
+ * "_compact_cropped"), so two links can be one photo. Returns a key that's equal for those.
+ */
+export function linkKey(url) {
+  let u;
+  try { u = new URL(String(url || '').trim()); } catch { return String(url || '').trim().toLowerCase(); }
+  const SIZE = /^(v|w|h|width|height|size|crop|format|fit|quality|q|dpr|auto|fm|s|imwidth|imheight|resize)$/i;
+  const keep = [...u.searchParams].filter(([k]) => !SIZE.test(k)).sort(([a], [b]) => a.localeCompare(b));
+  const path = decodeURIComponent(u.pathname).toLowerCase()
+    .replace(/_(\d+x\d*|x\d+|\d+x|pico|icon|thumb|small|compact|medium|large|grande|original|master)(_crop_[a-z]+|_cropped)?(@\dx)?(?=\.[a-z0-9]+$)/i, '')
+    .replace(/_compact_cropped(?=\.[a-z0-9]+$)/i, '')
+    .replace(/_cropped(?=\.[a-z0-9]+$)/i, '');
+  return `${u.hostname.replace(/^www\./, '').toLowerCase()}${path}${keep.length ? `?${keep.map(([k, v]) => `${k}=${v}`).join('&')}` : ''}`;
+}
+/** A photo already in the app at this link (or the same image at another size), if any. */
+export const sameLink = (assets, url) => { const k = linkKey(url); return assets.find(a => !a.deleted && a.source_url && linkKey(a.source_url) === k) || null; };
+
 export const sameFile = (assets, sha) => assets.find(a => !a.deleted && a.original_sha256 && a.original_sha256 === sha) || null;
 
 /** The photo to show first for a piece: front, then on-me, then any, ready ones only. */
@@ -137,21 +155,24 @@ export function photoLinkWrites(text, { garmentId, type = 'product', view = null
   const lines = String(text || '').split(/\n/).map(l => l.trim()).filter(Boolean);
   const urls = [...new Set(lines.flatMap(l => { const t = l.split(/[\s,]+/).filter(Boolean); return t.every(isLink) ? t : [l]; }))];
   const onPiece = new Set(data.garment_assets.filter(l => l.garment_id === garmentId && !l.deleted)
-    .map(l => data.assets.find(a => a.id === l.asset_id)).filter(a => a && !a.deleted).map(a => a.source_url));
-  const assets = [], links = [], skipped = { notLink: 0, already: 0 };
+    .map(l => data.assets.find(a => a.id === l.asset_id)).filter(a => a && !a.deleted && a.source_url).map(a => linkKey(a.source_url)));
+  const assets = [], links = [], skipped = { notLink: 0, already: 0, shared: 0 };
   let ref = nextRefId(data.assets);
   for (const url of urls) {
     if (!isLink(url)) { skipped.notLink += 1; continue; }
-    if (onPiece.has(url)) { skipped.already += 1; continue; }
+    if (onPiece.has(linkKey(url))) { skipped.already += 1; continue; }
+    // Already in the app for another piece: link that photo here instead of a second copy.
+    const elsewhere = sameLink(data.assets, url);
+    if (elsewhere) { links.push({ id: newId(), garment_id: garmentId, asset_id: elsewhere.id, view: view || null }); onPiece.add(linkKey(url)); skipped.shared += 1; continue; }
     const id = newId();
     let host = 'link'; try { host = new URL(url).hostname.replace(/^www\./, ''); } catch { /* checked above */ }
     assets.push({ id, ref_id: ref, type, ingestion_state: 'placeholder', source: host.slice(0, 120), source_url: url, match: 'exact',
       ...(type === 'model' && model_height_mm ? { model_height_mm } : {}), ...(type === 'model' && size_shown ? { size_shown: String(size_shown).slice(0, 30) } : {}) });
     links.push({ id: newId(), garment_id: garmentId, asset_id: id, view: view || null });
-    onPiece.add(url);
+    onPiece.add(linkKey(url));
     ref = `REF-${String(Number(ref.slice(4)) + 1).padStart(4, '0')}`;
   }
-  return { writes: assets.length ? { insert: { assets, garment_assets: links } } : null, ids: assets.map(a => a.id), skipped };
+  return { writes: assets.length || links.length ? { insert: { assets, garment_assets: links } } : null, ids: assets.map(a => a.id), skipped };
 }
 
 /** Takes the "photo to add" mark off pieces that just got a photo of me in them. */

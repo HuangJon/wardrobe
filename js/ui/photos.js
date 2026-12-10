@@ -337,11 +337,11 @@ export function openAddMenu() {
 export function openLinkAdd(garmentId) {
   openChild({ kind: 'link-add' }, drawLinkAdd, { garmentId, text: '', type: 'product', view: '', height: '', size: '' });
 }
-const leftOut = k => `${k.notLink ? `${k.notLink} line${k.notLink === 1 ? ' isn’t a web link' : 's aren’t web links'}. ` : ''}${k.already ? `${k.already} already on this piece.` : ''}`;
+const leftOut = k => `${k.notLink ? `${k.notLink} line${k.notLink === 1 ? ' isn’t a web link' : 's aren’t web links'}. ` : ''}${k.already ? `${k.already} already on this piece. ` : ''}${k.shared ? `${k.shared} already in the app for another piece: linked here, not added twice.` : ''}`;
 function drawLinkAdd() {
   const f = A.form, g = A.repo.data.garments.find(x => x.id === f.garmentId);
   const plan = photoLinkWrites(f.text, { garmentId: g.id, type: f.type, view: f.view, data: A.repo.data, newId: () => 'x' });
-  const n = plan.ids.length;
+  const n = plan.ids.length + plan.skipped.shared;
   openSheet(`<div class="sheet">${sheetHead(`Photo links · ${g.catalogue_id}`)}
     <div class="sheet-body stack" data-testid="link-add">
       <p class="small muted">Paste links to photos of this exact piece, one per line. Links straight to the image work best: in most browsers, long-press or right-click the photo and copy its address. You’ll see each one before it’s saved.</p>
@@ -354,17 +354,19 @@ function drawLinkAdd() {
         <option value="">Mixed or not sure</option>${Object.entries(VIEWS).filter(([k]) => k !== 'fit').map(([k, v]) => `<option value="${k}" ${f.view === k ? 'selected' : ''}>${v}</option>`).join('')}</select></label>
       <p class="tiny muted" id="plWhy">${esc(leftOut(plan.skipped))}</p>
     </div>
-    <div class="sheet-foot"><button type="button" class="btn primary" data-action="pl-save" data-testid="link-save" ${n ? '' : 'disabled'}>${n ? `Add ${n} link${n === 1 ? '' : 's'} and preview` : 'Paste a link first'}</button></div>
+    <div class="sheet-foot"><button type="button" class="btn primary" data-action="pl-save" data-testid="link-save" ${n ? '' : 'disabled'}>${n ? linkLabel(plan) : 'Paste a link first'}</button></div>
   </div>`);
 }
 registerSheet('link-add', drawLinkAdd);
+/** "Add 2 links and preview", or "Link 1 photo already in the app" when there's nothing new. */
+const linkLabel = plan => (plan.ids.length ? `Add ${plan.ids.length} link${plan.ids.length === 1 ? '' : 's'} and preview` : `Link ${plan.skipped.shared} photo${plan.skipped.shared === 1 ? '' : 's'} already in the app`);
 changes['pl-field'] = el => { A.form[el.dataset.key] = el.value; drawLinkAdd(); };
 // Typing doesn't redraw (the cursor would jump); the button and note catch up as you go.
 inputs['pl-field'] = el => {
   const f = A.form; f[el.dataset.key] = el.value;
-  const plan = photoLinkWrites(f.text, { garmentId: f.garmentId, type: f.type, data: A.repo.data, newId: () => 'x' }), n = plan.ids.length;
+  const plan = photoLinkWrites(f.text, { garmentId: f.garmentId, type: f.type, data: A.repo.data, newId: () => 'x' }), n = plan.ids.length + plan.skipped.shared;
   const b = document.querySelector('[data-action=pl-save]');
-  if (b) { b.disabled = !n; b.textContent = n ? `Add ${n} link${n === 1 ? '' : 's'} and preview` : 'Paste a link first'; }
+  if (b) { b.disabled = !n; b.textContent = n ? linkLabel(plan) : 'Paste a link first'; }
   const why = document.getElementById('plWhy');
   if (why) why.textContent = leftOut(plan.skipped);
 };
@@ -377,7 +379,8 @@ actions['pl-save'] = async () => {
   closeSheet();
   const can = plan.ids.filter(id => fetchable(A.repo.data.assets.find(a => a.id === id)));
   if (can.length) openFetchReview(can);
-  else toast(`Added ${plan.ids.length} link${plan.ids.length === 1 ? '' : 's'}. Open each, save the photo, then add the file.`);
+  else if (plan.ids.length) toast(`Added ${plan.ids.length} link${plan.ids.length === 1 ? '' : 's'}. Open each, save the photo, then add the file.`);
+  else toast(`Linked ${plan.skipped.shared} photo${plan.skipped.shared === 1 ? '' : 's'} already in the app`);
 };
 export { PHOTO };
 
@@ -464,11 +467,24 @@ async function downloadLink(asset) {
   return blob;
 }
 /** Stores a downloaded image as the reference's photo (resized like any other photo). */
+/**
+ * Saves a waiting link's photo. If that exact file is already stored (the same image added twice),
+ * its pieces are linked to the stored photo and this reference is set aside: returns the stored one.
+ */
 export async function fetchFromLink(asset, blob = null) {
   const b = blob || await downloadLink(asset);
   const ext = (b.type.split('/')[1] || 'jpg').replace('jpeg', 'jpg');
   const prep = await preparePhoto(new File([b], `${asset.ref_id || 'photo'}.${ext}`, { type: b.type }));
+  const dup = A.repo.data.assets.find(a => a.id !== asset.id && !a.deleted && a.ingestion_state === 'ready' && a.original_sha256 === prep.sha);
+  if (dup) {
+    const pieces = liveLinks().filter(l => l.asset_id === asset.id).map(l => l.garment_id);
+    const w = linkWrites(dup.id, pieces);
+    const now = A.repo.data.assets.find(a => a.id === asset.id);
+    await A.repo.apply({ insert: { garment_assets: w.insert }, update: [...w.update, { table: 'assets', id: now.id, revision: now.revision, fields: { deleted: true } }] });
+    return dup;
+  }
   await fillPhoto(A.repo.data.assets.find(a => a.id === asset.id), prep);
+  return null;
 }
 
 /* Review before saving: what each photo is, which piece, where from, a preview, keep or not. */
@@ -651,11 +667,13 @@ actions['fr-save-as'] = async el => {
   const h = Math.round(Number(f.height) * 10), model = kind === 'model' ? { model_height_mm: h >= 1000 && h <= 2500 ? h : null, size_shown: f.size.trim().slice(0, 30) || null } : {};
   f.ask = null; f.picked = new Set();
   let ok = 0;
+  const dups = [];
   for (const [i, id] of ids.entries()) {
     f.busy = `Saving ${i + 1} of ${ids.length}…`; if (live() && A.form === f) drawFetchReview();
     try {
       const a = A.repo.data.assets.find(x => x.id === id);
-      await fetchFromLink(a, previewOf(id).blob);
+      const dup = await fetchFromLink(a, previewOf(id).blob);
+      if (dup) { f.done[id] = 'saved'; forget(id); ok += 1; dups.push(dup.ref_id); continue; }
       const now = A.repo.data.assets.find(x => x.id === id);
       const fields = { ...(now.type !== kind && !(kind === 'product' && now.type === 'retailer') ? { type: kind } : {}), ...Object.fromEntries(Object.entries(model).filter(([, v]) => v != null)) };
       if (Object.keys(fields).length) await A.repo.apply({ update: [{ table: 'assets', id, revision: now.revision, fields }] });
@@ -666,7 +684,7 @@ actions['fr-save-as'] = async el => {
   if (live() && A.form === f) drawFetchReview();
   render();
   if (ok < ids.length) failed(`${ok} saved. ${ids.length - ok} didn’t save; they’re still waiting.`);
-  else toast(`Saved ${ok} as ${kind === 'model' ? 'on a model' : 'shop photos'}`);
+  else toast(`Saved ${ok} as ${kind === 'model' ? 'on a model' : 'shop photos'}${dups.length ? `. ${dups.length === 1 ? 'One was' : `${dups.length} were`} already stored (${dups.join(', ')}), so linked instead of saved twice` : ''}`);
 };
 actions['fr-not'] = () => {
   const f = A.form, ids = [...f.picked];
