@@ -257,8 +257,8 @@ if (!/KN-03 Test cardigan/.test(await dialog.locator('[data-testid=gf-duplicate]
 if (!/^Add KN-04 anyway/.test(await page.locator('#gfSave').innerText())) await fail(`The button says it adds a separate piece: ${await page.locator('#gfSave').innerText()}`);
 await shot('add-duplicate-warning');
 await save();
-await page.getByRole('heading', { name: 'Test cardigan' }).waitFor();
-if (!(await page.locator('header .label, .detail-id').first().innerText()).includes('KN-04')) await fail('Added anyway, as KN-04');
+await dialog.waitFor({ state: 'detached' });
+await eventually(async () => (await page.locator('header .label').first().innerText().catch(() => '')).includes('KN-04'), 'Added anyway, as KN-04');
 await page.locator('[data-action=remove-garment]').click();
 await page.getByRole('heading', { name: 'Closet' }).waitFor();
 
