@@ -110,6 +110,20 @@ await eventually(async () => (await page.locator('[data-testid=compare-table] .c
 const inseamRow = await page.locator('[data-testid=compare-table] .cmp-row', { hasText: 'Inseam' }).innerText();
 if (!inseamRow.includes('−1 cm') || !inseamRow.includes('76 cm') || !inseamRow.includes('77 cm')) await fail(`Inseam shows both readings and the difference: ${inseamRow}`);
 await shot('compare');
+// Fit reference: TR-01 is the reference for its inseam; TR-02 then shows against it.
+await page.locator('[data-testid=ref-choose]').click();
+await dialog.locator('[data-testid=ref-dims] input[data-dim=inseam]').check();
+await dialog.locator('[data-testid=ref-save]').click();
+await dialog.waitFor({ state: 'detached' });
+await eventually(async () => /TR-01 is your reference for inseam/.test(await page.locator('#toast').innerText()), 'Choosing a reference says so');
+await eventually(async () => /reference for inseam/.test(await page.locator('[data-testid=fit-refs]').innerText()), 'The piece says it is a reference');
+await page.goto(`${url}#g-TR-02`);
+await page.locator('[data-testid=ref-table]').waitFor();
+const refRow = await page.locator('[data-testid=ref-table] .cmp-row', { hasText: 'Inseam' }).innerText();
+if (!/TR-01/.test(refRow) || !/1 cm longer/.test(refRow)) await fail(`TR-02 is shown against the inseam reference: ${refRow}`);
+await shot('fit-reference');
+await page.goto(`${url}#g-TR-01`);
+await page.getByRole('heading', { name: 'Wide pleated trousers' }).waitFor();
 await noSideways('Item');
 await shot('item');
 await page.locator('.seg.mini [data-u=in]').click();

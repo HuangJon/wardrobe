@@ -18,3 +18,6 @@ alter table public.study_variants add column shortlisted boolean not null defaul
 -- Photo order: you choose which photo comes first (the main photo and thumbnail) and the order after it.
 alter table public.garment_assets add column position smallint check (position between 0 and 999);
 alter table public.outfits add column photo_order text[] not null default '{}' check (cardinality(photo_order) <= 200);
+
+-- Fit references: the measurements this piece is your reference for (each measurement has one reference per kind of piece).
+alter table public.garments add column fit_reference text[] not null default '{}' check (cardinality(fit_reference) <= 30 and fit_reference <@ array['shoulder', 'chest_flat', 'length', 'sleeve', 'hem_width', 'waist', 'rise', 'thigh', 'knee', 'leg_opening', 'inseam', 'insole_length', 'outsole_width', 'width', 'height', 'depth', 'strap_drop', 'front_length', 'armhole', 'upper_arm', 'high_hip', 'seat', 'back_rise', 'outseam']::text[]);

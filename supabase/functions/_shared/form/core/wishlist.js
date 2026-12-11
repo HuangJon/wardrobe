@@ -29,7 +29,8 @@ export function fitReferences(g, data, worn = new Map()) {
     .filter(x => !x.deleted && x.id !== g.id && MINE.includes(x.status) && groupOf(x.category) === group)
     .map(x => { const rows = compare(data.measurements, g.id, x.id); return { g: x, rows, common: rows.filter(r => r.comparable).length }; })
     .filter(x => x.common > 0)
-    .sort((a, b) => (b.g.category === g.category) - (a.g.category === g.category) || b.common - a.common
+    // Your fit references first: they are the pieces you said fit well.
+    .sort((a, b) => ((b.g.fit_reference || []).length > 0) - ((a.g.fit_reference || []).length > 0) || (b.g.category === g.category) - (a.g.category === g.category) || b.common - a.common
       || (worn.get(b.g.id)?.count || 0) - (worn.get(a.g.id)?.count || 0) || compareIds(a.g.catalogue_id, b.g.catalogue_id));
 }
 

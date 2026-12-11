@@ -383,6 +383,14 @@ test('a look’s cover and variation, and tags on a photo: kept when right, refu
   await as(STRANGER, async () => { await refused(apply({ update: [{ table: 'garment_assets', id: ga, revision: 1, fields: { position: 1 } }] })); });
 });
 
+test('fit references: measurement names kept, anything else refused', async () => {
+  await as(OWNER, async () => {
+    await apply({ insert: { garments: [{ catalogue_id: 'TR-77', category: 'TR', name: 'Reference trousers', fit_reference: ['inseam', 'waist'] }] } });
+    assert.deepEqual((await db.query("select fit_reference from public.garments where catalogue_id = 'TR-77'")).rows[0].fit_reference, ['inseam', 'waist']);
+  });
+  await as(OWNER, async () => { await refused(apply({ insert: { garments: [{ catalogue_id: 'TR-76', category: 'TR', name: 'Bad reference', fit_reference: ['vibes'] }] } }), /fit_reference/); });
+});
+
 test('official product name: kept up to 300 characters, longer refused', async () => {
   await as(OWNER, async () => {
     await apply({ insert: { garments: [{ catalogue_id: 'TR-78', category: 'TR', name: 'Zigzag pants', product_name: 'MADE-UP LINEN/COTTON ZIGZAG PANTS' }] } });

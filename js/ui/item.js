@@ -3,7 +3,7 @@ import { wearLine } from './wear.js';
 import { A, actions, changes, inputs, render } from './state.js';
 import { esc, svg, ICON, SHAPE, toast, send, openSheet, openChild, sheetHead, closeSheet, registerSheet, backButton, protect, saveFromSheet } from './dom.js';
 import { groupOf, PREFIXES, compareIds } from '../core/ids.js';
-import { DIMENSIONS, METHODS, CONFIGS, DETAIL_DIMS, dimsFor, keyDimsFor, readings, otherReadings, compare } from '../core/measure.js';
+import { DIMENSIONS, METHODS, CONFIGS, DETAIL_DIMS, dimsFor, keyDimsFor, readings, otherReadings, compare, best } from '../core/measure.js';
 import { fmtLength, fmtDelta, fmtMoney, totalCost, hasExtras, EXTRA_COSTS } from '../core/units.js';
 import { gapsFor, GAPS } from '../core/completeness.js';
 import { ctx } from './closet.js';
@@ -14,6 +14,7 @@ import { openAlterationForm } from './alteration-form.js';
 import { openGarmentForm } from './garment-form.js';
 import { ARRANGE } from './arrange.js';
 import { openPicker } from './picker.js';
+import { referencesFor, againstReferences, referenceWrites, groupKeyOf } from '../core/fit-reference.js';
 import { pickPhotos, PRODUCT, fetchable, openLinkAdd, loadPreviews, onPreview, tilePic, openFetchReview, openPhoto } from './photos.js';
 import { photoImg, showPhotos } from './images.js';
 import { mainPhoto, PHOTO_TYPES, VIEWS, photoGroups, PHOTO_GROUPS } from '../core/photos.js';
@@ -208,6 +209,62 @@ function measurements(g) {
   </section>`;
 }
 
+/* ---------- Fit references: this piece against the ones you know fit ---------- */
+function referenceSection(g) {
+  const d = A.repo.data, u = unit();
+  const mineDims = g.fit_reference || [];
+  const rows = againstReferences(d, g);
+  const measured = Object.keys(readings(d.measurements, g.id));
+  if (!rows.length && !mineDims.length && !measured.length) return '';
+  const cell = m => (m ? `<b>${esc(fmtLength(m.value_mm, u))}</b><span class="tiny muted block">${esc(METHODS[m.method] || '')}${m.evidence === 'physical' ? ' · yours' : ' · listed'}</span>` : '<span class="tiny muted">–</span>');
+  return `<section class="stack" aria-labelledby="fr" data-testid="fit-refs">
+    <h2 id="fr">Against your fit references</h2>
+    ${mineDims.length ? `<p class="small"><span class="pill good">Reference</span> This is your ${esc(GROUP_WORD[groupKeyOf(g.catalogue_id)])} reference for ${esc(mineDims.map(x => DIMENSIONS[x].toLowerCase()).join(', '))}.</p>` : ''}
+    ${rows.length ? `<div class="cmp-table" role="table" aria-label="${esc(g.catalogue_id)} against your references" data-testid="ref-table">
+      <div class="cmp-row head" role="row"><span role="columnheader"></span><span role="columnheader">${esc(g.catalogue_id)}</span><span role="columnheader">Reference</span><span role="columnheader">Difference</span></div>
+      ${rows.map(r => `<div class="cmp-row" role="row"><span role="rowheader">${esc(DIMENSIONS[r.dim])}</span><span role="cell">${cell(r.a)}</span>
+        <span role="cell"><a href="#g-${esc(r.ref.catalogue_id)}" class="tiny block">${esc(r.ref.catalogue_id)}</a>${cell(r.b)}</span>
+        <span role="cell">${r.comparable ? `<b>${esc(fitWords(r.dim, r.delta, u))}</b>` : `<span class="tiny muted">${esc(r.why)}</span>`}</span></div>`).join('')}</div>
+      <p class="tiny muted">How ${esc(g.catalogue_id)} differs from each reference. A reference is about that one measurement, not the whole piece.</p>`
+      : `<p class="small muted">${mineDims.length ? 'Other pieces of this kind will be shown against it.' : `No ${esc(GROUP_WORD[groupKeyOf(g.catalogue_id)])} references yet. Pick a piece that fits you well in, say, the shoulders or the length, and make it your reference.`}</p>`}
+    ${measured.length ? `<button type="button" class="btn" data-action="ref-choose" data-id="${g.id}" data-testid="ref-choose">${mineDims.length ? 'Change what it’s a reference for' : `Make ${esc(g.catalogue_id)} a fit reference`}</button>` : ''}
+  </section>`;
+}
+const GROUP_WORD = { tops: 'tops', outer: 'outerwear', bottoms: 'bottoms', shoes: 'shoes', bags: 'bags', acc: 'accessories' };
+actions['ref-choose'] = el => {
+  const g = A.repo.data.garments.find(x => x.id === el.dataset.id);
+  openChild({ kind: 'fit-ref' }, drawRefChoose, protect({ id: g.id, dims: [...(g.fit_reference || [])] }, { keys: ['dims'] }));
+};
+registerSheet('fit-ref', () => drawRefChoose());
+function drawRefChoose() {
+  const f = A.form, d = A.repo.data, g = d.garments.find(x => x.id === f.id);
+  if (!g) { closeSheet(); return; }
+  const refs = referencesFor(d, groupKeyOf(g.catalogue_id)), u = unit();
+  const r = readings(d.measurements, g.id);
+  const dims = Object.keys(r).sort((a, b) => Object.keys(DIMENSIONS).indexOf(a) - Object.keys(DIMENSIONS).indexOf(b));
+  const changed = [...f.dims].sort().join() !== [...(g.fit_reference || [])].sort().join();
+  openSheet(`<div class="sheet">${sheetHead(`Fit reference · ${g.catalogue_id}`)}
+    <div class="sheet-body stack">
+      <p class="small">Tick what ${esc(g.catalogue_id)} fits you well in. Other ${esc(GROUP_WORD[groupKeyOf(g.catalogue_id)])} will show how they differ from it there.</p>
+      <div class="stack tight" data-testid="ref-dims">${dims.map(dim => { const now = refs[dim], m = best(r[dim]);
+        return `<label class="check"><input type="checkbox" data-change="ref-dim" data-dim="${dim}" ${f.dims.includes(dim) ? 'checked' : ''}><span><b>${esc(DIMENSIONS[dim])}</b> <span class="tiny muted">${m ? esc(fmtLength(m.value_mm, u)) : ''}${now && now.id !== g.id ? ` · now ${esc(now.catalogue_id)}${f.dims.includes(dim) ? `: ${esc(g.catalogue_id)} takes over` : ''}` : ''}</span></span></label>`; }).join('')}</div>
+    </div>
+    <div class="sheet-foot"><p class="why tiny">${changed ? '' : 'Tick or untick a measurement.'}</p><button type="button" class="btn primary" data-action="ref-save" data-testid="ref-save" ${changed ? '' : 'disabled'}>${f.dims.length ? `Make it the reference for ${f.dims.length}` : 'Stop using it as a reference'}</button></div></div>`);
+}
+changes['ref-dim'] = el => { const f = A.form; f.dims = el.checked ? [...new Set([...f.dims, el.dataset.dim])] : f.dims.filter(x => x !== el.dataset.dim); drawRefChoose(); };
+actions['ref-save'] = async () => {
+  const f = A.form, d = A.repo.data, g = d.garments.find(x => x.id === f.id);
+  const before = new Map(d.garments.filter(x => !x.deleted).map(x => [x.id, [...(x.fit_reference || [])]]));
+  const w = referenceWrites(d, g, f.dims);
+  if (!(await saveFromSheet(() => A.repo.apply({ update: w.update })))) return;
+  closeSheet(); render();
+  const moved = w.moved.map(m => `${m.dims.map(x => DIMENSIONS[x].toLowerCase()).join(', ')} from ${m.from.catalogue_id}`).join('; ');
+  toast(f.dims.length ? `${g.catalogue_id} is your reference for ${f.dims.map(x => DIMENSIONS[x].toLowerCase()).join(', ')}${moved ? ` (moved ${moved})` : ''}` : `${g.catalogue_id} is no longer a reference`, () => {
+    const update = A.repo.data.garments.filter(x => before.has(x.id) && (x.fit_reference || []).join() !== before.get(x.id).join()).map(x => ({ table: 'garments', id: x.id, revision: x.revision, fields: { fit_reference: before.get(x.id) } }));
+    if (update.length) send(A.repo.apply({ update }).then(render));
+  });
+};
+
 function comparison(g) {
   const group = groupOf(g.category);
   const mine = new Set(A.repo.data.measurements.filter(m => !m.deleted).map(m => m.garment_id));
@@ -282,6 +339,7 @@ export function itemScreen(catalogueId) {
     <span class="jump-to" id="j-looks"></span>${looksWith(g)}
     ${photoLinks(g)}
     <span class="jump-to" id="j-measurements"></span>${measurements(g)}
+    ${referenceSection(g)}
     ${comparison(g)}
     <span class="jump-to" id="j-alterations"></span>${alterations(g)}
     ${g.deleted ? '' : `<button type="button" class="btn" data-action="merge-open" data-id="${g.id}" data-testid="merge-button">Same piece as another entry? Merge</button>`}

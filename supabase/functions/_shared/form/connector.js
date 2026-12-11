@@ -19,6 +19,7 @@ import { dimensionFrom, methodFrom, planMeasurementImport } from './core/measure
 import { planCatalogueImport, planReferenceImport } from './core/catalogue-import.js';
 import { lookPieces, newLookWrites, LOOK_STATUS, ROLE_NAMES, roleFor } from './core/looks.js';
 import { nextLookId } from './core/handoff.js';
+import { againstReferences } from './core/fit-reference.js';
 import { wearStats } from './core/wear.js';
 import { STATUSES, LIMITS } from './config/app.js';
 import { evidenceFor } from './core/evidence.js';
@@ -140,7 +141,7 @@ export const TOOLS = [
   },
   {
     name: 'get_piece', readOnly: true,
-    description: 'Everything about one piece: facts, materials, where it came from, every measurement (with how it was measured and whether listed or mine), planned changes, photos (mine and product, with their links), looks it is in, and how often it is worn.',
+    description: 'Everything about one piece: facts, the fit references it is compared with (pieces the owner chose as fitting well in one measurement; difference in mm, this piece minus the reference), materials, where it came from, every measurement (with how it was measured and whether listed or mine), planned changes, photos (mine and product, with their links), looks it is in, and how often it is worn.',
     input: z => z.object({ id: z.string().describe('Catalogue ID, like TR-05') }),
     async run({ id }, store) {
       const data = await store.load(PIECE_TABLES);
@@ -161,6 +162,8 @@ export const TOOLS = [
         measurements: ms,
         planned_changes: live(data.alterations).filter(a => a.garment_id === g.id).map(a => ({ change: a.description, status: a.status, target: a.target_mm ? fmtLen(a.target_mm, 'cm') : undefined, how: METHODS[a.method] })),
         photos: photosOf(data, g.id).map(({ l, a }) => ({ ref: a.ref_id, kind: PRODUCT(a.type) ? 'product' : a.type === 'model' ? 'model' : 'mine', type: PHOTO_TYPES[a.type], view: VIEWS[l.view] || undefined, has_file: a.ingestion_state === 'ready', link: a.source_url || undefined, model: a.type === 'model' ? { height_cm: a.model_height_mm ? a.model_height_mm / 10 : null, size_shown: a.size_shown || null, match: a.match || null } : undefined })),
+        fit_reference_for: (g.fit_reference || []).length ? g.fit_reference.map(x => DIMENSIONS[x]) : undefined,
+        against_fit_references: (rows => (rows.length ? rows : undefined))(againstReferences(data, g).map(r => ({ what: DIMENSIONS[r.dim], reference: r.ref.catalogue_id, this_piece_mm: r.a?.value_mm ?? null, reference_mm: r.b?.value_mm ?? null, difference_mm: r.comparable ? r.delta : null, note: r.comparable ? undefined : r.why }))),
         evidence: (({ gaps, fit, product, model, measurements, links_waiting }) => ({ on_me: fit, product, on_a_model: model, measurements, links_waiting, missing: gaps }))(evidenceFor(g, data)),
         looks, worn: s ? { days: s.count, last: s.last } : { days: 0 },
       });
