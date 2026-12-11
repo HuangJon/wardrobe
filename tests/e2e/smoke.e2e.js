@@ -460,6 +460,12 @@ await dialog.locator('[data-testid=ph-view]').click();
 await page.locator('#lightbox:not([hidden])').waitFor();
 await page.keyboard.press('Escape');
 await page.locator('#lightbox').waitFor({ state: 'hidden' });
+// The view a photo shows of a piece can be changed in place.
+await dialog.locator('[data-testid=ph-link-view]').first().selectOption('back');
+await eventually(async () => /View set to Back/.test(await page.locator('#toast').innerText()), 'Changing a photo’s view says so');
+await eventually(async () => await dialog.locator('[data-testid=ph-link-view]').first().inputValue() === 'back', 'The new view sticks');
+await dialog.locator('[data-testid=ph-link-view]').first().evaluate(el => el.scrollIntoView({ block: 'center' }));
+await shot('photo-view');
 // × takes it off one piece only; Delete says everything it would take it off.
 if (!/used on 1 piece/.test(await dialog.locator('[data-testid=ph-uses]').innerText())) await fail('The photo says what deleting it takes it off');
 await dialog.locator('[data-action=ph-unlink]').first().click();
@@ -1468,6 +1474,12 @@ await choose(page.locator('[data-testid=add-photos] [data-action=pick-photos]'),
 ]);
 await dialog.waitFor();
 await eventually(async () => await dialog.locator('.sheet-foot .btn.primary').isEnabled(), 'Both files are prepared', 20);
+// Several photos: kind and date can be set for all at once.
+await dialog.locator('[data-testid=np-all]').waitFor();
+await shot('photos-for-all');
+await dialog.locator('#np-all-date').fill('2026-01-02');
+await dialog.locator('#np-all-date').dispatchEvent('change');
+await eventually(async () => (await dialog.locator('input[id^=np-date-]').evaluateAll(els => els.map(e => e.value))).every(v => v === '2026-01-02'), 'One date sets every photo');
 await save();
 await eventually(async () => /2 photos added/.test(await page.locator('#toast').innerText()), 'Batch finishes', 20);
 if (await thumbs.count() !== beforeBatch + 1) await fail('Identical new files in one batch produce one photo');

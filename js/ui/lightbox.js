@@ -16,7 +16,7 @@ const img = () => box()?.querySelector('.lb-img');
 
 export function openLightbox(list, i = 0, { details = null, title = '' } = {}) {
   if (!list.length) return;
-  state = { list, i: Math.min(Math.max(i, 0), list.length - 1), details, title, s: 1, tx: 0, ty: 0, fit: null, bare: false };
+  state = { list, i: Math.min(Math.max(i, 0), list.length - 1), details, title, s: 1, tx: 0, ty: 0, fit: null, bare: false, opener: document.activeElement };
   let el = box();
   if (!el) {
     el = document.createElement('div');
@@ -36,7 +36,10 @@ export function closeLightbox() {
   const el = box();
   if (el) { el.hidden = true; el.innerHTML = ''; el.classList.remove('lb-bare'); }
   document.documentElement.classList.remove('lightbox-open');
+  // Back to whatever opened it, so keyboard users carry on where they were.
+  const opener = state?.opener;
   state = null;
+  if (opener?.isConnected && typeof opener.focus === 'function') opener.focus();
 }
 export const lightboxOpen = () => Boolean(state);
 

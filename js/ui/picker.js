@@ -51,11 +51,12 @@ function cell(g, on) {
  * Chosen pieces, easy to read: a small picture, the name, and the ID with its colour. `remove(g)`
  * gives the attributes of the × button (leave it out for a list that can't change).
  */
-export function chosenRow(pieces, remove = null) {
+/** extra(g): more controls for a piece, shown under its name (like which view a photo shows of it). */
+export function chosenRow(pieces, remove = null, extra = null) {
   return `<div class="chosen-row">${pieces.map(g => {
     const m = mainPhoto(g.id, d().garment_assets, d().assets);
     return `<div class="chosen-piece" data-testid="chosen-piece"><span class="cp-pic tone-${esc(groupOf(g.category))}">${m ? photoImg(m.thumb_key, '') : svg(SHAPE[groupOf(g.category)])}</span>
-      <span class="cp-text"><b>${esc(g.name)}</b><span class="tiny muted">${esc([g.catalogue_id, g.colour].filter(Boolean).join(' · '))}</span></span>
+      <span class="cp-text"><b>${esc(g.name)}</b><span class="tiny muted">${esc([g.catalogue_id, g.colour].filter(Boolean).join(' · '))}</span>${extra ? extra(g) : ''}</span>
       ${remove ? `<button type="button" class="x" ${remove(g)} aria-label="Take ${esc(g.catalogue_id)} off">×</button>` : ''}</div>`;
   }).join('')}</div>`;
 }

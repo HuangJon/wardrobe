@@ -22,7 +22,7 @@ export function openGarmentForm({ id = null, category = null } = {}) {
   const g = id ? A.repo.data.garments.find(x => x.id === id) : null;
   const form = g
     ? { ...Object.fromEntries(TEXT.map(k => [k, g[k] || ''])), category: g.category, status: g.status, qty: String(g.qty || 1), price: g.price_cents != null ? String(g.price_cents / 100) : '', ...centsForm(g), year: g.year ? String(g.year) : '', tags: (g.tags || []).join(', ') }
-    : { ...Object.fromEntries(TEXT.map(k => [k, ''])), category: category || 'TE', status: 'owned', qty: '1', price: '', shipping: '', duties: '', other: '', year: String(new Date().getFullYear()), verification: 'Confirmed', tags: '' };
+    : { ...Object.fromEntries(TEXT.map(k => [k, ''])), category: category || 'TE', status: 'owned', qty: '1', price: '', shipping: '', duties: '', other: '', year: String(new Date().getFullYear()), verification: '', tags: '' };
   form.startRevision = g?.revision ?? null;
   protect(form, { keys: Object.keys(form) });
   openChild({ kind: 'garment', id: g?.id || null }, draw, form);
@@ -100,7 +100,7 @@ function draw() {
       <label class="f"><span>Notes <span class="optional">(optional)</span></span><textarea id="gf-notes" maxlength="${LIMITS.notes}" data-input="gf" data-field="notes">${esc(f.notes)}</textarea></label>
       <label class="f"><span>Checked against the real piece?</span><input id="gf-verification" maxlength="${LIMITS.source}" value="${esc(f.verification)}" data-input="gf" data-field="verification" list="verifyChoices">
         <datalist id="verifyChoices"><option value="Confirmed"><option value="To confirm"></datalist>
-        <span class="tiny muted">Anything other than “Confirmed” shows it as “To confirm”.</span></label>
+        <span class="tiny muted">Type “Confirmed” once you’ve checked it against the piece in hand; until then it shows as “To confirm”.</span></label>
       <div id="gfDup">${dupNote()}</div>
     </div>
     <div class="sheet-foot"><p class="why tiny" id="gfWhy" aria-live="polite">${esc(p.join(' ') || f.saveError || '')}</p><button type="button" class="btn primary" id="gfSave" data-action="gf-save" ${f.saving || p.length ? 'disabled' : ''}>${esc(f.saving ? 'Saving…' : label())}</button></div>

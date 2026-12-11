@@ -394,3 +394,4 @@ button.lp-pic { border:0; padding:0; cursor:pointer }
 .drop-ready { position:relative; outline:2px dashed var(--accent); outline-offset:3px }
 .drop-ready::after { content:'Drop here'; position:absolute; right:6px; top:-10px; padding:1px 8px; border-radius:999px; font-size:11px; font-weight:600; background:var(--accent); color:var(--accent-ink); pointer-events:none }
 .drop-over { outline-style:solid; background:var(--sunken) }
+.chosen-piece .mini-select { margin-top:4px; min-height:36px; padding:4px 8px; font-size:13px; max-width:100% }

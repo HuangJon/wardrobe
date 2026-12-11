@@ -128,6 +128,12 @@ function drawAdd() {
       ${f.byName ? `<div class="stack tight"><span class="flabel">These are</span><div class="seg" role="group"><button type="button" data-action="np-kind" data-v="mine" aria-pressed="${f.kind === 'mine'}">My photos</button><button type="button" data-action="np-kind" data-v="product" aria-pressed="${f.kind === 'product'}">Product photos</button></div>
         <span class="tiny muted">Each file is matched to its piece by the ID in its name, like TR-05_front.jpg or REF-0011.jpg. A word in the name (product, on me, flat, front, back, label) sets the kind or view.</span></div>` : ''}
       ${f.problems.length ? `<div class="notice">${f.problems.map(esc).join('<br>')}</div>` : ''}
+      ${f.items.length > 1 && !target ? (() => { const free = f.items.filter(it => !it.dup && !it.fill); const same = k => (free.length && free.every(it => String(it[k]) === String(free[0][k])) ? free[0][k] : '');
+        return `<div class="panel pad stack tight" data-testid="np-all"><b class="small">For all ${f.items.length} photos</b>
+        <div class="grid2"><label class="f"><span>Kind</span><select id="np-all-type" data-change="np-all-type"><option value="" ${same('type') ? '' : 'selected'}>Mixed</option>${Object.entries(PHOTO_TYPES).map(([k, v]) => `<option value="${k}" ${k === same('type') ? 'selected' : ''}>${esc(v)}</option>`).join('')}</select></label>
+          <label class="f"><span>Taken on</span><input id="np-all-date" type="date" value="${esc(same('captured_on'))}" data-change="np-all-date"></label></div>
+        <button type="button" class="btn" data-action="np-all-choose" data-testid="np-all-choose">${svg(ICON.search)}Pieces in all of them</button>
+        <span class="tiny muted">Sets every photo at once; change any one below.</span></div>`; })() : ''}
       ${f.items.map(row).join('')}
       <p class="tiny muted">Each photo is resized on this device to about ${esc(fmtBytes(250 * 1024))}, whole, with its location removed. Your original stays where it is.</p>
     </div>
@@ -155,6 +161,14 @@ actions['np-choose'] = el => {
   const it = item(el);
   const marked = OF_ME.includes(it.type) && A.repo.data.garments.some(g => g.photo_to_add && !g.deleted && !it.shows.includes(g.id));
   openPicker({ title: 'Which pieces are in this photo?', selected: it.shows, wishlist: true, quick: marked && !it.shows.length ? 'to_add' : '', done: ids => { it.shows = ids; drawAdd(); } });
+};
+/* The same kind, date or pieces for every new photo at once. */
+const freeItems = () => A.form.items.filter(it => !it.dup && !it.fill);
+changes['np-all-type'] = el => { if (!el.value) return; for (const it of freeItems()) { it.type = el.value; if (it.type !== 'fit' && it.view === 'fit') it.view = 'front'; } drawAdd(); };
+changes['np-all-date'] = el => { for (const it of freeItems()) it.captured_on = el.value; drawAdd(); };
+actions['np-all-choose'] = () => {
+  const all = A.form.items, common = all[0].shows.filter(id => all.every(it => it.shows.includes(id)));
+  openPicker({ title: `Which pieces are in all ${all.length} photos?`, selected: common, wishlist: true, done: ids => { for (const it of all) it.shows = [...new Set([...it.shows.filter(id => !common.includes(id)), ...ids])]; drawAdd(); } });
 };
 actions['np-unshow'] = el => { const it = item(el); it.shows = it.shows.filter(id => id !== el.dataset.id); drawAdd(); };
 
@@ -250,7 +264,8 @@ function drawPhoto() {
         ${a.source_url ? `<div><dt>From</dt><dd class="wrap-any">${/^https?:\/\//i.test(a.source_url) ? `<a href="${esc(a.source_url)}" target="_blank" rel="noopener noreferrer" data-testid="photo-source">Open on ${esc(hostOf(a.source_url))}</a>` : esc(a.source_url)}</dd></div>` : ''}
       </dl>
       <div class="stack tight"><span class="flabel">Shows</span>
-        ${shows.length ? chosenRow(shows.map(x => x.g), g => `data-action="ph-unlink" data-id="${shows.find(x => x.g.id === g.id).l.id}"`) : '<span class="tiny muted">No piece</span>'}
+        ${shows.length ? chosenRow(shows.map(x => x.g), g => `data-action="ph-unlink" data-id="${shows.find(x => x.g.id === g.id).l.id}"`, g => { const l = shows.find(x => x.g.id === g.id).l;
+          return `<select class="mini-select" data-change="ph-link-view" data-id="${l.id}" aria-label="What this photo shows of ${esc(g.catalogue_id)}" data-testid="ph-link-view"><option value="">View: none</option>${Object.entries(VIEWS).map(([k, v]) => `<option value="${k}" ${l.view === k ? 'selected' : ''}>${esc(v)}</option>`).join('')}</select>`; }) : '<span class="tiny muted">No piece</span>'}
         <button type="button" class="btn" data-action="ph-choose" data-testid="ph-choose">${svg(ICON.search)}${shows.length ? 'Change pieces' : 'Choose the pieces in it'}</button>
         <span class="tiny muted">One photo, stored once, can show several pieces. × takes it off that piece only; the photo stays.</span></div>
       ${(() => { const used = usesWords(photoUses(a.id, A.repo.data)); return `<div class="stack tight" data-testid="ph-delete-box">
@@ -305,6 +320,14 @@ changes['ph-link'] = el => {
   const w = linkWrites(A.sheet.id, [el.value]);
   send(redrawPhoto(A.repo.apply({ insert: { garment_assets: w.insert }, update: w.update })));
   drawPhoto();
+};
+/** Which view a photo shows of one piece (front, back, label…), changed in place. */
+changes['ph-link-view'] = el => {
+  const l = A.repo.data.garment_assets.find(x => x.id === el.dataset.id);
+  if (!l) return;
+  const was = l.view || null, now = el.value || null;
+  send(redrawPhoto(A.repo.apply({ update: [{ table: 'garment_assets', id: l.id, revision: l.revision, fields: { view: now } }] })));
+  toast(`View set to ${now ? VIEWS[now] : 'none'}`, () => { const x = A.repo.data.garment_assets.find(y => y.id === l.id); if (x) send(redrawPhoto(A.repo.apply({ update: [{ table: 'garment_assets', id: x.id, revision: x.revision, fields: { view: was } }] }))); });
 };
 actions['ph-unlink'] = el => {
   const l = A.repo.data.garment_assets.find(x => x.id === el.dataset.id);
