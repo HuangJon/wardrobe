@@ -9,12 +9,13 @@ import { preparePhoto, photoImg, showPhotos } from './images.js';
 import { storeNewPhoto, clearPhotoToAdd } from './photos.js';
 import { matchLooks, coreOf } from '../core/look-match.js';
 import { openLookForm } from './looks.js';
+import { chooseFiles } from './drop.js';
 
 const d = () => A.repo.data;
 const gById = id => d().garments.find(g => g.id === id);
 
 /* ---------- Starting points ---------- */
-actions['outfit-photo'] = () => { const el = document.getElementById('outfitInput'); el.value = ''; el.click(); };
+actions['outfit-photo'] = () => { const el = document.getElementById('outfitInput'); el.value = ''; chooseFiles(el); };
 actions['worn-today'] = () => openOutfit({ prep: null });
 changes['outfit-picked'] = async el => {
   const file = el.files?.[0];

@@ -1471,6 +1471,37 @@ await eventually(async () => await dialog.locator('.sheet-foot .btn.primary').is
 await save();
 await eventually(async () => /2 photos added/.test(await page.locator('#toast').innerText()), 'Batch finishes', 20);
 if (await thumbs.count() !== beforeBatch + 1) await fail('Identical new files in one batch produce one photo');
+/* ---------- Drag and drop: every upload takes dropped files ---------- */
+const dropOn = (selector, files) => page.evaluate(({ selector, files }) => {
+  const dt = new DataTransfer();
+  for (const f of files) dt.items.add(new File([Uint8Array.from(atob(f.b64), c => c.charCodeAt(0))], f.name, { type: f.mime }));
+  const el = document.querySelector(selector);
+  for (const t of ['dragenter', 'dragover']) el.dispatchEvent(new DragEvent(t, { bubbles: true, cancelable: true, dataTransfer: dt }));
+  const marked = document.querySelectorAll('.drop-ready').length;
+  el.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: dt }));
+  return marked;
+}, { selector, files });
+{
+  // On a piece: dropping a photo on Add photos is the same as choosing it.
+  const beforeDrop = await thumbs.count();
+  const dropped = Buffer.concat([readFileSync(TEE), Buffer.from('dropped-photo')]).toString('base64');
+  const marked = await dropOn('[data-testid=add-photos] [data-action=pick-photos]', [{ name: 'dropped.png', mime: 'image/png', b64: dropped }, { name: 'notes.txt', mime: 'text/plain', b64: Buffer.from('not a photo').toString('base64') }]);
+  if (!marked) await fail('Dragging files over the app marks where they can be dropped');
+  await dialog.waitFor();
+  await eventually(async () => /left out: not a photo/.test(await page.locator('#toast').innerText()), 'A dropped file that isn’t a photo is left out, and it says so');
+  await eventually(async () => await dialog.locator('.sheet-foot .btn.primary').isEnabled(), 'The dropped photo is prepared', 20);
+  await save();
+  await eventually(async () => await thumbs.count() === beforeDrop + 1, 'The dropped photo is added to the piece', 20);
+  // Anywhere else with nothing to take it: Bring things in opens and reads the dropped file.
+  await page.goto(`${url}#looks`);
+  await page.locator('main h1').first().waitFor();
+  const table = 'ID,Name\nTE-01,Boxy cotton tee\n';
+  await dropOn('main', [{ name: 'pieces.csv', mime: 'text/csv', b64: Buffer.from(table).toString('base64') }]);
+  await dialog.locator('[data-testid=bi-check]').waitFor({ timeout: 15000 });
+  await shot('drop-bring-in');
+  await page.keyboard.press('Escape');
+  await dialog.waitFor({ state: 'detached' }).catch(() => {});
+}
 /* ---------- Desktop layouts, both themes ---------- */
 const desktop = await browser.newPage({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
 desktop.on('pageerror', e => errors.push('desktop: ' + e.message));

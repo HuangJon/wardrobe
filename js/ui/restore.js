@@ -4,6 +4,7 @@ import { esc, openChild, openSheet, sheetHead, closeSheet, failed, toast, regist
 import { readZip, crcOk, planRestore } from '../core/restore.js';
 import { photoKeys } from '../core/photos.js';
 import { preparePhoto, sha256, rememberPhoto } from './images.js';
+import { chooseFiles } from './drop.js';
 
 const dec = new TextDecoder();
 const NAMES = {
@@ -13,7 +14,7 @@ const NAMES = {
   suggestions: 'Suggested changes', evaluations: 'Scores', asset_links: 'Other photo links',
 };
 
-actions['restore-pick'] = () => { const el = document.getElementById('restoreInput'); el.value = ''; el.click(); };
+actions['restore-pick'] = () => { const el = document.getElementById('restoreInput'); el.value = ''; chooseFiles(el); };
 
 async function bytesOf(entry) {
   if (entry.method === 0) return entry.data;

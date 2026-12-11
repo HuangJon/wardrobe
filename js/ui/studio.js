@@ -17,6 +17,7 @@ import { sha256, preparePhoto, photoImg, showPhotos } from './images.js';
 import { storeNewPhoto, openPhoto } from './photos.js';
 import { openLightbox } from './lightbox.js';
 import { compareOrder } from '../core/study-compare.js';
+import { chooseFiles } from './drop.js';
 
 const DEFAULT_QUESTION = 'Look across my whole wardrobe. Which combinations work best with what I already own? Which pieces are under-used or hard to pair? Are there real gaps (not just empty categories)? Suggest 5–8 outfits using only my pieces, best first.';
 const bodyPhotos = () => A.repo.data.assets.filter(a => a.type === 'body' && !a.deleted && a.ingestion_state === 'ready').sort((a, b) => String(a.ref_id).localeCompare(String(b.ref_id)));
@@ -276,7 +277,7 @@ function rendersBlock(p) {
     ${choices.length ? '<button type="button" class="btn" data-action="pick-renders">Attach renders</button>' : '<span class="tiny nudge">Renders need a variant in the reply.</span>'}
     <span class="tiny muted">Renders are kept as ideas: never proof of fit, never counted as worn.</span></div>`;
 }
-actions['pick-renders'] = () => { const el = document.getElementById('renderInput'); el.value = ''; el.click(); };
+actions['pick-renders'] = () => { const el = document.getElementById('renderInput'); el.value = ''; chooseFiles(el); };
 changes['renders-picked'] = async el => {
   const files = [...(el.files || [])];
   el.value = '';
@@ -472,4 +473,4 @@ changes['variant-score'] = el => {
   send(ev ? A.repo.apply({ update: [{ table: 'evaluations', id: ev.id, revision: ev.revision, fields: { [el.dataset.k]: value, rated_on: today() } }] })
     : A.repo.apply({ insert: { evaluations: [{ id: uuid(), variant_id: v.id, [el.dataset.k]: value, rated_on: today() }] } }));
 };
-actions['variant-renders'] = el => { A.pickVariant = el.dataset.id; const input = document.getElementById('renderInput'); input.value = ''; input.click(); };
+actions['variant-renders'] = el => { A.pickVariant = el.dataset.id; const input = document.getElementById('renderInput'); input.value = ''; chooseFiles(input); };

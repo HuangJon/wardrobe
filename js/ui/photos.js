@@ -11,6 +11,7 @@ import { lastPhotoType, rememberPhotoType } from './prefs.js';
 import { parsePhotoName } from '../core/photo-names.js';
 import { openPicker, chosenRow } from './picker.js';
 import { openLightbox } from './lightbox.js';
+import { chooseFiles } from './drop.js';
 
 const garments = () => A.repo.data.garments.filter(g => !g.deleted).sort((a, b) => compareIds(a.catalogue_id, b.catalogue_id));
 const gById = id => A.repo.data.garments.find(g => g.id === id);
@@ -31,7 +32,7 @@ actions['pick-photos'] = el => {
   A.pick = { garmentId: el.dataset.garment || null, assetId: el.dataset.asset || null, view: el.dataset.view || null, type: PHOTO_TYPES[el.dataset.type] ? el.dataset.type : null, look: el.dataset.look || null, byName: el.dataset.byname === '1' };
   input.multiple = el.dataset.multiple === '1';
   input.value = '';
-  input.click();
+  chooseFiles(input);
 };
 
 /* ---------- Choosing and describing new photos ---------- */

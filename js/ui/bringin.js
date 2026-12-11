@@ -14,6 +14,7 @@ import { sameFile, kindWords } from '../core/photos.js';
 import { preparePhoto } from './images.js';
 import { storeNewPhoto, openFetchReview } from './photos.js';
 import { openImportReply } from './studio.js';
+import { chooseFiles } from './drop.js';
 
 const dec = new TextDecoder();
 const IMAGE = /\.(jpe?g|png|webp|gif|heic|heif|avif)$/i;
@@ -71,7 +72,7 @@ changes['bi-files'] = async el => {
   try { prepare([...(await entriesOf(files)), ...(f.paste.trim() ? [{ name: 'Pasted', text: f.paste }] : [])]); }
   catch (e) { f.stage = 'pick'; f.error = e.reason || 'Those files couldn’t be read.'; draw(); }
 };
-actions['bi-pick'] = () => document.getElementById('biFile')?.click();
+actions['bi-pick'] = () => { const el = document.getElementById('biFile'); if (el) chooseFiles(el); };
 inputs['bi-paste'] = el => { A.form.paste = el.value; const b = document.getElementById('biRead'); if (b) b.disabled = !el.value.trim(); };
 function readPaste() { prepare([{ name: 'Pasted', text: A.form.paste }]); }
 actions['bi-read'] = () => readPaste();
@@ -151,7 +152,7 @@ function drawPick() {
     <div class="sheet-body stack" data-testid="bi-pick">
       <p class="small">From ChatGPT or Claude: a .zip, tables, photos named by ID, or the whole reply pasted. You’ll see which piece each thing goes to before anything is saved.</p>
       <input type="file" id="biFile" multiple accept=".zip,.csv,.tsv,.json,.md,.txt,image/*" data-change="bi-files" hidden>
-      <button type="button" class="btn primary" data-action="bi-pick" ${f.stage === 'reading' ? 'disabled' : ''}>${svg(ICON.upload)} ${f.stage === 'reading' ? 'Reading…' : 'Choose files'}</button>
+      <button type="button" class="btn primary" data-action="bi-pick" ${f.stage === 'reading' ? 'disabled' : ''}>${svg(ICON.upload)} ${f.stage === 'reading' ? 'Reading…' : 'Choose files, or drop them here'}</button>
       <label class="f"><span>Or paste a reply</span><textarea id="biPaste" rows="6" data-input="bi-paste" placeholder="Paste everything, tables and all" data-testid="bi-paste">${esc(f.paste)}</textarea></label>
       <button type="button" class="btn" data-action="bi-read" id="biRead" ${f.paste.trim() ? '' : 'disabled'}>Read what I pasted</button>
       ${f.error ? `<div class="notice" role="alert">${esc(f.error)}</div>` : ''}
