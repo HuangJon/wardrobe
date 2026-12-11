@@ -50,7 +50,7 @@ function brief(data, g) {
   return {
     id: g.catalogue_id, name: g.name, brand: g.brand || undefined, size: g.size_label || undefined, colour: g.colour || undefined,
     status: STATUSES[g.status], vibes: (g.tags || []).length ? g.tags : undefined,
-    photos: { mine: ph.filter(x => !PRODUCT(x.a.type)).length, product: ph.filter(x => PRODUCT(x.a.type)).length },
+    photos: { mine: ph.filter(x => !PRODUCT(x.a.type) && x.a.type !== 'model').length, product: ph.filter(x => PRODUCT(x.a.type)).length, ...(ph.some(x => x.a.type === 'model') ? { model: ph.filter(x => x.a.type === 'model').length } : {}) },
     measured: measured.length ? measured : undefined,
   };
 }
@@ -99,7 +99,7 @@ function pieceFields(input, have = null) {
 export const TOOLS = [
   {
     name: 'overview', readOnly: true,
-    description: 'The whole wardrobe at a glance: counts by kind and status, and one line per piece (ID, name, size, colour, status, vibes, how many of my photos and product photos, what is measured). Start here.',
+    description: 'The whole wardrobe at a glance: counts by kind and status, and one line per piece (ID, name, size, colour, status, vibes, how many of my photos, product photos and model photos, what is measured). Start here.',
     input: z => z.object({ include_past: z.boolean().default(false).describe('Also list sold, donated and archived pieces') }),
     async run({ include_past = false }, store) {
       const data = await store.load(PIECE_TABLES);
@@ -188,7 +188,7 @@ export const TOOLS = [
       const content = [];
       for (const a of assets) {
         const bytes = await store.image(size === 'full' ? a.object_key : a.thumb_key);
-        content.push({ type: 'text', text: `${a.ref_id} · ${PRODUCT(a.type) ? 'product photo' : 'my photo'} (${PHOTO_TYPES[a.type]})` });
+        content.push({ type: 'text', text: `${a.ref_id} · ${PRODUCT(a.type) ? 'product photo' : a.type === 'model' ? 'photo of the item on a model' : 'my photo'} (${PHOTO_TYPES[a.type]})` });
         content.push({ type: 'image', data: toBase64(bytes), mimeType: 'image/jpeg' });
       }
       return { content };

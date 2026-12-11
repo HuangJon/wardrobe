@@ -132,6 +132,15 @@ test('adding: a piece, measurements (with how), photo links and a look; each und
   assert.equal(await left('measurements'), 0); assert.equal(await left('outfits'), 0); assert.equal(await left('assets'), 1); assert.equal(await left('garments'), 2);
 });
 
+test('a photo of the item on a model is counted as a model photo, never as a photo of me', async () => {
+  const count = async () => JSON.parse(said(await run('find_pieces', { query: 'TE-01' })).replace(/^[^\[]*/, '')).find(p => p.id === 'TE-01').photos;
+  const before = await count();
+  await run('add_photo_links', { rows: [{ pieces: ['TE-01'], url: 'https://shop.example/model-tee.jpg', kind: 'model', model_height_cm: 180, size_shown: 'M', match: 'other_size' }] });
+  await as(OWNER, "update public.assets set ingestion_state = 'ready', object_key = owner_id::text || '/' || id::text || '.jpg', thumb_key = owner_id::text || '/' || id::text || '-thumb.jpg' where source_url = 'https://shop.example/model-tee.jpg'");
+  const after = await count();
+  assert.equal(after.model, 1); assert.equal(after.mine, before.mine);
+});
+
 test('importing many rows keeps catalogue IDs exactly: preview first, save on request, once, undoable', async () => {
   const csv = 'ID,Name,Brand,Size,Colour,Status,Materials\nTR-07,Made-up cargo trousers,Made-up Co,M,Olive,Owned,100% Cotton\nKN-04,Made-up knit,,L,Grey,Owned,\nTR-01,Made-up wide trousers,,,Charcoal,Owned,\nZZ-01,Not a kind,,,,,\n';
   const preview = said(await run('import_rows', { kind: 'catalogue', csv }));
