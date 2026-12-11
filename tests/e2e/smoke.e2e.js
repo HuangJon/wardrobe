@@ -102,9 +102,14 @@ const table = page.locator('.mtable');
 if (!(await table.innerText()).includes('15.6″')) await fail('Waist shows in inches: 395 mm → 15.6″');
 await page.locator('.seg.mini [data-u=cm]').click();
 await eventually(async () => (await table.innerText()).includes('39.5 cm'), 'Switching to cm shows 39.5 cm');
-await page.locator('#compareWith').selectOption({ label: 'TR-02 Extra-wide gabardine trousers' });
-await eventually(async () => (await page.locator('.crow').count()) >= 5, 'The comparison lists each measurement');
-if (!(await page.locator('.crow', { hasText: 'Inseam' }).innerText()).includes('−1 cm')) await fail('Inseam: 760 vs 770 mm is −1 cm');
+await page.locator('[data-testid=compare-pick]').click();
+await page.locator('#pickerSearch').fill('gabardine');
+await dialog.locator('[data-testid=picker-grid] .pick-cell', { hasText: 'TR-02' }).click(); // one choice: picking it is enough
+await dialog.waitFor({ state: 'detached' });
+await eventually(async () => (await page.locator('[data-testid=compare-table] .cmp-row:not(.head)').count()) >= 5, 'The comparison lists each measurement');
+const inseamRow = await page.locator('[data-testid=compare-table] .cmp-row', { hasText: 'Inseam' }).innerText();
+if (!inseamRow.includes('−1 cm') || !inseamRow.includes('76 cm') || !inseamRow.includes('77 cm')) await fail(`Inseam shows both readings and the difference: ${inseamRow}`);
+await shot('compare');
 await noSideways('Item');
 await shot('item');
 await page.locator('.seg.mini [data-u=in]').click();

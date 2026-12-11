@@ -13,6 +13,7 @@ import { openMeasureForm } from './measure-form.js';
 import { openAlterationForm } from './alteration-form.js';
 import { openGarmentForm } from './garment-form.js';
 import { ARRANGE } from './arrange.js';
+import { openPicker } from './picker.js';
 import { pickPhotos, PRODUCT, fetchable, openLinkAdd, loadPreviews, onPreview, tilePic, openFetchReview, openPhoto } from './photos.js';
 import { photoImg, showPhotos } from './images.js';
 import { mainPhoto, PHOTO_TYPES, VIEWS, photoGroups, PHOTO_GROUPS } from '../core/photos.js';
@@ -210,20 +211,32 @@ function measurements(g) {
 function comparison(g) {
   const group = groupOf(g.category);
   const mine = new Set(A.repo.data.measurements.filter(m => !m.deleted).map(m => m.garment_id));
-  const options = A.repo.data.garments.filter(x => x.id !== g.id && !x.deleted && groupOf(x.category) === group && mine.has(x.id)).sort((a, b) => compareIds(a.catalogue_id, b.catalogue_id));
+  const options = A.repo.data.garments.filter(x => x.id !== g.id && !x.deleted && groupOf(x.category) === group && mine.has(x.id));
   if (!options.length || !mine.has(g.id)) return '';
   const other = options.find(x => x.id === A.compareWith[g.id]);
   const u = unit();
   const rows = other ? compare(A.repo.data.measurements, g.id, other.id) : [];
+  // Both readings in full (value, how, listed or yours), then the difference when they compare.
+  const cell = m => (m ? `<b>${esc(fmtLength(m.value_mm, u))}</b><span class="tiny muted block">${esc(METHODS[m.method] || '')}${m.evidence === 'physical' ? ' · yours' : ' · listed'}</span>` : '<span class="tiny muted">–</span>');
   return `<section class="stack" aria-labelledby="ch">
     <h2 id="ch">Compare</h2>
-    <label class="f"><span>Compare ${esc(g.catalogue_id)} with</span>
-      <select id="compareWith" data-change="compare-with" data-id="${g.id}"><option value="">Pick a piece</option>${options.map(o => `<option value="${o.id}" ${o.id === other?.id ? 'selected' : ''}>${esc(o.catalogue_id)} ${esc(o.name)}</option>`).join('')}</select></label>
-    ${other ? `<div class="panel list">${rows.map(r => `<div class="crow"><span class="grow">${esc(DIMENSIONS[r.dim] || r.dim)}</span>
-      ${r.comparable ? `<b>${esc(fmtDelta(r.delta, u))}</b>` : `<span class="tiny muted">${esc(r.why)}</span>`}</div>`).join('')}</div>
-      <p class="tiny muted">How much ${esc(g.catalogue_id)} differs from ${esc(other.catalogue_id)}. Your own measurements are used over listed ones, and only readings taken the same way are compared.</p>` : ''}
+    <div class="row wrap gap8"><button type="button" class="btn" data-action="compare-pick" data-id="${g.id}" data-testid="compare-pick">${svg(ICON.search)}${other ? `With ${esc(other.catalogue_id)} ${esc(other.name)}` : `Compare ${esc(g.catalogue_id)} with…`}</button>
+      ${other ? `<button type="button" class="btn small" data-action="compare-clear" data-id="${g.id}">Clear</button>` : ''}</div>
+    ${other ? `<div class="cmp-table" role="table" aria-label="${esc(g.catalogue_id)} against ${esc(other.catalogue_id)}" data-testid="compare-table">
+      <div class="cmp-row head" role="row"><span role="columnheader"></span><span role="columnheader">${esc(g.catalogue_id)}</span><span role="columnheader">${esc(other.catalogue_id)}</span><span role="columnheader">Difference</span></div>
+      ${rows.map(r => `<div class="cmp-row" role="row"><span role="rowheader">${esc(DIMENSIONS[r.dim] || r.dim)}</span><span role="cell">${cell(r.a)}</span><span role="cell">${cell(r.b)}</span>
+        <span role="cell">${r.comparable ? `<b>${esc(fmtDelta(r.delta, u))}</b>` : `<span class="tiny muted">${esc(r.why)}</span>`}</span></div>`).join('')}</div>
+      <p class="tiny muted">Difference is ${esc(g.catalogue_id)} minus ${esc(other.catalogue_id)}. Your own measurements are used over listed ones, and only readings taken the same way are compared.</p>` : ''}
   </section>`;
 }
+actions['compare-pick'] = el => {
+  const g = A.repo.data.garments.find(x => x.id === el.dataset.id), group = groupOf(g.category);
+  const mine = new Set(A.repo.data.measurements.filter(m => !m.deleted).map(m => m.garment_id));
+  const allowed = new Set(A.repo.data.garments.filter(x => x.id !== g.id && !x.deleted && groupOf(x.category) === group && mine.has(x.id)).map(x => x.id));
+  openPicker({ title: `Compare ${g.catalogue_id} with`, multi: false, group, exclude: A.repo.data.garments.filter(x => !allowed.has(x.id)).map(x => x.id), wishlist: true,
+    selected: A.compareWith[g.id] ? [A.compareWith[g.id]] : [], done: ids => { A.compareWith[g.id] = ids[0] || ''; render(); } });
+};
+actions['compare-clear'] = el => { A.compareWith[el.dataset.id] = ''; render(); };
 
 function alterations(g) {
   const list = A.repo.data.alterations.filter(a => a.garment_id === g.id && !a.deleted);

@@ -406,3 +406,9 @@ button.lp-pic { border:0; padding:0; cursor:pointer }
 .arrange-moves { display:flex; gap:6px }
 .accent { color:var(--accent) }
 .icon-btn[disabled] { opacity:.35 }
+
+/* Two pieces side by side, measurement by measurement */
+.cmp-table { border:1px solid var(--line); border-radius:12px; overflow:hidden }
+.cmp-row { display:grid; grid-template-columns:1.1fr 1fr 1fr 1fr; gap:8px; padding:10px 12px; border-top:1px solid var(--line); align-items:start; font-size:14px }
+.cmp-row:first-child { border-top:0 }
+.cmp-row.head { font-size:12px; color:var(--muted); font-weight:600; background:var(--sunken) }
