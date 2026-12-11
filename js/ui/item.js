@@ -15,6 +15,7 @@ import { openGarmentForm } from './garment-form.js';
 import { ARRANGE } from './arrange.js';
 import { openPicker } from './picker.js';
 import { referencesFor, againstReferences, referenceWrites, groupKeyOf } from '../core/fit-reference.js';
+import { ABOUT, notesOnPiece } from '../core/wear-notes.js';
 import { pickPhotos, PRODUCT, fetchable, openLinkAdd, loadPreviews, onPreview, tilePic, openFetchReview, openPhoto } from './photos.js';
 import { photoImg, showPhotos } from './images.js';
 import { mainPhoto, PHOTO_TYPES, VIEWS, photoGroups, PHOTO_GROUPS } from '../core/photos.js';
@@ -209,6 +210,17 @@ function measurements(g) {
   </section>`;
 }
 
+/* ---------- What you noticed wearing it, from notes on photos of you ---------- */
+function wornNotes(g) {
+  const list = notesOnPiece(g, A.repo.data);
+  if (!list.length) return '';
+  return `<section class="stack" aria-labelledby="wn" data-testid="worn-notes"><h2 id="wn">How it’s worn <span class="tiny muted">${list.length}</span></h2>
+    ${list.map(({ o, a }) => `<div class="wear-note"><button type="button" class="thumb mini" data-action="open-photo" data-id="${a.id}" aria-label="Open ${esc(a.ref_id)}">${photoImg(a.thumb_key, a.ref_id)}</button>
+      <span class="grow small"><span class="pill">${esc(ABOUT[o.about] || 'Note')}</span> ${esc(o.text)}<span class="tiny muted block">${esc(a.captured_on || '')} · ${esc(a.ref_id)}</span></span></div>`).join('')}
+    <p class="tiny muted">What you noticed in photos of you. Studies get these as observations, not measurements.</p>
+  </section>`;
+}
+
 /* ---------- Fit references: this piece against the ones you know fit ---------- */
 function referenceSection(g) {
   const d = A.repo.data, u = unit();
@@ -339,6 +351,7 @@ export function itemScreen(catalogueId) {
     <span class="jump-to" id="j-looks"></span>${looksWith(g)}
     ${photoLinks(g)}
     <span class="jump-to" id="j-measurements"></span>${measurements(g)}
+    ${wornNotes(g)}
     ${referenceSection(g)}
     ${comparison(g)}
     <span class="jump-to" id="j-alterations"></span>${alterations(g)}

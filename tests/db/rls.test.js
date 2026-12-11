@@ -407,6 +407,16 @@ test('approved references are locked until unapproved; attempt codes must look r
   await as(OWNER, async () => { await refused(apply({ insert: { assets: [{ ref_id: 'REF-0902', type: 'render', ingestion_state: 'placeholder', approved_role: 'primary' }] } }), /role_needs_label/); });
 });
 
+test('wear notes: tied to a photo, about one of the listed things', async () => {
+  const a = '0d0d0d0d-0000-0000-0000-000000000001';
+  await asKept(OWNER, async () => { await apply({ insert: { assets: [{ id: a, ref_id: 'REF-0950', type: 'outfit', ingestion_state: 'placeholder' }] } }); });
+  await as(OWNER, async () => {
+    await apply({ insert: { observations: [{ asset_id: a, about: 'waist', text: 'Sat at my hips', garment_refs: ['TR-01'], author: 'me', attributed_to: 'user', evidence_type: 'physical_fitting', review_state: 'endorsed' }] } });
+  });
+  await as(OWNER, async () => { await refused(apply({ insert: { observations: [{ asset_id: a, about: 'vibes', text: 'x', author: 'me', attributed_to: 'user', evidence_type: 'physical_fitting' }] } }), /about/); });
+  await as(STRANGER, async () => { await refused(apply({ insert: { observations: [{ asset_id: a, about: 'waist', text: 'x', author: 'me', attributed_to: 'user', evidence_type: 'physical_fitting' }] } })); });
+});
+
 test('official product name: kept up to 300 characters, longer refused', async () => {
   await as(OWNER, async () => {
     await apply({ insert: { garments: [{ catalogue_id: 'TR-78', category: 'TR', name: 'Zigzag pants', product_name: 'MADE-UP LINEN/COTTON ZIGZAG PANTS' }] } });

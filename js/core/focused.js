@@ -7,6 +7,7 @@ import { PHOTO_TYPES, VIEWS } from './photos.js';
 import { STATUSES, ALTERATION_STATUSES } from '../config/app.js';
 import { replyFormat } from './handoff.js';
 import { describeReading } from './overview.js';
+import { briefLines as wornLines } from './wear-notes.js';
 
 export const FOCUSED_PER_SHEET = 6;
 export const LIMIT = 10;
@@ -87,6 +88,8 @@ export function focusedBrief({ code, date, version, type, question, variable, pi
     if (item) out.push(`  In this outfit: ${item.role}${item.styling ? `, ${item.styling}` : ''}${item.simulated_length_mm ? `; show it at ${cm(item.simulated_length_mm)} / ${inch(item.simulated_length_mm)}${item.simulated_method ? ` (${METHODS[item.simulated_method].toLowerCase()})` : ''}: SIMULATED, not altered yet` : ''}`);
     out.push(ms.length ? `  ${ms.join('\n  ')}` : `  No measurements recorded${g.raw_measurements_text ? `; unchecked notes: ${g.raw_measurements_text}` : ''}.`);
     if (alts.length) out.push(`  Change planned: ${alts.join('; ')}. Photos show it before.`);
+    const worn = wornLines(g, data);
+    if (worn.length) out.push(`  How I've seen it worn: ${worn.join(' | ')}`);
     out.push(refs.length ? `  Photos: ${refs.map(x => `${x.asset.ref_id} (${PHOTO_TYPES[x.asset.type] || x.asset.type}${x.view ? `, ${VIEWS[x.view] || x.view}` : ''})`).join(', ')}` : '  Photos: NONE. Work from the description and measurements, mark it approximate, and say so in limitations.');
     return out.join('\n');
   });

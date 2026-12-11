@@ -141,6 +141,13 @@ test('a photo of the item on a model is counted as a model photo, never as a pho
   assert.equal(after.model, 1); assert.equal(after.mine, before.mine);
 });
 
+test('notes on how a piece wore reach Claude as observations', async () => {
+  await as(OWNER, "insert into public.assets (id, ref_id, type, ingestion_state) values ('0e0e0e0e-0000-0000-0000-000000000001', 'REF-0960', 'outfit', 'placeholder')");
+  await as(OWNER, "insert into public.observations (asset_id, about, text, garment_refs, author, attributed_to, evidence_type, review_state) values ('0e0e0e0e-0000-0000-0000-000000000001', 'hem', 'Pooled on the shoe', array['TE-01'], 'me', 'user', 'physical_fitting', 'endorsed')");
+  const out = said(await run('get_piece', { id: 'TE-01' }));
+  assert.match(out, /"how_its_worn"/); assert.match(out, /Pooled on the shoe/); assert.match(out, /"photo": "REF-0960"/);
+});
+
 test('importing many rows keeps catalogue IDs exactly: preview first, save on request, once, undoable', async () => {
   const csv = 'ID,Name,Brand,Size,Colour,Status,Materials\nTR-07,Made-up cargo trousers,Made-up Co,M,Olive,Owned,100% Cotton\nKN-04,Made-up knit,,L,Grey,Owned,\nTR-01,Made-up wide trousers,,,Charcoal,Owned,\nZZ-01,Not a kind,,,,,\n';
   const preview = said(await run('import_rows', { kind: 'catalogue', csv }));

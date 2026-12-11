@@ -13,6 +13,7 @@ import { openPicker, chosenRow } from './picker.js';
 import { openLightbox } from './lightbox.js';
 import { chooseFiles } from './drop.js';
 import { APPROVED_ROLES, lockedWhy } from '../core/attempts.js';
+import { ABOUT, notesOnPhoto, wearNoteWrites } from '../core/wear-notes.js';
 
 const garments = () => A.repo.data.garments.filter(g => !g.deleted).sort((a, b) => compareIds(a.catalogue_id, b.catalogue_id));
 const gById = id => A.repo.data.garments.find(g => g.id === id);
@@ -269,6 +270,7 @@ function drawPhoto() {
           return `<select class="mini-select" data-change="ph-link-view" data-id="${l.id}" aria-label="What this photo shows of ${esc(g.catalogue_id)}" data-testid="ph-link-view"><option value="">View: none</option>${Object.entries(VIEWS).map(([k, v]) => `<option value="${k}" ${l.view === k ? 'selected' : ''}>${esc(v)}</option>`).join('')}</select>`; }) : '<span class="tiny muted">No piece</span>'}
         <button type="button" class="btn" data-action="ph-choose" data-testid="ph-choose">${svg(ICON.search)}${shows.length ? 'Change pieces' : 'Choose the pieces in it'}</button>
         <span class="tiny muted">One photo, stored once, can show several pieces. × takes it off that piece only; the photo stays.</span></div>
+      ${OF_ME.includes(a.type) && a.type !== 'body' ? wearNotesBlock(a, shows.map(x => x.g)) : ''}
       ${a.ingestion_state === 'ready' && ['render', 'body', 'fit', 'outfit', 'model', 'product', 'flat_lay'].includes(a.type) ? approvedBlock(a) : ''}
       ${(() => { const used = usesWords(photoUses(a.id, A.repo.data)), locked = lockedWhy(a); return `<div class="stack tight" data-testid="ph-delete-box">
         <button type="button" class="btn danger" data-action="ph-delete" data-testid="ph-delete" ${locked ? 'disabled' : ''}>Delete ${esc(a.ref_id || 'this photo')} everywhere</button>
@@ -299,6 +301,43 @@ changes['ph-canvas'] = el => {
     if (back.length) send(redrawPhoto(A.repo.apply({ update: back })));
   });
 };
+/* ---------- How you wore it: notes on a photo of you ---------- */
+function wearNotesBlock(a, pieces) {
+  const notes = notesOnPhoto(a.id, A.repo.data), f = A.noting?.id === a.id ? A.noting : null;
+  return `<div class="stack tight" data-testid="wear-notes"><span class="flabel">How you wore it</span>
+    ${notes.map(o => `<div class="wear-note" data-testid="wear-note"><span class="pill">${esc(ABOUT[o.about] || 'Note')}</span><span class="small grow">${esc(o.text)}${(o.garment_refs || []).length ? ` <span class="tiny muted">${esc(o.garment_refs.join(', '))}</span>` : ''}</span>
+      <button type="button" class="icon-btn" data-action="wn-remove" data-id="${o.id}" aria-label="Remove this note">${svg('<path d="M6 6l12 12M18 6L6 18"/>')}</button></div>`).join('')}
+    ${f ? `<div class="panel pad stack tight" data-testid="wn-form">
+        <label class="f"><span>About</span><select id="wnAbout" data-change="wn-about">${Object.entries(ABOUT).map(([k, v]) => `<option value="${k}" ${f.about === k ? 'selected' : ''}>${esc(v)}</option>`).join('')}</select></label>
+        ${pieces.length ? `<div class="row wrap gap6" role="group" aria-label="Which pieces">${pieces.map(g => `<button type="button" class="chip${f.pieces.includes(g.catalogue_id) ? ' on' : ''}" aria-pressed="${f.pieces.includes(g.catalogue_id)}" data-action="wn-piece" data-id="${esc(g.catalogue_id)}">${esc(g.catalogue_id)}</button>`).join('')}</div>` : ''}
+        <label class="f"><span>What you noticed</span><textarea id="wnText" rows="2" maxlength="2000" data-input="wn-text" placeholder="The waist sat at my hips with the belt">${esc(f.text)}</textarea></label>
+        <span class="tiny muted">Kept as something you saw while wearing it, not a measurement.</span>
+        <div class="row gap8"><button type="button" class="btn primary small" data-action="wn-save" data-testid="wn-save">Add the note</button><button type="button" class="btn small" data-action="wn-cancel">Cancel</button></div></div>`
+      : `<button type="button" class="btn" data-action="wn-open" data-testid="wn-open">Add a note on how it wore</button>`}
+  </div>`;
+}
+actions['wn-open'] = () => { const a = current(); const pieces = A.repo.data.garment_assets.filter(l => l.asset_id === a.id && !l.deleted).map(l => A.repo.data.garments.find(g => g.id === l.garment_id)).filter(Boolean); A.noting = { id: a.id, about: 'waist', text: '', pieces: pieces.length === 1 ? [pieces[0].catalogue_id] : [] }; drawPhoto(); document.getElementById('wnText')?.focus(); };
+actions['wn-cancel'] = () => { A.noting = null; drawPhoto(); };
+changes['wn-about'] = el => { if (A.noting) A.noting.about = el.value; };
+inputs['wn-text'] = el => { if (A.noting) A.noting.text = el.value; };
+actions['wn-piece'] = el => { const f = A.noting; if (!f) return; f.pieces = f.pieces.includes(el.dataset.id) ? f.pieces.filter(x => x !== el.dataset.id) : [...f.pieces, el.dataset.id]; f.text = document.getElementById('wnText')?.value ?? f.text; drawPhoto(); };
+actions['wn-save'] = () => {
+  const a = current(), f = A.noting;
+  if (!f) return;
+  f.text = document.getElementById('wnText')?.value ?? f.text;
+  const w = wearNoteWrites({ id: uuid(), assetId: a.id, about: f.about, text: f.text, pieces: f.pieces });
+  if (w.error) { failed(w.error); return; }
+  A.noting = null;
+  send(redrawPhoto(A.repo.apply(w)));
+  toast('Note added');
+};
+actions['wn-remove'] = el => {
+  const o = A.repo.data.observations.find(x => x.id === el.dataset.id);
+  if (!o) return;
+  send(redrawPhoto(A.repo.apply({ update: [{ table: 'observations', id: o.id, revision: o.revision, fields: { deleted: true } }] })));
+  toast('Note removed', () => { const x = A.repo.data.observations.find(y => y.id === o.id); if (x) send(redrawPhoto(A.repo.apply({ update: [{ table: 'observations', id: x.id, revision: x.revision, fields: { deleted: false } }] }))); });
+};
+
 /* ---------- Approved references: accepted, locked until unapproved ---------- */
 function approvedBlock(a) {
   if (a.approved_label) return `<div class="notice stack tight" data-testid="ph-approved"><span class="small"><b>Approved reference</b> · ${esc(a.approved_label)} · ${esc(APPROVED_ROLES[a.approved_role] || 'Primary')}</span>

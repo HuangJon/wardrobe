@@ -416,3 +416,10 @@ button.lp-pic { border:0; padding:0; cursor:pointer }
 /* Study attempts */
 .attempt-render { display:flex; flex-direction:column; gap:4px; align-items:flex-start }
 .attempt-render.rejected .thumb { opacity:.45 }
+
+/* Notes on how it wore */
+.wear-note { display:flex; gap:8px; align-items:flex-start; padding:8px 0; border-top:1px solid var(--line) }
+.wear-note:first-of-type { border-top:0 }
+.wear-note .pill { flex:none }
+.thumb.mini { width:52px; flex:none }
+.thumb.mini img { width:52px; height:65px; border-radius:8px }

@@ -17,7 +17,7 @@ export const TABLES = {
   study_references: ['id', 'study_id', 'asset_id', 'viewing_sha256', 'sent_as', 'sheet_name', 'deleted'],
   handoffs: ['id', 'handoff_code', 'study_id', 'author', 'schema_version', 'raw', 'content_sha256', 'canvas_ref', 'deleted'],
   study_variants: ['id', 'study_id', 'client_id', 'label', 'outfit_id', 'user_rank', 'user_comment', 'limitations', 'shortlisted', 'deleted'],
-  observations: ['id', 'handoff_id', 'study_id', 'author', 'attributed_to', 'text', 'evidence_type', 'garment_refs', 'review_state', 'deleted'],
+  observations: ['id', 'handoff_id', 'study_id', 'author', 'attributed_to', 'text', 'evidence_type', 'garment_refs', 'review_state', 'asset_id', 'about', 'deleted'],
   suggestions: ['id', 'handoff_id', 'study_id', 'target', 'operation', 'value', 'evidence', 'idempotency_key', 'state', 'deleted'],
   evaluations: ['id', 'outfit_id', 'variant_id', 'aesthetic', 'render_fidelity', 'physical_fit', 'note', 'rated_on', 'deleted'],
   activity: ['id', 'actor', 'tool', 'summary', 'undo', 'undone', 'deleted'],

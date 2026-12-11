@@ -485,6 +485,15 @@ await eventually(async () => /View set to Back/.test(await page.locator('#toast'
 await eventually(async () => await dialog.locator('[data-testid=ph-link-view]').first().inputValue() === 'back', 'The new view sticks');
 await dialog.locator('[data-testid=ph-link-view]').first().evaluate(el => el.scrollIntoView({ block: 'center' }));
 await shot('photo-view');
+// A note on how it wore: about something, for the piece in it; it shows on the piece too.
+await dialog.locator('[data-testid=wn-open]').click();
+await dialog.locator('#wnAbout').selectOption('length');
+await dialog.locator('#wnText').fill('Ends just below the hoodie');
+await dialog.locator('[data-testid=wn-save]').click();
+await eventually(async () => (await dialog.locator('[data-testid=wear-note]').count()) === 1, 'The note is added to the photo');
+if (!/Length[\s\S]*Ends just below the hoodie[\s\S]*JK-01/.test(await dialog.locator('[data-testid=wear-notes]').innerText())) await fail('The note says what it’s about and which piece');
+await eventually(async () => /Ends just below the hoodie/.test(await page.locator('main [data-testid=worn-notes]').innerText().catch(() => '')), 'The piece lists the note under How it’s worn');
+await shot('wear-note');
 // Approving locks it: can't be deleted or re-kinded until unapproved.
 await dialog.locator('[data-testid=ph-approve-open]').click();
 await dialog.locator('#phApLabel').fill('JK-01 worn V1');
