@@ -12,6 +12,7 @@ import { unit, setUnit } from './prefs.js';
 import { openMeasureForm } from './measure-form.js';
 import { openAlterationForm } from './alteration-form.js';
 import { openGarmentForm } from './garment-form.js';
+import { ARRANGE } from './arrange.js';
 import { pickPhotos, PRODUCT, fetchable, openLinkAdd, loadPreviews, onPreview, tilePic, openFetchReview, openPhoto } from './photos.js';
 import { photoImg, showPhotos } from './images.js';
 import { mainPhoto, PHOTO_TYPES, VIEWS, photoGroups, PHOTO_GROUPS } from '../core/photos.js';
@@ -55,6 +56,7 @@ function photos(g) {
     ${viewSlots(g, items)}
     ${toAddRow(g)}
     <div class="row wrap gap8" data-testid="add-photos">${pickPhotos({ garmentId: g.id, label: ready.length ? 'Add more photos' : 'Add photos' })}
+      ${ready.length > 1 ? `<button type="button" class="btn" data-action="arrange-photos" data-kind="piece" data-id="${g.id}" data-testid="arrange-photos">${svg(ARRANGE)}Arrange photos</button>` : ''}
       <button type="button" class="btn" data-action="link-add" data-id="${g.id}" data-testid="link-add-open">${svg(ICON.upload)}Add photo links</button></div>`;
 }
 

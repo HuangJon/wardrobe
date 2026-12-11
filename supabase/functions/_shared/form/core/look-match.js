@@ -70,6 +70,9 @@ export function lookPhotos(o, data) {
   for (const e of worn) add(ready.get(e.asset_id), 'worn', { worn_on: e.worn_on });
   for (const a of linked.filter(x => x.type !== 'render')) add(a, 'look');
   for (const a of linked.filter(x => x.type === 'render')) add(a, 'render');
+  // Your order, if you've arranged them (its first is the cover); photos not in it keep their place after.
+  const order = o.photo_order || [];
+  if (order.length) { const at = id => { const i = order.indexOf(id); return i < 0 ? Infinity : i; }; out.sort((x, y) => at(x.a.id) - at(y.a.id)); }
   return out;
 }
 

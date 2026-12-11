@@ -60,7 +60,7 @@ const APP_FILES = [
   './js/ui/item.js',
   './js/ui/looks.js',
   './js/ui/measure-form.js',
-  './js/ui/photos.js', './js/ui/drop.js',
+  './js/ui/photos.js', './js/ui/drop.js', './js/ui/arrange.js',
   './js/ui/picker.js',
   './js/ui/prefs.js',
   './js/ui/restore.js',

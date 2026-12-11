@@ -76,7 +76,9 @@ export function mainPhoto(garmentId, links, assets) {
   const ready = new Map(assets.filter(a => a.ingestion_state === 'ready' && !a.deleted).map(a => [a.id, a]));
   const mine = links.filter(l => l.garment_id === garmentId && !l.deleted && ready.has(l.asset_id));
   const order = ['front', 'fit', 'three_quarter', 'side', 'back', 'detail', 'label', null];
-  mine.sort((x, y) => order.indexOf(x.view ?? null) - order.indexOf(y.view ?? null) || String(ready.get(x.asset_id).created_at).localeCompare(String(ready.get(y.asset_id).created_at)));
+  // Photos you put in order come first, in your order; the rest by view, then oldest first.
+  const pos = l => (Number.isInteger(l.position) ? l.position : Infinity);
+  mine.sort((x, y) => pos(x) - pos(y) || order.indexOf(x.view ?? null) - order.indexOf(y.view ?? null) || String(ready.get(x.asset_id).created_at).localeCompare(String(ready.get(y.asset_id).created_at)));
   return mine.length ? ready.get(mine[0].asset_id) : null;
 }
 
@@ -113,7 +115,8 @@ export function photoGroups(garmentId, data) {
   const seen = new Set();
   let waiting = 0;
   const add = (key, a) => { if (!seen.has(a.id)) { seen.add(a.id); out[key].push(a); } };
-  for (const l of data.garment_assets || []) {
+  const pos = l => (Number.isInteger(l.position) ? l.position : Infinity);
+  for (const l of [...(data.garment_assets || [])].sort((x, y) => pos(x) - pos(y))) {
     if (l.garment_id !== garmentId || l.deleted) continue;
     const a = byId.get(l.asset_id);
     if (!a) continue;
@@ -205,4 +208,23 @@ export function usesWords(u) {
   const n = (k, one, many) => (k ? `${k} ${k === 1 ? one : many}` : '');
   return [n(u.pieces.length, 'piece', 'pieces'), u.looks.length ? `${u.looks.map(o => o.look_id).join(', ')}` : '', n(u.days.length, 'worn day', 'worn days'),
     n(u.studies, 'study', 'studies'), u.canvas ? 'the body used for renders' : ''].filter(Boolean).join(', ');
+}
+
+/** A piece's photos in the order they show: yours first if you've arranged them, then the usual order. */
+export function piecePhotoOrder(garmentId, data) {
+  const ready = new Map((data.assets || []).filter(a => a.ingestion_state === 'ready' && !a.deleted).map(a => [a.id, a]));
+  const order = ['front', 'fit', 'three_quarter', 'side', 'back', 'detail', 'label', null];
+  const pos = l => (Number.isInteger(l.position) ? l.position : Infinity);
+  return (data.garment_assets || []).filter(l => l.garment_id === garmentId && !l.deleted && ready.has(l.asset_id))
+    .sort((x, y) => pos(x) - pos(y) || order.indexOf(x.view ?? null) - order.indexOf(y.view ?? null) || String(ready.get(x.asset_id).created_at).localeCompare(String(ready.get(y.asset_id).created_at)))
+    .map(l => ({ l, a: ready.get(l.asset_id) }));
+}
+/** Writes that put a piece's photos in this order (asset ids, first = main photo and thumbnail). */
+export function arrangeWrites(garmentId, assetIds, data) {
+  const update = [];
+  assetIds.forEach((assetId, i) => {
+    const l = (data.garment_assets || []).find(x => x.garment_id === garmentId && x.asset_id === assetId && !x.deleted);
+    if (l && l.position !== i) update.push({ table: 'garment_assets', id: l.id, revision: l.revision, fields: { position: i } });
+  });
+  return { update };
 }

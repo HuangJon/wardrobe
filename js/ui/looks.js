@@ -14,6 +14,7 @@ import { unit } from './prefs.js';
 import { photoImg, showPhotos } from './images.js';
 import { matchLooks, lookPhotos, looksWith, isExtra, coreOf, tagsOn, tagPoint, swapCandidates, swapPlan } from '../core/look-match.js';
 import { openLightbox } from './lightbox.js';
+import { ARRANGE } from './arrange.js';
 import { pickPhotos, openPhoto } from './photos.js';
 import { chosenRow } from './picker.js';
 import { readings, DIMENSIONS } from '../core/measure.js';
@@ -142,6 +143,7 @@ function photoStage(o) {
       : `<div class="row wrap gap8 look-photo-actions">
       <button type="button" class="btn small" data-action="look-tag-start" data-id="${o.id}" data-asset="${p.a.id}" data-testid="look-tag-start">${svg('<path d="M4 4h7l9 9-7 7-9-9z"/><circle cx="8.5" cy="8.5" r="1.5"/>')}${tags.length ? 'Tag more pieces' : 'Tag pieces'}</button>
       ${o.cover_asset_id === p.a.id ? '' : `<button type="button" class="btn small" data-action="look-cover" data-id="${o.id}" data-asset="${p.a.id}" data-testid="look-cover">Use as cover</button>`}
+      ${list.length > 1 ? `<button type="button" class="btn small" data-action="arrange-photos" data-kind="look" data-id="${o.id}" data-testid="arrange-photos">${svg(ARRANGE)}Arrange photos</button>` : ''}
       ${pickPhotos({ type: 'outfit', label: 'Add a photo', cls: 'btn small', testid: 'look-add-photo' }).replace('data-action="pick-photos"', `data-action="pick-photos" data-look="${o.id}"`)}</div>`}`;
 }
 
@@ -215,9 +217,12 @@ actions['look-view'] = el => {
 };
 actions['look-cover'] = el => {
   const o = live().find(x => x.id === el.dataset.id), before = o.cover_asset_id || null;
-  send(A.repo.apply({ update: [{ table: 'outfits', id: o.id, revision: o.revision, fields: { cover_asset_id: el.dataset.asset } }] }));
+  const order = o.photo_order || [], beforeOrder = [...order];
+  // The cover is always the first photo, so an arranged order moves it to the front too.
+  const fields = { cover_asset_id: el.dataset.asset, ...(order.length ? { photo_order: [el.dataset.asset, ...order.filter(id => id !== el.dataset.asset)] } : {}) };
+  send(A.repo.apply({ update: [{ table: 'outfits', id: o.id, revision: o.revision, fields }] }));
   shownPhoto.set(o.id, 0);
-  toast('This photo is the cover now', () => { const now = live().find(x => x.id === o.id); send(A.repo.apply({ update: [{ table: 'outfits', id: now.id, revision: now.revision, fields: { cover_asset_id: before } }] })); });
+  toast('This photo is the cover now', () => { const now = live().find(x => x.id === o.id); send(A.repo.apply({ update: [{ table: 'outfits', id: now.id, revision: now.revision, fields: { cover_asset_id: before, photo_order: beforeOrder } }] })); });
 };
 
 /* ---------- Tags: tap where a piece is, choose it ---------- */

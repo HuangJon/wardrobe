@@ -78,3 +78,11 @@ test('a swap changes only the unlocked pieces and keeps the rest exactly, stylin
   assert.deepEqual(plan.changes.map(c => [c.from.id, c.to.id]), [['p1', 'p2']]);
   assert.deepEqual(swapPlan(pieces, {}, data).changes, [], 'nothing swapped, nothing changes');
 });
+
+test('a look’s photos follow your order when you have arranged them', () => {
+  const assets = ['p1', 'p2', 'p3'].map(id => ({ id, ingestion_state: 'ready', type: 'outfit' }));
+  const o = { id: 'o', cover_asset_id: 'p1', photo_order: ['p3', 'p1'] };
+  const d2 = { assets, asset_links: assets.map(a => ({ asset_id: a.id, outfit_id: 'o' })), wear_events: [], study_variants: [] };
+  assert.deepEqual(lookPhotos(o, d2).map(x => x.a.id), ['p3', 'p1', 'p2']);
+  assert.deepEqual(lookPhotos({ ...o, photo_order: [] }, d2).map(x => x.a.id), ['p1', 'p2', 'p3'], 'cover first otherwise');
+});

@@ -1511,8 +1511,36 @@ const dropOn = (selector, files) => page.evaluate(({ selector, files }) => {
   await dropOn('main', [{ name: 'pieces.csv', mime: 'text/csv', b64: Buffer.from(table).toString('base64') }]);
   await dialog.locator('[data-testid=bi-check]').waitFor({ timeout: 15000 });
   await shot('drop-bring-in');
+  page.once('dialog', d => d.accept()); // read but not brought in: it asks first
   await page.keyboard.press('Escape');
-  await dialog.waitFor({ state: 'detached' }).catch(() => {});
+  await dialog.waitFor({ state: 'detached' });
+}
+/* ---------- Arrange photos: choose the main photo and the order ---------- */
+{
+  await page.goto(`${url}#g-TR-02`);
+  await page.locator('[data-testid=arrange-photos]').click();
+  await dialog.locator('[data-testid=arrange-list]').waitFor();
+  const refs = async () => (await dialog.locator('[data-testid=arrange-row] b').allInnerTexts()).filter(t => /^REF-/.test(t));
+  const before = await refs();
+  if (before.length < 2) await fail('A piece with several photos lists them to arrange');
+  if (!(await dialog.locator('[data-testid=arrange-save]').isDisabled())) await fail('Nothing to save until something moves');
+  await dialog.locator('[data-testid=arrange-row]').nth(1).locator('[data-action=arrange-first]').click();
+  if ((await refs())[0] !== before[1]) await fail('Make main photo moves it to the top');
+  await dialog.locator('[data-action=arrange-move][data-i="0"][data-d="1"]').click();
+  await dialog.locator('[data-action=arrange-move][data-i="1"][data-d="-1"]').click();
+  await shot('arrange-photos');
+  page.once('dialog', d => d.dismiss());
+  await page.keyboard.press('Escape');
+  if (!(await dialog.isVisible())) await fail('An unsaved order asks before it’s thrown away');
+  await dialog.locator('[data-testid=arrange-save]').click();
+  await eventually(async () => new RegExp(`${before[1]} is the main photo now`).test(await page.locator('#toast').innerText()), 'Saving says which is the main photo');
+  await page.locator('[data-testid=arrange-photos]').click();
+  await dialog.locator('[data-testid=arrange-list]').waitFor();
+  if ((await refs())[0] !== before[1]) await fail('The new main photo stays first');
+  await page.keyboard.press('Escape');
+  await dialog.waitFor({ state: 'detached' });
+  await page.goto(`${url}#closet`);
+  await page.locator('main h1').first().waitFor();
 }
 /* ---------- Desktop layouts, both themes ---------- */
 const desktop = await browser.newPage({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });

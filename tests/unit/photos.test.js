@@ -159,3 +159,17 @@ test('outfit photos are called photos of you, not shop photos', async () => {
   assert.equal(kindWords('product'), 'Shop product photo');
   assert.ok(OF_ME.includes('outfit'));
 });
+
+test('arranged photos come first in your order, and the first is the main photo', async () => {
+  const { mainPhoto, piecePhotoOrder, arrangeWrites } = await import('../../js/core/photos.js');
+  const assets = ['a1', 'a2', 'a3'].map((id, i) => ({ id, ingestion_state: 'ready', created_at: `2026-01-0${i + 1}` }));
+  const links = [{ id: 'l1', garment_id: 'g', asset_id: 'a1', view: 'front' }, { id: 'l2', garment_id: 'g', asset_id: 'a2', view: 'back' }, { id: 'l3', garment_id: 'g', asset_id: 'a3', view: 'detail' }];
+  assert.equal(mainPhoto('g', links, assets).id, 'a1', 'front first when nothing is arranged');
+  const data = { assets, garment_assets: links };
+  const w = arrangeWrites('g', ['a3', 'a1', 'a2'], data);
+  assert.deepEqual(w.update.map(u => [u.id, u.fields.position]), [['l3', 0], ['l1', 1], ['l2', 2]]);
+  const arranged = links.map(l => ({ ...l, position: w.update.find(u => u.id === l.id).fields.position }));
+  assert.equal(mainPhoto('g', arranged, assets).id, 'a3');
+  assert.deepEqual(piecePhotoOrder('g', { assets, garment_assets: arranged }).map(x => x.a.id), ['a3', 'a1', 'a2']);
+  assert.equal(arrangeWrites('g', ['a3', 'a1', 'a2'], { assets, garment_assets: arranged }).update.length, 0, 'nothing to save when unchanged');
+});

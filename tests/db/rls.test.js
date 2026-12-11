@@ -372,6 +372,15 @@ test('a look’s cover and variation, and tags on a photo: kept when right, refu
   await as(OWNER, async () => { await refused(apply({ update: [{ table: 'garment_assets', id: ga, revision: await rev('garment_assets', ga), fields: { tag_x: 1001 } }] }), /tag_x/); });
   await as(OWNER, async () => { await refused(apply({ update: [{ table: 'garment_assets', id: ga, revision: await rev('garment_assets', ga), fields: { tag_y: null } }] }), /tag_both/); });
   await as(STRANGER, async () => { await refused(apply({ update: [{ table: 'garment_assets', id: ga, revision: 1, fields: { tag_x: 1, tag_y: 1 } }] })); });
+  // Photo order: a position on a piece's photo and an order for a look's photos.
+  await as(OWNER, async () => {
+    await apply({ update: [{ table: 'garment_assets', id: ga, revision: await rev('garment_assets', ga), fields: { position: 0 } }, { table: 'outfits', id: o2, revision: await rev('outfits', o2), fields: { photo_order: [a] } }] });
+    assert.equal((await db.query('select position from public.garment_assets where id = $1', [ga])).rows[0].position, 0);
+    assert.deepEqual((await db.query('select photo_order from public.outfits where id = $1', [o2])).rows[0].photo_order, [a]);
+  });
+  await as(OWNER, async () => { await refused(apply({ update: [{ table: 'garment_assets', id: ga, revision: await rev('garment_assets', ga), fields: { position: 1000 } }] }), /position/); });
+  await as(OWNER, async () => { await refused(apply({ update: [{ table: 'outfits', id: o2, revision: await rev('outfits', o2), fields: { photo_order: Array.from({ length: 201 }, () => a) } }] }), /photo_order/); });
+  await as(STRANGER, async () => { await refused(apply({ update: [{ table: 'garment_assets', id: ga, revision: 1, fields: { position: 1 } }] })); });
 });
 
 test('official product name: kept up to 300 characters, longer refused', async () => {
