@@ -14,6 +14,8 @@ export const PHOTO_TYPES = {
   fit: 'On me', flat_lay: 'My product shot', product: 'Shop product photo', retailer: 'Resale or other-shop photo', model: 'On a model',
   outfit: 'Outfit', body: 'Body reference', inspiration: 'Inspiration', render: 'Render',
 };
+/** A photo's kind in words, saying plainly when it is a photo of you. */
+export const kindWords = t => (t === 'fit' ? 'On me' : t === 'outfit' ? 'Outfit, on me' : PHOTO_TYPES[t] || 'Shop product photo');
 export const VIEWS = { front: 'Front', back: 'Back', side: 'Side', three_quarter: 'Three-quarter', detail: 'Detail', label: 'Label', fit: 'On me' };
 
 /** The size to draw at: the whole frame, longest edge at most `edge`, never enlarged. */

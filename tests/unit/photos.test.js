@@ -150,3 +150,12 @@ test('a photo knows everything that uses it, so deleting it can say so', async (
   assert.equal(usesWords(u), '2 pieces, LOOK-001, LOOK-002, 1 worn day, 1 study');
   assert.equal(usesWords(photoUses('a2', data)), '');
 });
+
+test('outfit photos are called photos of you, not shop photos', async () => {
+  const { kindWords, OF_ME } = await import('../../js/core/photos.js');
+  assert.equal(kindWords('outfit'), 'Outfit, on me');
+  assert.equal(kindWords('fit'), 'On me');
+  assert.equal(kindWords('model'), 'On a model');
+  assert.equal(kindWords('product'), 'Shop product photo');
+  assert.ok(OF_ME.includes('outfit'));
+});

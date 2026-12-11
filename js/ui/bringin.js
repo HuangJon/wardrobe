@@ -10,7 +10,7 @@ import { readZip } from '../core/restore.js';
 import { findingsFrom } from '../core/audit.js';
 import { parseCsv } from '../core/csv.js';
 import { PREFIXES, GROUPS, uuid } from '../core/ids.js';
-import { sameFile } from '../core/photos.js';
+import { sameFile, kindWords } from '../core/photos.js';
 import { preparePhoto } from './images.js';
 import { storeNewPhoto, openFetchReview } from './photos.js';
 import { openImportReply } from './studio.js';
@@ -126,7 +126,7 @@ function draw() {
       ${s.study.length ? `<div class="notice note-row"><span>This has a study reply in it.</span><button type="button" class="btn small" data-action="bi-study">Open it in the Studio</button></div>` : ''}
       ${f.rows.length ? `<section class="stack tight"><h3 class="flabel">Pieces · ${f.rows.length}</h3>${f.rows.map(row => pieceCard(row, p.idMap)).join('')}</section>` : ''}
       ${sum.filled.length ? `<details class="bi-more"><summary class="small">Facts filled in on ${plural(sum.filled.length, 'piece')}</summary><ul class="tiny">${sum.filled.map(x => `<li><b>${esc(x.id)}</b> ${esc(x.fields.map(k => k.replace(/_cents$/, '').replace(/_/g, ' ')).join(', '))}</li>`).join('')}</ul></details>` : ''}
-      ${files.length ? `<section class="stack tight"><h3 class="flabel">Photos · ${files.length}</h3><div class="bi-files">${files.map((x, i) => `<div class="bi-file" data-testid="bi-file"><img alt="" data-bi-thumb="${i}"><span class="tiny">${x.unplaced ? '<span class="nudge">No piece: name it with an ID, or add it from the piece</span>' : esc(x.garmentIds.map(nameOf).join(' + '))}<br><span class="muted">${esc(x.type === 'fit' ? 'On me' : x.type === 'model' ? 'On a model' : 'Shop photo')}</span></span></div>`).join('')}</div></section>` : ''}
+      ${files.length ? `<section class="stack tight"><h3 class="flabel">Photos · ${files.length}</h3><div class="bi-files">${files.map((x, i) => `<div class="bi-file" data-testid="bi-file"><img alt="" data-bi-thumb="${i}"><span class="tiny">${x.unplaced ? '<span class="nudge">No piece: name it with an ID, or add it from the piece</span>' : esc(x.garmentIds.map(nameOf).join(' + '))}<br><span class="muted">${esc(kindWords(x.type))}</span></span></div>`).join('')}</div></section>` : ''}
       ${findings.length ? `<details class="bi-more" open data-testid="bi-findings"><summary class="small">Findings to read · ${findings.length}</summary>${findings.map(x => `<div class="finding"><span class="small"><b>${esc(x.id || 'General')}</b> ${esc(x.problem)}</span>${x.fix ? `<span class="tiny muted">Fix: ${esc(x.fix)}</span>` : ''}</div>`).join('')}<p class="tiny muted">Findings don’t change anything on their own.</p></details>` : ''}
       ${s.notes.length ? `<details class="bi-more"><summary class="small">Notes to read · ${s.notes.length}</summary>${s.notes.map(n => `<p class="tiny"><b>${esc(n.name)}</b></p><pre class="bi-note">${esc(n.text.slice(0, 6000))}</pre>`).join('')}</details>` : ''}
       ${sum.kept.length || sum.skipped.length || s.ignored.length ? `<details class="bi-more"><summary class="small">Left as it is · ${sum.kept.length + sum.skipped.length + s.ignored.length}</summary><ul class="tiny">${[...sum.kept, ...sum.skipped, ...s.ignored.map(n => `${n}: not something the app reads`)].map(x => `<li>${esc(x)}</li>`).join('')}</ul></details>` : ''}
