@@ -13,12 +13,13 @@ import { openMeasureForm } from './measure-form.js';
 import { openAlterationForm } from './alteration-form.js';
 import { openGarmentForm } from './garment-form.js';
 import { ARRANGE } from './arrange.js';
+import { sortables } from './sortable.js';
 import { openPicker } from './picker.js';
 import { referencesFor, againstReferences, referenceWrites, groupKeyOf } from '../core/fit-reference.js';
 import { ABOUT, notesOnPiece } from '../core/wear-notes.js';
 import { pickPhotos, PRODUCT, fetchable, openLinkAdd, loadPreviews, onPreview, tilePic, openFetchReview, openPhoto, makeMainPhoto, isMainPhoto } from './photos.js';
 import { photoImg, showPhotos } from './images.js';
-import { mainPhoto, PHOTO_TYPES, VIEWS, photoGroups, PHOTO_GROUPS } from '../core/photos.js';
+import { mainPhoto, PHOTO_TYPES, VIEWS, photoGroups, PHOTO_GROUPS, piecePhotoOrder, arrangeWrites } from '../core/photos.js';
 import { evidenceFor, AIMS } from '../core/evidence.js';
 import { pictureHtml } from './looks.js';
 import { NOT_NEEDED } from '../core/intake.js';
@@ -46,22 +47,52 @@ function photos(g) {
     .map(l => A.repo.data.garments.find(x => x.id === l.garment_id)?.catalogue_id).filter(Boolean);
   return `${main ? hero(g)
       : `<div class="pic-hero tone-${esc(groupOf(g.category))}">${svg(SHAPE[groupOf(g.category)])}<span class="tiny">No photo yet</span></div>`}
-    ${(() => {
-      const kinds = photoGroups(g.id, A.repo.data);
-      const linkOf = a => items.find(x => x.a.id === a.id)?.l || {};
-      return Object.entries(PHOTO_GROUPS).map(([key, def]) => [def.label, kinds[key].map(a => ({ a, l: linkOf(a) })), key]);
-    })().filter(([, list]) => list.length).map(([title, list, key]) => `<div class="stack tight" data-testid="photos-${key}"><span class="flabel">${title} <span class="tiny muted">${list.length}</span></span>
-      <div class="thumbs" role="list" aria-label="${title}">${list.map(({ l, a }) => `<button type="button" class="thumb" role="listitem" data-action="${a.ingestion_state === 'ready' && a.object_key ? 'thumb-view' : 'open-photo'}" data-g="${g.id}" data-id="${a.id}">
-        ${photoImg(a.thumb_key, `${a.ref_id}: ${PHOTO_TYPES[a.type] || a.type}`)}<span class="thumb-cap">${esc(a.ref_id)}${a.type === 'model' && (a.model_height_mm || a.size_shown) ? ` · ${[a.model_height_mm ? `${a.model_height_mm / 10} cm` : '', a.size_shown ? `size ${esc(a.size_shown)}` : ''].filter(Boolean).join(', ')}` : l.view ? ` · ${esc(VIEWS[l.view] || l.view)}` : ''}${others(a).length ? ` · +${others(a).length}` : ''}</span></button>`).join('')}</div></div>`).join('')}
+    ${photoGrid(g, others)}
     ${busy.length ? `<div class="stack tight refs">${busy.map(({ a }) => waitingRow(a, others)).join('')}</div>` : ''}
     ${reviewStrip(g, fetchNow)}
     ${linked.length > fetchNow.length ? `<p class="small muted" data-testid="links-by-hand">${linked.length - fetchNow.length} more link${linked.length - fetchNow.length === 1 ? '' : 's'} to save by hand: see Photo links below.</p>` : ''}
     ${viewSlots(g, items)}
     ${toAddRow(g)}
     <div class="row wrap gap8" data-testid="add-photos">${pickPhotos({ garmentId: g.id, label: ready.length ? 'Add more photos' : 'Add photos' })}
-      ${ready.length > 1 ? `<button type="button" class="btn" data-action="arrange-photos" data-kind="piece" data-id="${g.id}" data-testid="arrange-photos">${svg(ARRANGE)}Arrange photos</button>` : ''}
       <button type="button" class="btn" data-action="link-add" data-id="${g.id}" data-testid="link-add-open">${svg(ICON.upload)}Add photo links</button></div>`;
 }
+
+/* ---------- The piece's photos, in your order: drag to reorder; the first is the main photo ---------- */
+const groupKeyOfType = t => Object.entries(PHOTO_GROUPS).find(([, def]) => def.types.includes(t))?.[0] || 'other';
+const GROUP_SHORT = { on_me: 'On me', outfit: 'Outfit', shop: 'Shop', model: 'Model', my_product: 'My shot', other: 'Other' };
+function photoGrid(g, others) {
+  const list = piecePhotoOrder(g.id, A.repo.data);
+  if (!list.length) return '';
+  const counts = {};
+  for (const { a } of list) counts[groupKeyOfType(a.type)] = (counts[groupKeyOfType(a.type)] || 0) + 1;
+  const show = counts[A.photoKind[g.id]] ? A.photoKind[g.id] : 'all';
+  const shown = show === 'all' ? list : list.filter(({ a }) => groupKeyOfType(a.type) === show);
+  const chip = (key, label, n) => `<button type="button" class="chip${show === key ? ' on' : ''}" aria-pressed="${show === key}" data-action="photo-kind" data-g="${g.id}" data-k="${key}">${esc(label)} <span class="tiny muted">${n}</span></button>`;
+  return `<div class="stack tight" data-testid="photos">
+    <div class="row between wrap gap8"><span class="flabel">Photos <span class="tiny muted">${list.length}</span></span>
+      ${Object.keys(counts).length > 1 ? `<div class="row wrap gap6" role="group" aria-label="Show">${chip('all', 'All', list.length)}${Object.entries(counts).map(([k, n]) => chip(k, GROUP_SHORT[k], n)).join('')}</div>` : ''}</div>
+    <div class="photo-grid" role="list" aria-label="Photos of ${esc(g.catalogue_id)}" data-sortable="piece-photos" data-g="${g.id}" ${show === 'all' && list.length > 1 ? '' : 'data-sort-off'}>
+      ${shown.map(({ l, a }) => `<button type="button" class="thumb" role="listitem" data-sort-id="${a.id}" data-group="${groupKeyOfType(a.type)}" data-action="${a.object_key ? 'thumb-view' : 'open-photo'}" data-g="${g.id}" data-id="${a.id}">
+        <span class="thumb-pic">${photoImg(a.thumb_key, `${a.ref_id}: ${PHOTO_TYPES[a.type] || a.type}`)}${a.id === list[0].a.id ? '<span class="main-badge" data-testid="main-badge">Main</span>' : ''}</span>
+        <span class="thumb-cap">${esc(GROUP_SHORT[groupKeyOfType(a.type)])}${a.type === 'model' && (a.model_height_mm || a.size_shown) ? ` · ${[a.model_height_mm ? `${a.model_height_mm / 10} cm` : '', a.size_shown ? `size ${esc(a.size_shown)}` : ''].filter(Boolean).join(', ')}` : l.view ? ` · ${esc(VIEWS[l.view] || l.view)}` : ''}${others(a).length ? ` · +${others(a).length}` : ''}</span>
+        <span class="thumb-cap ref">${esc(a.ref_id)}</span></button>`).join('')}
+    </div>
+    ${list.length > 1 ? `<div class="row between wrap gap8"><span class="tiny muted">${show === 'all' ? 'Drag to reorder (on a phone, press and hold first). The first is the main photo and thumbnail.' : 'Showing one kind. Choose All to reorder.'}</span>
+      <button type="button" class="btn small" data-action="arrange-photos" data-kind="piece" data-id="${g.id}" data-testid="arrange-photos">${svg(ARRANGE)}Arrange</button></div>` : ''}
+  </div>`;
+}
+actions['photo-kind'] = el => { A.photoKind[el.dataset.g] = el.dataset.k; render(); };
+sortables['piece-photos'] = (box, ids) => {
+  const g = A.repo.data.garments.find(x => x.id === box.dataset.g);
+  if (!g) return;
+  const before = new Map(A.repo.data.garment_assets.filter(l => l.garment_id === g.id && !l.deleted).map(l => [l.id, l.position ?? null]));
+  send(A.repo.apply(arrangeWrites(g.id, ids, A.repo.data)).then(render));
+  const first = A.repo.data.assets.find(a => a.id === ids[0]);
+  toast(`Order saved · ${first?.ref_id || 'the first'} is the main photo`, () => {
+    const update = A.repo.data.garment_assets.filter(l => before.has(l.id) && (l.position ?? null) !== before.get(l.id)).map(l => ({ table: 'garment_assets', id: l.id, revision: l.revision, fields: { position: before.get(l.id) } }));
+    if (update.length) send(A.repo.apply({ update }).then(render));
+  });
+};
 
 /** "I have a photo of me in it to add": a reminder I set, cleared by itself once that photo is in. */
 function toAddRow(g) {
@@ -495,10 +526,9 @@ onPreview(id => {
 
 /* ---------- The big photo: swipe or use the arrows to go through the saved ones ---------- */
 /** Saved photos of the piece in viewing order: the main one, then on me, shop, model and the rest. */
+/** The big photo and the full-screen viewer follow the same order as the photo grid. */
 function heroList(g) {
-  const kinds = photoGroups(g.id, A.repo.data), main = mainPhoto(g.id, A.repo.data.garment_assets, A.repo.data.assets);
-  const all = [main, ...Object.keys(PHOTO_GROUPS).flatMap(k => kinds[k])].filter(a => a && a.ingestion_state === 'ready' && a.object_key);
-  return [...new Map(all.map(a => [a.id, a])).values()];
+  return piecePhotoOrder(g.id, A.repo.data).map(x => x.a).filter(a => a.object_key);
 }
 const heroAt = {};
 function hero(g) {

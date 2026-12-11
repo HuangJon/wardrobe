@@ -8,6 +8,7 @@ import { esc, svg, openSheet, openChild, sheetHead, closeSheet, toast, send, reg
 import { photoImg, showPhotos } from './images.js';
 import { PHOTO_TYPES, piecePhotoOrder, arrangeWrites } from '../core/photos.js';
 import { lookPhotos } from '../core/look-match.js';
+import { sortables } from './sortable.js';
 
 export const ARRANGE = '<path d="M4 6h10M4 12h10M4 18h10"/><path d="M18 4v16M15 7l3-3 3 3M15 17l3 3 3-3"/>';
 const d = () => A.repo.data;
@@ -31,8 +32,8 @@ function draw() {
   const n = list.length;
   openSheet(`<div class="sheet">${sheetHead(`Arrange photos · ${name}`)}
     <div class="sheet-body stack">
-      <p class="small muted">The first photo is the ${f.kind === 'look' ? 'look’s cover' : 'piece’s main photo'} and its thumbnail everywhere. The rest show in this order.</p>
-      <ol class="arrange-list" data-testid="arrange-list">${list.map((a, i) => `<li class="arrange-row${i === 0 ? ' first' : ''}" data-testid="arrange-row">
+      <p class="small muted">Drag a photo, or use the arrows. The first photo is the ${f.kind === 'look' ? 'look’s cover' : 'piece’s main photo'} and its thumbnail everywhere. The rest show in this order.</p>
+      <ol class="arrange-list" data-testid="arrange-list" data-sortable="arrange">${list.map((a, i) => `<li class="arrange-row${i === 0 ? ' first' : ''}" data-testid="arrange-row" data-sort-id="${a.id}">
         <span class="arrange-pic">${photoImg(a.thumb_key, `${a.ref_id}`)}</span>
         <span class="grow small"><b>${esc(a.ref_id || 'Photo')}</b><span class="tiny muted block">${i === 0 ? `<b class="accent">${first}</b> · ` : `${i + 1} · `}${esc(PHOTO_TYPES[a.type] || '')}</span></span>
         ${i === 0 ? '' : `<button type="button" class="btn small" data-action="arrange-first" data-i="${i}" aria-label="Make ${esc(a.ref_id)} the ${first.toLowerCase()}">Make ${first.toLowerCase()}</button>`}
@@ -68,3 +69,4 @@ actions['arrange-save'] = async () => {
     if (update.length) send(A.repo.apply({ update }).then(render));
   });
 };
+sortables.arrange = (box, ids) => { if (A.sheet?.kind !== 'arrange') return; A.form.order = ids; draw(); };

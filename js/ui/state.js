@@ -4,6 +4,7 @@ export const A = {
   status: 'loading',              // loading | signed-out | ready
   route: { name: 'closet' },      // closet | item | settings
   closet: { tab: 'owned', group: 'all', gap: 'all', q: '', photo: '', tag: '', brand: '' }, select: null, shownIds: [],
+  photoKind: {},                  // garment id -> which kind of photo the grid shows
   compareWith: {},                // garment id -> garment id to compare with
   form: null, sheet: null, sheetStack: [], undo: null,
 };
