@@ -5,7 +5,7 @@
 import { A, actions, changes, inputs, render } from './state.js';
 import { esc, svg, ICON, openSheet, openChild, sheetHead, finishSheet, closeSheet, toast, send, failed, registerSheet, protect } from './dom.js';
 import { preparePhoto, photoImg, showPhotos, rememberPhoto } from './images.js';
-import { PHOTO, PHOTO_TYPES, VIEWS, nextRefId, sameFile, storageUsed, storageLevel, photoKeys, fmtBytes, photoLinkWrites, OF_ME, photoAddedWrites, photoUses, usesWords } from '../core/photos.js';
+import { PHOTO, PHOTO_TYPES, VIEWS, nextRefId, sameFile, storageUsed, storageLevel, photoKeys, fmtBytes, photoLinkWrites, OF_ME, photoAddedWrites, photoUses, usesWords, piecePhotoOrder, arrangeWrites } from '../core/photos.js';
 import { compareIds, uuid } from '../core/ids.js';
 import { lastPhotoType, rememberPhotoType } from './prefs.js';
 import { parsePhotoName } from '../core/photo-names.js';
@@ -267,7 +267,7 @@ function drawPhoto() {
       </dl>
       <div class="stack tight"><span class="flabel">Shows</span>
         ${shows.length ? chosenRow(shows.map(x => x.g), g => `data-action="ph-unlink" data-id="${shows.find(x => x.g.id === g.id).l.id}"`, g => { const l = shows.find(x => x.g.id === g.id).l;
-          return `<select class="mini-select" data-change="ph-link-view" data-id="${l.id}" aria-label="What this photo shows of ${esc(g.catalogue_id)}" data-testid="ph-link-view"><option value="">View: none</option>${Object.entries(VIEWS).map(([k, v]) => `<option value="${k}" ${l.view === k ? 'selected' : ''}>${esc(v)}</option>`).join('')}</select>`; }) : '<span class="tiny muted">No piece</span>'}
+          return `<select class="mini-select" data-change="ph-link-view" data-id="${l.id}" aria-label="What this photo shows of ${esc(g.catalogue_id)}" data-testid="ph-link-view"><option value="">View: none</option>${Object.entries(VIEWS).map(([k, v]) => `<option value="${k}" ${l.view === k ? 'selected' : ''}>${esc(v)}</option>`).join('')}</select>${mainButton(a, g)}`; }) : '<span class="tiny muted">No piece</span>'}
         <button type="button" class="btn" data-action="ph-choose" data-testid="ph-choose">${svg(ICON.search)}${shows.length ? 'Change pieces' : 'Choose the pieces in it'}</button>
         <span class="tiny muted">One photo, stored once, can show several pieces. × takes it off that piece only; the photo stays.</span></div>
       ${OF_ME.includes(a.type) && a.type !== 'body' ? wearNotesBlock(a, shows.map(x => x.g)) : ''}
@@ -301,6 +301,28 @@ changes['ph-canvas'] = el => {
     if (back.length) send(redrawPhoto(A.repo.apply({ update: back })));
   });
 };
+/* The piece's main photo (first, and its thumbnail everywhere): set from the photo itself. */
+function mainButton(a, g) {
+  if (a.ingestion_state !== 'ready') return '';
+  const order = piecePhotoOrder(g.id, A.repo.data);
+  if (order.length < 2) return '';
+  return order[0].a.id === a.id ? `<span class="pill good tiny" data-testid="ph-is-main">Main photo of ${esc(g.catalogue_id)}</span>`
+    : `<button type="button" class="btn small" data-action="ph-make-main" data-g="${g.id}" data-testid="ph-make-main">Make it ${esc(g.catalogue_id)}’s main photo</button>`;
+}
+/** Puts a photo first on a piece: its main photo and thumbnail everywhere. With Undo. */
+export function makeMainPhoto(g, a, after = () => {}) {
+  const ids = piecePhotoOrder(g.id, A.repo.data).map(x => x.a.id);
+  const before = new Map(A.repo.data.garment_assets.filter(l => l.garment_id === g.id && !l.deleted).map(l => [l.id, l.position ?? null]));
+  send(A.repo.apply(arrangeWrites(g.id, [a.id, ...ids.filter(id => id !== a.id)], A.repo.data)).then(after));
+  toast(`${a.ref_id} is ${g.catalogue_id}’s main photo now`, () => {
+    const update = A.repo.data.garment_assets.filter(l => before.has(l.id) && (l.position ?? null) !== before.get(l.id)).map(l => ({ table: 'garment_assets', id: l.id, revision: l.revision, fields: { position: before.get(l.id) } }));
+    if (update.length) send(A.repo.apply({ update }).then(after));
+  });
+}
+/** Whether this photo is the piece's main photo now. */
+export const isMainPhoto = (g, a) => piecePhotoOrder(g.id, A.repo.data)[0]?.a.id === a.id;
+actions['ph-make-main'] = el => makeMainPhoto(A.repo.data.garments.find(x => x.id === el.dataset.g), current(), () => { if (A.sheet?.kind === 'photo') drawPhoto(); });
+
 /* ---------- How you wore it: notes on a photo of you ---------- */
 function wearNotesBlock(a, pieces) {
   const notes = notesOnPhoto(a.id, A.repo.data), f = A.noting?.id === a.id ? A.noting : null;

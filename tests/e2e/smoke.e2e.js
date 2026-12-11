@@ -1587,6 +1587,15 @@ const dropOn = (selector, files) => page.evaluate(({ selector, files }) => {
   if ((await refs())[0] !== before[1]) await fail('The new main photo stays first');
   await page.keyboard.press('Escape');
   await dialog.waitFor({ state: 'detached' });
+  // From the photo viewer: "Make main photo" on a photo that isn't the main one.
+  await page.locator('main [data-testid^=photos-] [data-action=thumb-view]').last().click();
+  await page.locator('#lightbox:not([hidden])').waitFor();
+  await page.locator('[data-testid=lb-extra]').click();
+  await eventually(async () => /main photo now/.test(await page.locator('#toast').innerText()), 'Making a photo the main one says so');
+  await eventually(async () => !(await page.locator('[data-testid=lb-extra]').count()), 'Once it’s the main photo the button goes');
+  await shot('lightbox-make-main');
+  await page.keyboard.press('Escape');
+  await page.locator('#lightbox').waitFor({ state: 'hidden' });
   await page.goto(`${url}#closet`);
   await page.locator('main h1').first().waitFor();
 }

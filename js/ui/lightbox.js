@@ -14,9 +14,10 @@ const box = () => document.getElementById('lightbox');
 const stage = () => box()?.querySelector('[data-lb-stage]');
 const img = () => box()?.querySelector('.lb-img');
 
-export function openLightbox(list, i = 0, { details = null, title = '' } = {}) {
+/** extra: { label: photo => text or '', run: photo => void } — one more button for the photo shown (like Make main photo). */
+export function openLightbox(list, i = 0, { details = null, title = '', extra = null } = {}) {
   if (!list.length) return;
-  state = { list, i: Math.min(Math.max(i, 0), list.length - 1), details, title, s: 1, tx: 0, ty: 0, fit: null, bare: false, opener: document.activeElement };
+  state = { list, i: Math.min(Math.max(i, 0), list.length - 1), details, title, extra, s: 1, tx: 0, ty: 0, fit: null, bare: false, opener: document.activeElement };
   let el = box();
   if (!el) {
     el = document.createElement('div');
@@ -59,7 +60,8 @@ function draw() {
         <button type="button" class="lb-btn lb-fit" data-lb="fit" aria-label="Fit the whole photo" data-testid="lb-fit">Fit</button>
         <button type="button" class="lb-btn lb-z" data-lb="in" aria-label="Zoom in" data-testid="lb-in">${svg('<path d="M6 12h12M12 6v12"/>')}</button>
       </div>
-      ${state.details ? '<button type="button" class="lb-btn lb-details" data-lb="details">Details</button>' : '<span class="lb-spacer"></span>'}</div>
+      <span class="row gap6">${(() => { const t = state.extra?.label(state.list[i]); return t ? `<button type="button" class="lb-btn lb-details" data-lb="extra" data-testid="lb-extra">${esc(t)}</button>` : ''; })()}
+      ${state.details ? '<button type="button" class="lb-btn lb-details" data-lb="details">Details</button>' : '<span class="lb-spacer"></span>'}</span></div>
     <p class="lb-hint" aria-hidden="true">Pinch or double-tap to zoom</p>
     <span hidden>${near.map(x => photoImg(x.object_key, '')).join('')}</span>`;
   const im = img();
@@ -138,6 +140,7 @@ function wire(el) {
     else if (k === 'in') zoomTo(state.s * STEP, 0, 0, true);
     else if (k === 'out') zoomTo(state.s / STEP, 0, 0, true);
     else if (k === 'fit') zoomTo(1, 0, 0, true);
+    else if (k === 'extra') { state.extra?.run(state.list[state.i]); draw(); }
     else if (k === 'details') { const a = state.list[state.i], go = state.details; closeLightbox(); go(a.id); }
   });
 
@@ -240,3 +243,5 @@ function wire(el) {
     else if (e.key === 'ArrowLeft') step(-1);
   }, true);
 }
+/** Redraws the open viewer's buttons after something about the shown photo changed. */
+export function refreshLightbox() { if (state) draw(); }

@@ -16,7 +16,7 @@ import { ARRANGE } from './arrange.js';
 import { openPicker } from './picker.js';
 import { referencesFor, againstReferences, referenceWrites, groupKeyOf } from '../core/fit-reference.js';
 import { ABOUT, notesOnPiece } from '../core/wear-notes.js';
-import { pickPhotos, PRODUCT, fetchable, openLinkAdd, loadPreviews, onPreview, tilePic, openFetchReview, openPhoto } from './photos.js';
+import { pickPhotos, PRODUCT, fetchable, openLinkAdd, loadPreviews, onPreview, tilePic, openFetchReview, openPhoto, makeMainPhoto, isMainPhoto } from './photos.js';
 import { photoImg, showPhotos } from './images.js';
 import { mainPhoto, PHOTO_TYPES, VIEWS, photoGroups, PHOTO_GROUPS } from '../core/photos.js';
 import { evidenceFor, AIMS } from '../core/evidence.js';
@@ -24,7 +24,7 @@ import { pictureHtml } from './looks.js';
 import { NOT_NEEDED } from '../core/intake.js';
 import { LOOK_STATUS, isStudyIdea } from '../core/looks.js';
 import { samePrompt } from './merge.js';
-import { openLightbox, lightboxOpen } from './lightbox.js';
+import { openLightbox, lightboxOpen, refreshLightbox } from './lightbox.js';
 import { fitReferences, fitWords, boughtFields } from '../core/wishlist.js';
 import { wearStats } from '../core/wear.js';
 import { openLookForm } from './looks.js';
@@ -531,7 +531,8 @@ let swiped = false;
 /** Full screen, starting at this photo, moving through all of the piece's saved photos. */
 function viewPhotos(gid, assetId) {
   const g = A.repo.data.garments.find(x => x.id === gid), list = heroList(g);
-  openLightbox(list, Math.max(0, list.findIndex(a => a.id === assetId)), { details: openPhoto, title: g.catalogue_id });
+  openLightbox(list, Math.max(0, list.findIndex(a => a.id === assetId)), { details: openPhoto, title: g.catalogue_id,
+    extra: list.length > 1 ? { label: a => (isMainPhoto(g, a) ? '' : 'Make main photo'), run: a => makeMainPhoto(g, a, () => { render(); refreshLightbox(); }) } : null });
 }
 actions['hero-open'] = el => { if (swiped) { swiped = false; return; } viewPhotos(el.closest('[data-hero]').dataset.hero, el.dataset.id); };
 actions['thumb-view'] = el => viewPhotos(el.dataset.g, el.dataset.id);
