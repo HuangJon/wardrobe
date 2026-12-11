@@ -20,6 +20,7 @@ import { watchForUpdates } from './ui/updates.js';
 import { createLocalBackend } from './data/backend-local.js';
 import { createSupabaseBackend, loadSupabaseSdk } from './data/backend-supabase.js';
 import { createRepository } from './data/repository.js';
+import { samplePhotoRows } from './data/sample-photos.js';
 import { exampleData } from './data/example.js';
 import { APP_NAME } from './config/app.js';
 import { SUPABASE_URL, SUPABASE_ANON_KEY, SUPABASE_JS_VERSION } from './config/supabase.js';
@@ -107,6 +108,29 @@ async function startData() {
   render();
 }
 
+/**
+ * A preview started before the sample photos existed gets them once, on the example pieces it
+ * still has. Remembered, so deleting them doesn't bring them back.
+ */
+async function addSamplePhotos() {
+  if (navigator.webdriver) return;
+  const seen = (() => { try { return localStorage.getItem('form:samplePhotos') === '1'; } catch { return false; } })();
+  const d = A.repo.data;
+  if (seen || d.assets.some(a => a.id === 'sx-1')) return;
+  const have = new Set(d.garments.filter(g => !g.deleted).map(g => g.id));
+  const rows = samplePhotoRows();
+  const links = rows.garment_assets.filter(l => have.has(l.garment_id));
+  if (!links.length) return;
+  const assets = rows.assets.filter(a => a.type === 'body' || links.some(l => l.asset_id === a.id));
+  const outfits = rows.outfits.filter(o => rows.outfit_items.filter(i => i.outfit_id === o.id).every(i => have.has(i.garment_id)) && !d.outfits.some(x => x.look_id === o.look_id));
+  const ids = new Set(outfits.map(o => o.id)), keep = new Set(assets.map(a => a.id));
+  try {
+    await A.repo.apply({ insert: { assets, garment_assets: links, outfits, outfit_items: rows.outfit_items.filter(i => ids.has(i.outfit_id)), asset_links: rows.asset_links.filter(l => ids.has(l.outfit_id) && keep.has(l.asset_id)) } });
+    try { localStorage.setItem('form:samplePhotos', '1'); } catch { /* not remembered */ }
+    render();
+  } catch { /* the preview still works without them */ }
+}
+
 async function boot() {
   if (A.preview) {
     const backend = createLocalBackend();
@@ -116,6 +140,7 @@ async function boot() {
     A.repo = createRepository(backend);
     A.user = backend.auth.current();
     await startData();
+    await addSamplePhotos();
     return;
   }
   if (!SUPABASE_URL || !SUPABASE_ANON_KEY) {
