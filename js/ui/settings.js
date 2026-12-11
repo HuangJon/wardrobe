@@ -15,6 +15,7 @@ import { GROUPS, groupOf } from '../core/ids.js';
 import { openResearch } from './intake.js';
 import { recentActivity, undoWrites } from '../core/activity.js';
 import { SUPABASE_URL } from '../config/supabase.js';
+import { approvedRefs, APPROVED_ROLES } from '../core/attempts.js';
 
 /**
  * The work done with ChatGPT and Claude, shown in Studio: bringing things in (the one door for
@@ -41,7 +42,18 @@ export function studioTools() {
       <button type="button" class="btn" data-action="audit-open" ${d.garments.length ? '' : 'disabled'} data-testid="audit-open">Export for an audit</button>
     </section>
     ${body()}
+    ${approvedList()}
     ${productPhotos()}`;
+}
+/** The photos and renders you've approved as references: what studies send as they are. */
+function approvedList() {
+  const list = approvedRefs(A.repo.data);
+  return `<section class="panel pad stack" aria-labelledby="apr" data-testid="approved-list">
+    <h2 id="apr">Approved references</h2>
+    ${list.length ? `<div class="thumbs">${list.map(a => `<button type="button" class="thumb" data-action="open-photo" data-id="${a.id}">${photoImg(a.thumb_key, a.approved_label)}<span class="thumb-cap">${esc(a.approved_label)} · ${esc(APPROVED_ROLES[a.approved_role] || 'Primary')}</span></button>`).join('')}</div>
+      <p class="tiny muted">Locked: they can’t be deleted or replaced until you unapprove them. Studies say to use them as they are.</p>`
+      : '<p class="small muted">None yet. Open a photo or render you’ve accepted, like your body photo, and choose “Approve as a reference”.</p>'}
+  </section>`;
 }
 
 export function settingsScreen() {

@@ -412,3 +412,7 @@ button.lp-pic { border:0; padding:0; cursor:pointer }
 .cmp-row { display:grid; grid-template-columns:1.1fr 1fr 1fr 1fr; gap:8px; padding:10px 12px; border-top:1px solid var(--line); align-items:start; font-size:14px }
 .cmp-row:first-child { border-top:0 }
 .cmp-row.head { font-size:12px; color:var(--muted); font-weight:600; background:var(--sunken) }
+
+/* Study attempts */
+.attempt-render { display:flex; flex-direction:column; gap:4px; align-items:flex-start }
+.attempt-render.rejected .thumb { opacity:.45 }

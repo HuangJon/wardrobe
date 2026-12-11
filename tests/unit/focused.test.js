@@ -68,3 +68,11 @@ test('model photos say who wore what and are never fit; the body canvas is the o
   assert.match(b, /Model 186 cm, wearing size IT48 \(other size, supporting only\)\. Use it for the intended silhouette/);
   assert.match(b, /Never move a model's anatomy, pose, styling or size onto me/);
 });
+
+test('an approved reference is sent with its name and told not to be remade', () => {
+  const data = { garments: [{ id: 'g1', catalogue_id: 'TR-02', name: 'Made-up trousers', status: 'owned' }], measurements: [], alterations: [] };
+  const canvas = { id: 'b', ref_id: 'REF-0030', type: 'body', canvas: true, approved_label: 'BODY-01 V3', approved_role: 'primary' };
+  const plan = planFocusedFiles([], [canvas]);
+  const b = focusedBrief({ code: 'ST-20261202-03', date: 'd', version: 'v', type: 'B', question: 'q', variable: '', pieces: [{ g: data.garments[0], refs: [], item: null }], aspirational: [], plan, confidence: 'low', data });
+  assert.match(b, /Approved reference: REF-0030 = BODY-01 V3\. Use as given; don't remake/);
+});

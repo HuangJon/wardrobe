@@ -391,6 +391,22 @@ test('fit references: measurement names kept, anything else refused', async () =
   await as(OWNER, async () => { await refused(apply({ insert: { garments: [{ catalogue_id: 'TR-76', category: 'TR', name: 'Bad reference', fit_reference: ['vibes'] }] } }), /fit_reference/); });
 });
 
+test('approved references are locked until unapproved; attempt codes must look right', async () => {
+  const a = '0c0c0c0c-0000-0000-0000-000000000001';
+  await asKept(OWNER, async () => {
+    await apply({ insert: { assets: [{ id: a, ref_id: 'REF-0900', type: 'render', ingestion_state: 'placeholder', handoff_code: 'HO-20261209-01', approved_label: 'TR-02 front V2', approved_role: 'primary' }] } });
+  });
+  const rev = async () => (await db.query('select revision from public.assets where id = $1', [a])).rows[0]?.revision;
+  await as(OWNER, async () => { await refused(apply({ update: [{ table: 'assets', id: a, revision: await rev(), fields: { deleted: true } }] }), /approved_locked/); });
+  await as(OWNER, async () => { await refused(apply({ update: [{ table: 'assets', id: a, revision: await rev(), fields: { type: 'product' } }] }), /approved_locked/); });
+  await as(OWNER, async () => {
+    await apply({ update: [{ table: 'assets', id: a, revision: await rev(), fields: { approved_label: null, approved_role: null } }] });
+    await apply({ update: [{ table: 'assets', id: a, revision: await rev(), fields: { deleted: true } }] });
+  });
+  await as(OWNER, async () => { await refused(apply({ insert: { assets: [{ ref_id: 'REF-0901', type: 'render', ingestion_state: 'placeholder', handoff_code: 'not a code' }] } }), /handoff_code/); });
+  await as(OWNER, async () => { await refused(apply({ insert: { assets: [{ ref_id: 'REF-0902', type: 'render', ingestion_state: 'placeholder', approved_role: 'primary' }] } }), /role_needs_label/); });
+});
+
 test('official product name: kept up to 300 characters, longer refused', async () => {
   await as(OWNER, async () => {
     await apply({ insert: { garments: [{ catalogue_id: 'TR-78', category: 'TR', name: 'Zigzag pants', product_name: 'MADE-UP LINEN/COTTON ZIGZAG PANTS' }] } });

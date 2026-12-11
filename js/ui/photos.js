@@ -12,6 +12,7 @@ import { parsePhotoName } from '../core/photo-names.js';
 import { openPicker, chosenRow } from './picker.js';
 import { openLightbox } from './lightbox.js';
 import { chooseFiles } from './drop.js';
+import { APPROVED_ROLES, lockedWhy } from '../core/attempts.js';
 
 const garments = () => A.repo.data.garments.filter(g => !g.deleted).sort((a, b) => compareIds(a.catalogue_id, b.catalogue_id));
 const gById = id => A.repo.data.garments.find(g => g.id === id);
@@ -254,7 +255,7 @@ function drawPhoto() {
       ${a.ingestion_state === 'ready' ? `<button type="button" class="photo-full" data-action="ph-view" data-testid="ph-view" aria-label="View ${esc(a.ref_id || 'the photo')} full screen">${photoImg(a.object_key, `${a.ref_id}: ${TYPE_LABEL[a.type] || a.type}`)}</button>` : `<div class="notice">${a.ingestion_state === 'failed' ? 'This upload didn’t finish.' : 'No file yet.'}</div>${pickPhotos({ assetId: a.id, multiple: false, label: 'Add the file' })}`}
       <dl class="facts">
         <div><dt>Reference</dt><dd>${esc(a.ref_id || '–')}</dd></div>
-        <div><dt>Kind</dt><dd><select id="phType" data-change="ph-type" aria-label="Kind of photo">${Object.entries(PHOTO_TYPES).map(([k, v]) => `<option value="${k}" ${k === a.type ? 'selected' : ''}>${esc(v)}</option>`).join('')}</select></dd></div>
+        <div><dt>Kind</dt><dd><select id="phType" data-change="ph-type" aria-label="Kind of photo" ${a.approved_label ? 'disabled' : ''}>${Object.entries(PHOTO_TYPES).map(([k, v]) => `<option value="${k}" ${k === a.type ? 'selected' : ''}>${esc(v)}</option>`).join('')}</select></dd></div>
         ${a.captured_on ? `<div><dt>Taken on</dt><dd>${esc(a.captured_on)}</dd></div>` : ''}
         ${a.type === 'model' ? `<div><dt>Model height</dt><dd><input id="phModelH" class="mini-input" inputmode="numeric" value="${a.model_height_mm ? a.model_height_mm / 10 : ''}" placeholder="cm" data-change="ph-model-h" aria-label="Model height in cm"></dd></div>
           <div><dt>Size shown</dt><dd><input id="phSize" class="mini-input" maxlength="30" value="${esc(a.size_shown || '')}" placeholder="IT48" data-change="ph-size" aria-label="Size the model wears"></dd></div>
@@ -268,9 +269,10 @@ function drawPhoto() {
           return `<select class="mini-select" data-change="ph-link-view" data-id="${l.id}" aria-label="What this photo shows of ${esc(g.catalogue_id)}" data-testid="ph-link-view"><option value="">View: none</option>${Object.entries(VIEWS).map(([k, v]) => `<option value="${k}" ${l.view === k ? 'selected' : ''}>${esc(v)}</option>`).join('')}</select>`; }) : '<span class="tiny muted">No piece</span>'}
         <button type="button" class="btn" data-action="ph-choose" data-testid="ph-choose">${svg(ICON.search)}${shows.length ? 'Change pieces' : 'Choose the pieces in it'}</button>
         <span class="tiny muted">One photo, stored once, can show several pieces. × takes it off that piece only; the photo stays.</span></div>
-      ${(() => { const used = usesWords(photoUses(a.id, A.repo.data)); return `<div class="stack tight" data-testid="ph-delete-box">
-        <button type="button" class="btn danger" data-action="ph-delete" data-testid="ph-delete">Delete ${esc(a.ref_id || 'this photo')} everywhere</button>
-        <span class="tiny muted" data-testid="ph-uses">${used ? `It’s used on ${esc(used)}. Deleting takes it off all of them (you can undo).` : 'Nothing else uses it.'}</span></div>`; })()}
+      ${a.ingestion_state === 'ready' && ['render', 'body', 'fit', 'outfit', 'model', 'product', 'flat_lay'].includes(a.type) ? approvedBlock(a) : ''}
+      ${(() => { const used = usesWords(photoUses(a.id, A.repo.data)), locked = lockedWhy(a); return `<div class="stack tight" data-testid="ph-delete-box">
+        <button type="button" class="btn danger" data-action="ph-delete" data-testid="ph-delete" ${locked ? 'disabled' : ''}>Delete ${esc(a.ref_id || 'this photo')} everywhere</button>
+        <span class="tiny muted" data-testid="ph-uses">${locked ? esc(locked) : used ? `It’s used on ${esc(used)}. Deleting takes it off all of them (you can undo).` : 'Nothing else uses it.'}</span></div>`; })()}
     </div></div>`);
   showPhotos(document.getElementById('dlg'));
 }
@@ -296,6 +298,35 @@ changes['ph-canvas'] = el => {
       .map(x => ({ table: 'assets', id: x.id, revision: x.revision, fields: { canvas: was.includes(x.id) } }));
     if (back.length) send(redrawPhoto(A.repo.apply({ update: back })));
   });
+};
+/* ---------- Approved references: accepted, locked until unapproved ---------- */
+function approvedBlock(a) {
+  if (a.approved_label) return `<div class="notice stack tight" data-testid="ph-approved"><span class="small"><b>Approved reference</b> · ${esc(a.approved_label)} · ${esc(APPROVED_ROLES[a.approved_role] || 'Primary')}</span>
+    <span class="tiny">Locked: it can’t be deleted, replaced or changed in kind, and studies send it as it is instead of making it again.</span>
+    <button type="button" class="btn small" data-action="ph-unapprove" data-testid="ph-unapprove">Unapprove</button></div>`;
+  const f = A.approving?.id === a.id ? A.approving : null;
+  if (!f) return `<button type="button" class="btn" data-action="ph-approve-open" data-testid="ph-approve-open">Approve as a reference</button>`;
+  return `<div class="panel pad stack tight" data-testid="ph-approve"><b class="small">Approve ${esc(a.ref_id)} as a reference</b>
+    <div class="grid2"><label class="f"><span>Name it</span><input id="phApLabel" maxlength="60" value="${esc(f.label)}" placeholder="BODY-01 V3" data-input="ph-ap-label"></label>
+      <label class="f"><span>Use</span><select id="phApRole" data-change="ph-ap-role">${Object.entries(APPROVED_ROLES).map(([k, v]) => `<option value="${k}" ${f.role === k ? 'selected' : ''}>${v}</option>`).join('')}</select></label></div>
+    <span class="tiny muted">Primary is the one to use; fallback if it can’t be. Once approved it’s locked.</span>
+    <div class="row gap8"><button type="button" class="btn primary small" data-action="ph-approve" data-testid="ph-approve-save">Approve</button><button type="button" class="btn small" data-action="ph-approve-cancel">Cancel</button></div></div>`;
+}
+actions['ph-approve-open'] = () => { const a = current(); A.approving = { id: a.id, label: a.type === 'body' ? 'BODY-01' : '', role: 'primary' }; drawPhoto(); document.getElementById('phApLabel')?.focus(); };
+actions['ph-approve-cancel'] = () => { A.approving = null; drawPhoto(); };
+inputs['ph-ap-label'] = el => { if (A.approving) A.approving.label = el.value; };
+changes['ph-ap-role'] = el => { if (A.approving) A.approving.role = el.value; };
+actions['ph-approve'] = () => {
+  const a = current(), f = A.approving, label = (document.getElementById('phApLabel')?.value || f?.label || '').trim().slice(0, 60);
+  if (!label) { failed('Give it a name first, like BODY-01 V3.'); return; }
+  A.approving = null;
+  send(redrawPhoto(A.repo.apply({ update: [{ table: 'assets', id: a.id, revision: a.revision, fields: { approved_label: label, approved_role: f.role || 'primary' } }] })));
+  toast(`${a.ref_id} approved as ${label}`, () => { const now = current(); if (now) send(redrawPhoto(A.repo.apply({ update: [{ table: 'assets', id: now.id, revision: now.revision, fields: { approved_label: null, approved_role: null } }] }))); });
+};
+actions['ph-unapprove'] = () => {
+  const a = current(), was = { approved_label: a.approved_label, approved_role: a.approved_role };
+  send(redrawPhoto(A.repo.apply({ update: [{ table: 'assets', id: a.id, revision: a.revision, fields: { approved_label: null, approved_role: null } }] })));
+  toast(`${a.ref_id} is no longer approved`, () => { const now = current(); if (now) send(redrawPhoto(A.repo.apply({ update: [{ table: 'assets', id: now.id, revision: now.revision, fields: was }] }))); });
 };
 changes['ph-type'] = el => { const a = current(); send(redrawPhoto(A.repo.apply({ update: [{ table: 'assets', id: a.id, revision: a.revision, fields: { type: el.value } }] }))); };
 actions['ph-choose'] = () => {
@@ -341,6 +372,7 @@ actions['ph-unlink'] = el => {
 };
 actions['ph-delete'] = () => {
   const a = current();
+  if (lockedWhy(a)) { failed(lockedWhy(a)); return; }
   const used = usesWords(photoUses(a.id, A.repo.data));
   send(A.repo.apply({ update: [{ table: 'assets', id: a.id, revision: a.revision, fields: { deleted: true } }] }));
   finishSheet();
@@ -424,7 +456,7 @@ export { PHOTO };
  * marks it ready. links: garment IDs it shows; other: asset_links rows (e.g. { variant_id }).
  * Returns the new photo's record, or throws (the record is then marked failed).
  */
-export async function storeNewPhoto(prep, { type, source = 'My photo', captured_on = null, garmentIds = [], view = null, other = [] }) {
+export async function storeNewPhoto(prep, { type, source = 'My photo', captured_on = null, garmentIds = [], view = null, other = [], extra = {} }) {
   const id = uuid(), keys = photoKeys(A.repo.uid(), id);
   const facts = {
     ...keys, ingestion_state: 'uploading', original_filename: prep.name, original_sha256: prep.sha, viewing_sha256: prep.view.sha,
@@ -432,7 +464,7 @@ export async function storeNewPhoto(prep, { type, source = 'My photo', captured_
     width: prep.view.width, height: prep.view.height, captured_on,
   };
   await A.repo.apply({ insert: {
-    assets: [{ id, ref_id: nextRefId(A.repo.data.assets), type, source, ...facts }],
+    assets: [{ id, ref_id: nextRefId(A.repo.data.assets), type, source, ...facts, ...extra }],
     garment_assets: garmentIds.map(gid => ({ id: uuid(), garment_id: gid, asset_id: id, view, confirmed: true })),
     asset_links: other.map(o => ({ id: uuid(), asset_id: id, ...o })),
   } });

@@ -17,6 +17,7 @@ import { sha256, preparePhoto, photoImg, showPhotos } from './images.js';
 import { storeNewPhoto, openPhoto } from './photos.js';
 import { openLightbox } from './lightbox.js';
 import { compareOrder } from '../core/study-compare.js';
+import { attemptsOf, approvedRefs, REJECTED, APPROVED_ROLES } from '../core/attempts.js';
 import { chooseFiles } from './drop.js';
 
 const DEFAULT_QUESTION = 'Look across my whole wardrobe. Which combinations work best with what I already own? Which pieces are under-used or hard to pair? Are there real gaps (not just empty categories)? Suggest 5–8 outfits using only my pieces, best first.';
@@ -309,13 +310,16 @@ actions['reply-import'] = async () => {
   const choices = variantChoices(p);
   closeSheet();
   if (code) location.hash = `#st-${code}`;
+  // The attempt remembers the body photo it was made with.
+  const canvas = A.repo.data.assets.find(a => a.canvas && !a.deleted);
+  if (canvas?.ref_id && p.writes.insert.handoffs?.[0]) p.writes.insert.handoffs[0].canvas_ref = canvas.ref_id;
   try { await A.repo.apply(p.writes); } catch { failed('The reply couldn’t be saved. Check your connection and try again.'); return; }
   let broke = 0;
   for (const [i, r] of renders.entries()) {
     toast(`Saving render ${i + 1} of ${renders.length}…`);
     const v = choices.find(c => c.client === r.variant);
     const studyId = A.repo.data.studies.find(x => x.study_code === p.summary.study)?.id;
-    try { await storeNewPhoto(r.prep, { type: 'render', source: p.summary.author === 'claude' ? 'Claude' : 'ChatGPT', other: v ? [{ variant_id: v.id }] : studyId ? [{ study_id: studyId }] : [] }); } catch { broke += 1; }
+    try { await storeNewPhoto(r.prep, { type: 'render', source: p.summary.author === 'claude' ? 'Claude' : 'ChatGPT', other: v ? [{ variant_id: v.id }] : studyId ? [{ study_id: studyId }] : [], extra: p.summary.code ? { handoff_code: p.summary.code } : {} }); } catch { broke += 1; }
   }
   render();
   if (broke) failed(`${broke} render${broke === 1 ? '' : 's'} didn’t upload. Add ${broke === 1 ? 'it' : 'them'} again from the variant.`);
@@ -357,6 +361,7 @@ export function studyScreen(code) {
           <button type="button" class="btn small" data-action="study-from-outfit" data-id="${o.id}">Make a focused study from this</button></div>`;
       }).join('')}</div></section>` : ''}
     ${variantsBlock(s)}
+    ${attemptsBlock(s)}
     ${todo.length ? `<section class="stack" aria-labelledby="th"><h2 id="th">Suggested changes</h2><p class="tiny muted">A to-do list. Make a change on the piece yourself if you agree, then tick it off.</p><div class="panel list">${todo.map(x => `<div class="finding">
         <span class="small">${idLink(x.target)} · ${esc(describeSuggestion(x))}</span>${x.evidence ? `<span class="tiny muted">${esc(x.evidence)}</span>` : ''}
         <div class="row gap8">${x.state === 'open' ? `<button type="button" class="btn small" data-action="todo" data-id="${x.id}" data-v="applied">I did this</button><button type="button" class="btn small" data-action="todo" data-id="${x.id}" data-v="dismissed">Dismiss</button>` : `<span class="pill">${x.state === 'applied' ? 'Done' : 'Dismissed'}</span><button type="button" class="link small" data-action="todo" data-id="${x.id}" data-v="open">Reopen</button>`}</div>
@@ -395,6 +400,21 @@ function describeSuggestion(x) {
 
 /* ---------- Variants: renders and three separate judgements ---------- */
 const SCORES = [['aesthetic', 'How it looks'], ['render_fidelity', 'How true the render is'], ['physical_fit', 'How it really fits']];
+/** Every reply to this study, oldest first: who, when, the body photo used, and all its renders. */
+function attemptsBlock(s) {
+  const list = attemptsOf(s.id, A.repo.data);
+  if (!list.length) return '';
+  const when = h => new Date(h.created_at).toLocaleDateString('en', { day: 'numeric', month: 'short' });
+  return `<section class="stack" aria-labelledby="ath" data-testid="attempts"><h2 id="ath">Attempts <span class="tiny muted">${list.length}</span></h2>
+    <p class="tiny muted">Each reply is an attempt. Nothing in one is thrown away: rejected renders stay here to look back on.</p>
+    ${[...list].reverse().map(t => `<div class="panel pad stack tight" data-testid="attempt"><div class="row between wrap gap8"><b class="small">Attempt ${t.n} · ${t.author === 'claude' ? 'Claude' : t.author === 'me' ? 'You' : 'ChatGPT'} · ${esc(when(t.h))}</b><span class="tiny muted">${esc(t.h.handoff_code)}</span></div>
+      <span class="tiny muted">Body photo: ${t.canvas ? `${esc(t.canvas.ref_id)}${t.canvas.approved_label ? ` (${esc(t.canvas.approved_label)})` : ''}${t.canvas.missing ? ', no longer here' : ''}` : 'not recorded'}</span>
+      ${t.renders.length ? `<div class="thumbs">${t.renders.map(r => `<div class="attempt-render${r.rejected ? ' rejected' : ''}"><button type="button" class="thumb" data-action="open-photo" data-id="${r.a.id}">${photoImg(r.a.thumb_key, `${r.a.ref_id} render`)}<span class="thumb-cap">${esc(r.a.ref_id)}${r.variant ? ` · ${esc(r.variant.label)}` : ''}${r.a.approved_label ? ' · approved' : ''}</span></button>
+        ${r.rejected ? '<span class="pill">Rejected</span>' : ''}${r.link ? `<button type="button" class="btn small" data-action="render-reject" data-link="${r.link.id}" data-testid="render-reject">${r.rejected ? 'Keep it' : 'Reject'}</button>` : ''}</div>`).join('')}</div>` : '<span class="tiny muted">No renders came with it.</span>'}
+    </div>`).join('')}
+  </section>`;
+}
+
 function variantsBlock(s) {
   const d = A.repo.data;
   const vs = d.study_variants.filter(v => v.study_id === s.id && !v.deleted).sort((a, b) => String(a.label).localeCompare(String(b.label)));
@@ -422,10 +442,19 @@ function variantsBlock(s) {
   }).join('')}</section>`;
 }
 const variant = id => A.repo.data.study_variants.find(v => v.id === id);
-function rendersOf(v) {
+/** A variant's renders you haven't rejected (rejected: the ones you have). */
+function rendersOf(v, { rejected = false } = {}) {
   const d = A.repo.data;
-  return d.asset_links.filter(l => l.variant_id === v.id && !l.deleted).map(l => d.assets.find(a => a.id === l.asset_id)).filter(a => a && !a.deleted && a.ingestion_state === 'ready');
+  return d.asset_links.filter(l => l.variant_id === v.id && !l.deleted && (l.role === REJECTED) === rejected).map(l => d.assets.find(a => a.id === l.asset_id)).filter(a => a && !a.deleted && a.ingestion_state === 'ready');
 }
+/* Reject or keep a render: nothing is deleted, a rejected one stays in its attempt. */
+actions['render-reject'] = el => {
+  const l = A.repo.data.asset_links.find(x => x.id === el.dataset.link);
+  if (!l) return;
+  const to = l.role === REJECTED ? null : REJECTED, ref = A.repo.data.assets.find(a => a.id === l.asset_id)?.ref_id;
+  send(A.repo.apply({ update: [{ table: 'asset_links', id: l.id, revision: l.revision, fields: { role: to } }] }).then(render));
+  toast(to ? `${ref} rejected; it stays under Attempts` : `${ref} kept`, () => { const x = A.repo.data.asset_links.find(y => y.id === l.id); if (x) send(A.repo.apply({ update: [{ table: 'asset_links', id: x.id, revision: x.revision, fields: { role: l.role || null } }] }).then(render)); });
+};
 actions['variant-shortlist'] = el => { const v = variant(el.dataset.id); send(A.repo.apply({ update: [{ table: 'study_variants', id: v.id, revision: v.revision, fields: { shortlisted: !v.shortlisted } }] }).then(() => { render(); if (A.sheet?.kind === 'variant-compare') drawCompare(); })); };
 changes['loose-render'] = el => {
   const l = A.repo.data.asset_links.find(x => x.id === el.dataset.id);

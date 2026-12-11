@@ -93,12 +93,15 @@ export function focusedBrief({ code, date, version, type, question, variable, pi
   });
   const nameOf = id => data.garments.find(g => g.catalogue_id === id)?.name || '';
   const what = r => (r.garmentIds.length ? `${r.garmentIds.map(id => `${id} ${nameOf(id)}`).join(' + ')}, ${VIEWS[r.view] || PHOTO_TYPES[r.asset.type] || 'photo'}` : 'me');
-  const fileLines = plan.files.map(f => {
+  // An approved reference is sent as it is: say so, so it isn't remade or changed.
+  const approvedNote = refs => { const ap = refs.map(r => r.asset).filter(a => a.approved_label); return ap.length ? ` Approved reference${ap.length === 1 ? '' : 's'}: ${ap.map(a => `${a.ref_id} = ${a.approved_label}${a.approved_role === 'fallback' ? ' (fallback)' : ''}`).join(', ')}. Use as given; don't remake, retouch or replace.` : ''; };
+  const fileLines = plan.files.map(f => `${fileLine(f)}${approvedNote(f.refs)}`);
+  function fileLine(f) {
     if (f.body && f.kind === 'photo') return f.refs[0].asset.canvas ? `Image ${f.n} (${f.name}): this is me, BODY-01 (${f.refs[0].asset.ref_id}), the only editing canvas. Put the clothes on this body without reshaping it.` : `Image ${f.n} (${f.name}): this is me, body reference ${f.refs[0].asset.ref_id}. Use it for my proportions and build.`;
     if (f.body) return `Image ${f.n} (${f.name}): a sheet of my body reference photos (${f.refs.map(r => r.asset.ref_id).join(', ')}). Use them for my proportions and build.`;
     if (f.kind === 'photo') { const r = f.refs[0], a = r.asset; const model = a.type === 'model' ? ` Model ${a.model_height_mm ? `${a.model_height_mm / 10} cm` : 'height unknown'}, wearing ${a.size_shown ? `size ${a.size_shown}` : 'an unknown size'}${a.match && a.match !== 'exact' ? ` (${a.match.replace('other_', 'other ')}, supporting only)` : ''}.` : ''; return `Image ${f.n} (${f.name}): ${a.ref_id}, ${what(r)}.${model} Use it for ${PURPOSE[a.type] || 'reference'}.`; }
     return `Image ${f.n} (${f.name}): a sheet of ${f.refs.length} photos, labelled under each: ${f.refs.map(r => `${r.asset.ref_id} (${r.garmentIds.join(', ')})`).join(', ')}.`;
-  });
+  }
   const missingPhotos = pieces.filter(p => !p.refs.length).map(p => p.g.catalogue_id);
   const forClaude = audience === 'claude';
   const asks = forClaude
