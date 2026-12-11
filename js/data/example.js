@@ -5,7 +5,10 @@
 const G = (n, catalogue_id, name, extra = {}) => ({ id: `ex-g${n}`, catalogue_id, category: catalogue_id.slice(0, 2), name, status: 'owned', qty: 1, verification: 'Confirmed', ...extra });
 const M = (n, garment_id, dimension, value_mm, method, evidence = 'physical', extra = {}) => ({ id: `ex-m${n}`, garment_id, dimension, value_mm, method, evidence, measured_on: '2026-11-20', ...extra });
 
-export function exampleData() {
+import { samplePhotoRows } from './sample-photos.js';
+
+/** samplePhotos: add the made-up photos (the preview does; automated tests leave them out to keep their counts). */
+export function exampleData({ samplePhotos = false } = {}) {
   const garments = [
     G(1, 'CT-01', 'Long wool coat', { tags: ['quiet tailoring', 'dramatic'], bought_from: 'Made-up Store', product_code: 'AG-CT-100', brand: 'Atelier Grey', size_label: '2', colour: 'Charcoal', price_cents: 42000, year: 2025, season: 'Winter' }),
     G(2, 'TL-01', 'Soft single-breasted blazer', { brand: 'Northfold', size_label: 'S', colour: 'Black', price_cents: 29900, year: 2026, status: 'arriving' }),
@@ -48,7 +51,9 @@ export function exampleData() {
     { id: 'ex-l2', garment_id: 'ex-g8', asset_id: 'ex-p1', view: 'fit', confirmed: true },
     { id: 'ex-l3', garment_id: 'ex-g10', asset_id: 'ex-p2', view: 'front', confirmed: true },
   ];
-  return { insert: { garments, measurements, alterations, assets, garment_assets } };
+  const extra = {};
+  if (samplePhotos) { const sp = samplePhotoRows(); assets.push(...sp.assets); garment_assets.push(...sp.garment_assets); Object.assign(extra, { outfits: sp.outfits, outfit_items: sp.outfit_items, asset_links: sp.asset_links }); }
+  return { insert: { garments, measurements, alterations, assets, garment_assets, ...extra } };
 }
 
 /** A small made-up catalogue CSV, for trying the import in the preview. */

@@ -111,7 +111,7 @@ async function boot() {
   if (A.preview) {
     const backend = createLocalBackend();
     const keptEmpty = (() => { try { return localStorage.getItem('form:previewEmpty') === '1'; } catch { return false; } })();
-    if (backend.isEmpty() && !keptEmpty) backend.reset(exampleData());
+    if (backend.isEmpty() && !keptEmpty) backend.reset(exampleData({ samplePhotos: !navigator.webdriver }));
     A.backend = backend;
     A.repo = createRepository(backend);
     A.user = backend.auth.current();

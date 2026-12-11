@@ -92,7 +92,7 @@ actions['export-json'] = () => {
   downloadFile(`form-backup-${today()}.json`, JSON.stringify(file, null, 1), 'application/json');
 };
 actions['preview-empty'] = () => { try { localStorage.setItem('form:previewEmpty', '1'); } catch { /* not remembered */ } A.backend.reset(null); A.repo.load(); location.hash = '#settings'; toast('Empty. Import your catalogue to try it; it stays on this device.'); };
-actions['preview-reset'] = () => { try { localStorage.removeItem('form:previewEmpty'); } catch { /* not remembered */ } A.backend.reset(exampleData()); A.repo.load(); location.hash = '#closet'; toast('Back to the example pieces'); };
+actions['preview-reset'] = () => { try { localStorage.removeItem('form:previewEmpty'); } catch { /* not remembered */ } A.backend.reset(exampleData({ samplePhotos: !navigator.webdriver })); A.repo.load(); location.hash = '#closet'; toast('Back to the example pieces'); };
 actions['sign-out'] = async () => {
   try { await A.repo.auth.signOut(); } finally {
     // A fresh page drops every private record and photo held in memory.

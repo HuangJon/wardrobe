@@ -173,3 +173,18 @@ test('arranged photos come first in your order, and the first is the main photo'
   assert.deepEqual(piecePhotoOrder('g', { assets, garment_assets: arranged }).map(x => x.a.id), ['a3', 'a1', 'a2']);
   assert.equal(arrangeWrites('g', ['a3', 'a1', 'a2'], { assets, garment_assets: arranged }).update.length, 0, 'nothing to save when unchanged');
 });
+
+test('the preview’s sample photos are made up, marked SAMPLE, and only on example pieces', async () => {
+  const { SAMPLE_PHOTOS, samplePhotoRows, samplePhotoBlob } = await import('../../js/data/sample-photos.js');
+  const { exampleData } = await import('../../js/data/example.js');
+  const ids = new Set(exampleData().insert.garments.map(g => g.id));
+  const rows = samplePhotoRows();
+  assert.equal(rows.assets.length, SAMPLE_PHOTOS.length);
+  assert.ok(rows.garment_assets.every(l => ids.has(l.garment_id)), 'every link is to an example piece');
+  assert.equal(new Set(rows.assets.map(a => a.ref_id)).size, rows.assets.length, 'reference IDs are unique');
+  assert.equal(exampleData().insert.assets.length, 2, 'tests get no sample photos unless asked');
+  assert.equal(exampleData({ samplePhotos: true }).insert.assets.length, 2 + SAMPLE_PHOTOS.length);
+  const svg = await samplePhotoBlob('example/sx-1.svg').text();
+  assert.match(svg, /SAMPLE · REF-0101/);
+  assert.equal(samplePhotoBlob('someone/real.jpg'), null);
+});

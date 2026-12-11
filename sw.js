@@ -42,7 +42,7 @@ const APP_FILES = [
   './js/core/audit.js',
   './js/core/bringin.js',
   './js/core/zip.js',
-  './js/data/backend-local.js',
+  './js/data/backend-local.js', './js/data/sample-photos.js',
   './js/data/backend-supabase.js',
   './js/data/example.js',
   './js/data/repository.js',

@@ -4,6 +4,7 @@
  * changes that arrive a moment later. Sign-in is simulated. Fictional data only.
  */
 import { TABLES, pick, conflictError } from './tables.js';
+import { samplePhotoBlob } from './sample-photos.js';
 
 const KEY = 'form:localdb:v1';
 const clone = v => JSON.parse(JSON.stringify(v));
@@ -45,6 +46,8 @@ export function createLocalBackend({ delay = 25, area = safeStorage(), user = { 
     async getImage(key) {
       if (images.has(key)) return images.get(key);
       try { const d = await idb; const b = d && await tx(d, 'readonly', s => s.get(key)); if (b) { images.set(key, b); return b; } } catch { /* not stored */ }
+      const sample = samplePhotoBlob(key); // the preview's made-up photos are drawn when asked for
+      if (sample) return sample;
       throw Object.assign(new Error('Photo not found'), { code: 'not-found' });
     },
     auth: {
