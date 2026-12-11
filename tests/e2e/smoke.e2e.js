@@ -485,6 +485,17 @@ await eventually(async () => /View set to Back/.test(await page.locator('#toast'
 await eventually(async () => await dialog.locator('[data-testid=ph-link-view]').first().inputValue() === 'back', 'The new view sticks');
 await dialog.locator('[data-testid=ph-link-view]').first().evaluate(el => el.scrollIntoView({ block: 'center' }));
 await shot('photo-view');
+// Approving locks it: can't be deleted or re-kinded until unapproved.
+await dialog.locator('[data-testid=ph-approve-open]').click();
+await dialog.locator('#phApLabel').fill('JK-01 worn V1');
+await dialog.locator('[data-testid=ph-approve-save]').click();
+await dialog.locator('[data-testid=ph-approved]').waitFor();
+if (!(await dialog.locator('[data-testid=ph-delete]').isDisabled()) || !(await dialog.locator('#phType').isDisabled())) await fail('An approved reference can’t be deleted or re-kinded');
+if (!/approved reference\. Unapprove it first/.test(await dialog.locator('[data-testid=ph-uses]').innerText())) await fail('It says why it can’t be deleted');
+await shot('photo-approved');
+await dialog.locator('[data-testid=ph-unapprove]').click();
+await dialog.locator('[data-testid=ph-approve-open]').waitFor();
+if (await dialog.locator('[data-testid=ph-delete]').isDisabled()) await fail('Unapproved, it can be deleted again');
 // × takes it off one piece only; Delete says everything it would take it off.
 if (!/used on 1 piece/.test(await dialog.locator('[data-testid=ph-uses]').innerText())) await fail('The photo says what deleting it takes it off');
 await dialog.locator('[data-action=ph-unlink]').first().click();
@@ -651,6 +662,15 @@ await page.locator('[data-testid=variant]').nth(1).locator('[data-testid=variant
 await eventually(async () => (await page.locator('[data-testid=variant]').nth(1).locator('[data-testid=variant-shortlist]').getAttribute('aria-pressed')) === 'true', 'Shortlisting marks it');
 await page.locator('[data-testid=variant]').nth(0).locator('select[data-change=variant-rank]').selectOption('1');
 await page.locator('[data-testid=variant]').nth(1).locator('select[data-change=variant-rank]').selectOption('1');
+// Attempts: the reply is attempt 1, with both renders; rejecting one keeps it there.
+await page.locator('[data-testid=attempts]').waitFor();
+if (await page.locator('[data-testid=attempt]').count() !== 1) await fail('The reply shows as one attempt');
+await eventually(async () => (await page.locator('[data-testid=attempt] .attempt-render').count()) === 2, 'The attempt keeps both renders');
+await page.locator('[data-testid=render-reject]').first().click();
+await eventually(async () => (await page.locator('[data-testid=attempt] .attempt-render.rejected').count()) === 1, 'A rejected render stays in its attempt, marked');
+await shot('study-attempts');
+await page.locator('[data-testid=render-reject]').first().click();
+await eventually(async () => (await page.locator('[data-testid=attempt] .attempt-render.rejected').count()) === 0, 'Keep it brings it back');
 await page.locator('[data-testid=variant-compare]').click();
 await dialog.locator('[data-testid=compare-grid]').waitFor();
 const cols = await dialog.locator('[data-testid=compare-col]').allInnerTexts();
@@ -1561,6 +1581,12 @@ const dropOn = (selector, files) => page.evaluate(({ selector, files }) => {
   await page.goto(`${url}#closet`);
   await page.locator('main h1').first().waitFor();
 }
+// Tapping the tab you're on goes to the top.
+await page.goto(`${url}#closet`);
+await page.locator('main h1').first().waitFor();
+await page.evaluate(() => window.scrollTo(0, 900));
+await page.locator('nav.tabs a.tab[href="#closet"]').click();
+await eventually(async () => (await page.evaluate(() => window.scrollY)) < 5, 'Tapping Closet again goes to the top');
 /* ---------- Desktop layouts, both themes ---------- */
 const desktop = await browser.newPage({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
 desktop.on('pageerror', e => errors.push('desktop: ' + e.message));

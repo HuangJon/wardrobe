@@ -153,6 +153,11 @@ actions['head-save'] = el => el.closest('dialog')?.querySelector('.sheet-foot .b
 document.addEventListener('pointerdown', e => { if (e.target.closest?.('.head-save')) e.preventDefault(); });
 actions.undo = () => { const u = A.undo; A.undo = null; document.getElementById('toast').hidden = true; u?.(); };
 
+// Tapping the tab you're already on takes you to the top of it, like most apps.
+tabs.addEventListener('click', e => {
+  const a = e.target.closest('a.tab');
+  if (a && a.getAttribute('href') === location.hash) { e.preventDefault(); window.scrollTo({ top: 0, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); }
+});
 document.addEventListener('click', e => {
   const el = e.target.closest('[data-action]');
   if (!el || el.disabled) return;
