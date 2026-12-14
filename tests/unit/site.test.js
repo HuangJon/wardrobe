@@ -58,3 +58,12 @@ test('the connector uses exactly the app’s own rules (run node tools/sync-func
     assert.equal(copy.slice(copy.indexOf('\n') + 1), readFileSync(`js/${f}`, 'utf8'), `${f} differs from the app’s`);
   }
 });
+
+test('the live connector is allowed to read every table its tools ask for', () => {
+  const index = readFileSync('supabase/functions/mcp/index.ts', 'utf8');
+  const allowed = new Set([...index.match(/const TABLES = new Set\(\[([^\]]*)\]\)/)[1].matchAll(/'([a-z_]+)'/g)].map(m => m[1]));
+  const src = readFileSync('supabase/functions/_shared/form/connector.js', 'utf8');
+  const asked = new Set();
+  for (const m of src.matchAll(/(?:load\(|_TABLES = )\[([^\]]*)\]/g)) for (const t of m[1].matchAll(/'([a-z_]+)'/g)) asked.add(t[1]);
+  for (const t of asked) assert.ok(allowed.has(t), `${t} is read by the connector but not allowed in mcp/index.ts`);
+});

@@ -8,7 +8,7 @@ import { z } from 'npm:zod@4.6.7'
 // @ts-ignore plain JavaScript shared with the app
 import { TOOLS, INSTRUCTIONS } from '../_shared/form/connector.js'
 
-const TABLES = new Set(['garments', 'measurements', 'alterations', 'assets', 'garment_assets', 'outfits', 'outfit_items', 'wear_events', 'wear_event_garments', 'activity'])
+const TABLES = new Set(['garments', 'measurements', 'alterations', 'assets', 'garment_assets', 'outfits', 'outfit_items', 'wear_events', 'wear_event_garments', 'observations', 'activity'])
 const PAGE = 1000
 
 // deno-lint-ignore no-explicit-any
